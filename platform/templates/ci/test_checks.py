@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import secrets
 import subprocess
 import tempfile
 import unittest
@@ -15,20 +16,19 @@ import checks as runner
 
 class Checks(unittest.TestCase):
     def test_no_operator_runtime_or_registry_inheritance(self):
+        names = (
+            "GHCR_TOKEN",
+            "SECRET_KEY",
+            "DATABASE_URL",
+            "ALLOWED_HOSTS",
+            "JWKS_URL",
+            "JWT_ISSUER",
+            "EMPRESA_ID",
+        )
+        operator_env = {name: secrets.token_urlsafe(24) for name in names}
         with patch.dict(
             os.environ,
-            dict.fromkeys(
-                (
-                    "GHCR_TOKEN",
-                    "SECRET_KEY",
-                    "DATABASE_URL",
-                    "ALLOWED_HOSTS",
-                    "JWKS_URL",
-                    "JWT_ISSUER",
-                    "EMPRESA_ID",
-                ),
-                "operator-marker",
-            ),
+            operator_env,
             clear=True,
         ):
             self.assertEqual(runner.safe_env(), {})
@@ -165,6 +165,9 @@ class Checks(unittest.TestCase):
                 directory = root / "services/knowledge"
                 directory.mkdir(parents=True)
                 calls = []
+                operator_env = {
+                    name: secrets.token_urlsafe(24) for name in (*names, "GHCR_TOKEN")
+                }
 
                 def execute(
                     args,
@@ -174,6 +177,7 @@ class Checks(unittest.TestCase):
                     calls=calls,
                     has_report=has_report,
                     directory=directory,
+                    operator_env=operator_env,
                     **kwargs,
                 ):
                     calls.append(args)
@@ -183,9 +187,15 @@ class Checks(unittest.TestCase):
                         self.assertNotIn("GHCR_TOKEN", env)
                         for name in names:
                             self.assertTrue(env[name])
-                            self.assertNotEqual(env[name], "operator-marker")
-                            self.assertNotIn(env[name], str(args))
-                            self.assertIn(env[name], private)
+                            self.assertTrue(
+                                env[name] != operator_env[name], "No heredar valores"
+                            )
+                            self.assertFalse(
+                                env[name] in str(args), "No secretos en argumentos"
+                            )
+                            self.assertTrue(
+                                env[name] in private, "Campo de ensayo no redactado"
+                            )
                         if has_report:
                             (directory / "coverage-ci.json").write_text(
                                 json.dumps(
@@ -211,7 +221,7 @@ class Checks(unittest.TestCase):
                     ),
                     patch.dict(
                         os.environ,
-                        dict.fromkeys((*names, "GHCR_TOKEN"), "operator-marker"),
+                        operator_env,
                     ),
                     contextlib.redirect_stdout(io.StringIO()),
                 ):

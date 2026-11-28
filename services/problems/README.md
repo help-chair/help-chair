@@ -13,6 +13,9 @@ El CRUD de problemas y su cambio de estado (#271), el vínculo con incidentes (#
 y la API de errores conocidos (#273) están implementados; el detector N/T y la
 autorización de negocio siguen pendientes. No se emiten tokens de Accesos.
 
+La propuesta parcial [esquema de observaciones #38](docs/recurrence-storage.md)
+añade almacenamiento local; no activa ingesta, deduplicación ni detector.
+
 Requisitos: Linux/WSL, Python 3.12, uv, Make, PostgreSQL 16 y Podman para la imagen.
 El Dockerfile produce una imagen OCI; no requiere Docker Desktop.
 

@@ -94,11 +94,11 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "Help-Chair Events Service API (Contrato v1)",
     "DESCRIPTION": (
-        "Contrato de Eventos v1 congelado. Cubre el registro, la deduplicación, el listado y el "
-        "detalle de eventos. JWT Bearer o X-API-Key son validados en el gateway; el servicio "
-        "permite tráfico interno directo sin credenciales. Las rutas del borrador v0 aún no "
-        "implementadas (actualización/reclasificación, transiciones, historial, catálogo, SLA, "
-        "recurrencia y fuentes) quedan fuera del alcance de v1."
+        "Contrato de Eventos v1 congelado. Cubre el registro, la deduplicación, el listado, "
+        "el detalle, la actualización, las transiciones de estado y el historial de eventos. "
+        "JWT Bearer o X-API-Key son validados en el gateway; el servicio permite tráfico "
+        "interno directo sin credenciales. Catálogo, SLA, recurrencia y fuentes quedan "
+        "fuera del alcance de v1."
     ),
     "VERSION": "1.0.0",
     "SERVERS": [
@@ -136,6 +136,44 @@ EVENT_RECURRENCE_DEFAULT = {
     "threshold_count": env.int("EVENT_THRESHOLD_DEFAULT", default=3),
     "window_days": env.int("EVENT_WINDOW_DAYS_DEFAULT", default=7),
 }
+# --- Publicación al broker (outbox + NATS JetStream, docs/outbox.md) ---
+# Vacío = los mensajes se acumulan en outbox_message y `publish_outbox` falla avisando.
+BROKER_URL = env("BROKER_URL", default="")
+OUTBOX_STREAM = env("OUTBOX_STREAM", default="EVENTS")
+OUTBOX_STREAM_MAX_AGE_DAYS = env.int("OUTBOX_STREAM_MAX_AGE_DAYS", default=7)
+OUTBOX_PUBLISH_TIMEOUT_SECONDS = env.float("OUTBOX_PUBLISH_TIMEOUT_SECONDS", default=5.0)
+OUTBOX_BATCH_SIZE = env.int("OUTBOX_BATCH_SIZE", default=50)
+OUTBOX_MAX_ATTEMPTS = env.int("OUTBOX_MAX_ATTEMPTS", default=10)
+OUTBOX_BACKOFF_BASE_SECONDS = env.int("OUTBOX_BACKOFF_BASE_SECONDS", default=5)
+OUTBOX_BACKOFF_MAX_SECONDS = env.int("OUTBOX_BACKOFF_MAX_SECONDS", default=900)
+OUTBOX_POLL_INTERVAL_SECONDS = env.float("OUTBOX_POLL_INTERVAL_SECONDS", default=2.0)
+# Transporte: `jetstream` (por omisión) o `http` (plan B: POST síncrono, misma interfaz).
+OUTBOX_TRANSPORT = env("OUTBOX_TRANSPORT", default="jetstream")
+# Plan B: `patrón=url1,url2;patrón=url3` (comodines de NATS en el patrón). Ver docs/outbox.md.
+OUTBOX_HTTP_ROUTES = env("OUTBOX_HTTP_ROUTES", default="")
+OUTBOX_HTTP_TOKEN = env("OUTBOX_HTTP_TOKEN", default="")
+
+# --- Consumidor de eventos de Accesos ---
+LOGIN_FAILED_THRESHOLD = env.int("LOGIN_FAILED_THRESHOLD", default=5)
+LOGIN_FAILED_WINDOW_SECONDS = env.int("LOGIN_FAILED_WINDOW_SECONDS", default=300)
+ACCESS_EVENTS_STREAM = env("ACCESS_EVENTS_STREAM", default="ACCESS")
+ACCESS_EVENTS_SUBJECT = env("ACCESS_EVENTS_SUBJECT", default="access.>")
+ACCESS_EVENTS_DURABLE = env("ACCESS_EVENTS_DURABLE", default="events-access-v1")
+ACCESS_EVENTS_BATCH_SIZE = env.int("ACCESS_EVENTS_BATCH_SIZE", default=20)
+ACCESS_EVENTS_FETCH_TIMEOUT_SECONDS = env.float("ACCESS_EVENTS_FETCH_TIMEOUT_SECONDS", default=5.0)
+
+# --- Deduplicación ---
+# Etapa 1 (siempre): misma huella normalizada. Etapa 2 (opcional): similitud Jaro-Winkler.
+EVENT_FUZZY_ENABLED = env.bool("EVENT_FUZZY_ENABLED", default=False)
+EVENT_FUZZY_THRESHOLD = env.float("EVENT_FUZZY_THRESHOLD", default=0.95)
+EVENT_FUZZY_TOKEN_THRESHOLD = env.float("EVENT_FUZZY_TOKEN_THRESHOLD", default=0.88)
+EVENT_FUZZY_MAX_DIFF_TOKENS = env.int("EVENT_FUZZY_MAX_DIFF_TOKENS", default=1)
+EVENT_FUZZY_MIN_LENGTH = env.int("EVENT_FUZZY_MIN_LENGTH", default=20)
+EVENT_FUZZY_MAX_CANDIDATES = env.int("EVENT_FUZZY_MAX_CANDIDATES", default=50)
+EVENT_FUZZY_TYPES = env.list("EVENT_FUZZY_TYPES", default=["WARNING", "INFORMATION"])
+# True: también enmascara números cortos al normalizar (más fusiones, más riesgo de over-merge).
+EVENT_MASK_SHORT_NUMBERS = env.bool("EVENT_MASK_SHORT_NUMBERS", default=False)
+
 # TEMPORAL hasta integrar el JWT de Accesos: permite identificar al actor con la cabecera
 # X-Actor-Ref. Es falsificable: NUNCA activarlo en producción.
 ALLOW_ACTOR_HEADER = env.bool("ALLOW_ACTOR_HEADER", default=False)
@@ -147,3 +185,22 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "json"}},
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO").upper()},
 }
+
+
+DESTINATION_URLS = {
+    "ACCESS": env("ACCESS_URL", default=""),
+    "REQUESTS": env("REQUESTS_URL", default=""),
+    "INCIDENTS": env("INCIDENTS_URL", default=""),
+    "PROBLEMS": env("PROBLEMS_URL", default=""),
+}
+DESTINATION_TIMEOUT = env.float("DESTINATION_TIMEOUT", default=5.0)
+DESTINATION_RETRIES = env.int("DESTINATION_RETRIES", default=2)
+DESTINATION_BACKOFF = env.float("DESTINATION_BACKOFF", default=0.5)
+ROUTING_MAX_ATTEMPTS = env.int("ROUTING_MAX_ATTEMPTS", default=5)
+# inline: envía al registrar · deferred: solo registra y envía `retry_routing` · off: no enruta
+ROUTING_DISPATCH_MODE = env("ROUTING_DISPATCH_MODE", default="deferred")
+ROUTING_RETRY_DELAY = env.int("ROUTING_RETRY_DELAY", default=30)  # segundos entre intentos
+# JWT de servicio: fijo (pruebas) o cuenta de servicio en Accesos. Nunca en el repo.
+SERVICE_JWT = env("SERVICE_JWT", default="")
+SERVICE_ACCOUNT_EMAIL = env("SERVICE_ACCOUNT_EMAIL", default="")
+SERVICE_ACCOUNT_PASSWORD = env("SERVICE_ACCOUNT_PASSWORD", default="")

@@ -66,7 +66,7 @@ class EventListCreateView(APIView):
         ],
     )
     def get(self, request):
-        queryset = Event.objects.select_related("service").all()
+        queryset = Event.objects.select_related("service").prefetch_related("routings")
 
         enum_filters = {
             "state": dict(EventState.choices),
@@ -143,7 +143,7 @@ class EventListCreateView(APIView):
 
     @extend_schema(
         operation_id="registerEvent",
-        request=EventCreateSerializer,
+        request={"application/json": EventCreateSerializer},
         responses={
             201: EventReadSerializer,
             200: EventReadSerializer,
@@ -181,12 +181,15 @@ class EventDetailView(APIView):
         },
     )
     def get(self, request, id):
-        event = get_object_or_404(Event.objects.select_related("service", "source"), id=id)
+        event = get_object_or_404(
+            Event.objects.select_related("service", "source").prefetch_related("routings"),
+            id=id,
+        )
         return Response(EventDetailSerializer(event).data)
 
     @extend_schema(
         operation_id="updateEvent",
-        request=EventUpdateSerializer,
+        request={"application/json": EventUpdateSerializer},
         responses={
             200: EventReadSerializer,
             404: OpenApiResponse(response=ErrorSerializer, description="Evento no encontrado"),

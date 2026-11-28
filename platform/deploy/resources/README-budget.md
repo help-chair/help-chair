@@ -1,0 +1,32 @@
+# Presupuestos de recursos de #94
+
+Herramienta offline de planificación. Requiere Python 3 y PyYAML; para el comando
+de inventario requiere Helm. No modifica dependencias ni locks de los servicios.
+
+Desde la raíz del repositorio:
+
+```bash
+python3 -m unittest discover -s platform/deploy/resources -p test_budget.py -v
+python3 platform/deploy/resources/budget.py --environment testing
+```
+
+El comando ejecuta `helm template` con `secrets.create=false` y una referencia
+sintética de imagen solo para render offline. Imprime presupuestos reducidos,
+sin manifiestos, entorno o secretos. No acredita imágenes existentes en GHCR,
+admisión Kubernetes, recursos aplicados ni consumo medido.
+
+CPU se expresa en millicores y memoria en bytes, conservando decimales exactos.
+Incluye Deployment/StatefulSet, réplicas, contenedores normales, init secuenciales,
+sidecars init persistentes y overhead. Rechaza workloads no soportados y recursos
+ausentes para evitar subtotales incompletos. `rollout_envelope` agrega maxSurge
+de Deployment RollingUpdate; pods terminando pueden necesitar margen adicional.
+HPA, operadores, mutaciones de admisión y cargas compartidas requieren revisión.
+
+La cota por requests de un nodo exige las cuatro entradas explícitas
+`--allocatable-cpu`, `--allocatable-memory`, `--reserved-cpu` y `--reserved-memory`.
+Usa allocatable, descontando solo reservas adicionales aún no incluidas.
+No garantiza capacidad operativa: faltan límites, pods, almacenamiento, cuotas,
+afinidad, fragmentación y mediciones reales de carga.
+
+Las cinco pruebas usan documentos sintéticos y no invocan Helm ni Kubernetes.
+La herramienta no necesita el manifiesto o informe del PR248 ni modifica cuotas.

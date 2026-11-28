@@ -1,21 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  AlertCircle,
   CheckCircle2,
   ClipboardList,
   Inbox,
   LayoutGrid,
+  Loader2,
+  RefreshCw,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
-import { CATALOG, INITIAL_REQUESTS, nextRequestId } from './data'
+import { CATALOG } from './data'
+import { useRequests } from './useRequests'
 import { RequestForm } from './RequestForm'
 import { RequestList } from './RequestList'
 import { RequestQueue } from './RequestQueue'
 import { ServiceCatalog } from './ServiceCatalog'
-import type { CatalogService, NewRequestInput, ServiceRequest } from './types'
+import type { CatalogService, NewRequestInput } from './types'
 
 type View =
   | { name: 'catalogo' }
@@ -26,6 +30,8 @@ type View =
 interface RequestsPageProps {
   /** Muestra la cola de atención (para agentes y administradores). */
   puedeGestionar?: boolean
+  /** ID del usuario en Accesos; se usa para filtrar las peticiones propias. */
+  solicitanteId?: string
 }
 
 type TabDef = {
@@ -38,44 +44,42 @@ type TabDef = {
 /**
  * Módulo de Peticiones (Equipo 3 · Service Request Management).
  * Flujo B del prototipo: catálogo → formulario → la petición aparece en «Mis peticiones».
- * Por ahora trabaja con datos de ejemplo; se conectará a services/requests cuando exista su API.
+ * Las peticiones se cargan y persisten en services/requests (contracts/requests/openapi.yaml).
+ * El catálogo de servicios sigue siendo estático: el contrato v1 no lo expone.
  */
-export function RequestsPage({ puedeGestionar = false }: RequestsPageProps) {
+export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: RequestsPageProps) {
   const [view, setView] = useState<View>({ name: 'catalogo' })
-  const [requests, setRequests] = useState<ServiceRequest[]>(INITIAL_REQUESTS)
   const [createdId, setCreatedId] = useState<string | null>(null)
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
+
+  const { carga, errorCarga, recargar, requests, enviar } = useRequests(CATALOG, solicitanteId)
 
   // Al cambiar de sección, vuelve arriba para que se vea el inicio (y el aviso de «¡Listo!»).
   useEffect(() => {
     topRef.current?.scrollIntoView?.({ block: 'start' })
   }, [view])
 
-  const inProgress = requests.filter((request) => request.status !== 'completada').length
-  const awaitingApproval = requests.filter(
-    (request) => request.status === 'aprobacion_pendiente',
-  ).length
+  const inProgress = requests.filter((r) => r.status !== 'completada').length
+  const awaitingApproval = requests.filter((r) => r.status === 'aprobacion_pendiente').length
   const completed = requests.length - inProgress
 
   function goTo(next: View) {
     setView(next)
     if (next.name !== 'mis-peticiones') setCreatedId(null)
+    setErrorEnvio(null)
   }
 
-  function handleSubmit(service: CatalogService, input: NewRequestInput) {
-    const created: ServiceRequest = {
-      ...input,
-      id: nextRequestId(requests),
-      serviceId: service.id,
-      serviceName: service.name,
-      category: service.category,
-      createdAt: new Date().toISOString(),
-      status: service.requiresApproval ? 'aprobacion_pendiente' : 'enviada',
-      requiresApproval: service.requiresApproval,
+  async function handleSubmit(service: CatalogService, input: NewRequestInput) {
+    setErrorEnvio(null)
+    try {
+      const nueva = await enviar(service, input)
+      setCreatedId(nueva.id)
+      setView({ name: 'mis-peticiones' })
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'No se pudo enviar la petición.'
+      setErrorEnvio(msg)
     }
-    setRequests((current) => [created, ...current])
-    setCreatedId(created.id)
-    setView({ name: 'mis-peticiones' })
   }
 
   const tabs: TabDef[] = [
@@ -122,6 +126,36 @@ export function RequestsPage({ puedeGestionar = false }: RequestsPageProps) {
         </dl>
       </Card>
 
+      {/* Estado de carga / error del servicio */}
+      {carga === 'cargando' && (
+        <div className="flex items-center gap-2 text-sm text-slate-500">
+          <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+          Cargando peticiones…
+        </div>
+      )}
+      {carga === 'error' && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          <AlertCircle size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="flex-1">{errorCarga}</p>
+          <Button variant="ghost" size="sm" onClick={recargar} className="text-red-700">
+            <RefreshCw size={14} aria-hidden="true" />
+            Reintentar
+          </Button>
+        </div>
+      )}
+      {errorEnvio && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          <AlertCircle size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="flex-1">{errorEnvio}</p>
+        </div>
+      )}
+
       {/* Navegación del módulo */}
       <nav
         aria-label="Secciones de Peticiones"
@@ -162,8 +196,7 @@ export function RequestsPage({ puedeGestionar = false }: RequestsPageProps) {
         >
           <CheckCircle2 size={20} aria-hidden="true" className="shrink-0" />
           <p className="flex-1">
-            <strong>¡Listo! Tu petición {createdId} fue enviada.</strong> Aquí puedes seguir su
-            avance.
+            <strong>¡Listo! Tu petición fue enviada.</strong> Aquí puedes seguir su avance.
           </p>
           <button
             type="button"
@@ -187,7 +220,7 @@ export function RequestsPage({ puedeGestionar = false }: RequestsPageProps) {
           key={view.service.id}
           service={view.service}
           onCancel={() => goTo({ name: 'catalogo' })}
-          onSubmit={(input) => handleSubmit(view.service, input)}
+          onSubmit={(input) => void handleSubmit(view.service, input)}
         />
       )}
       {view.name === 'mis-peticiones' && (

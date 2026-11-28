@@ -25,6 +25,8 @@ export class ApiError extends Error {
     message: string,
     public code?: string,
     public fields?: Record<string, string>,
+    /** Segundos que pide esperar el servicio (encabezado `Retry-After` de un 429). */
+    public retryAfter?: number,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -46,6 +48,7 @@ function mensajePorEstado(status: number): string {
   if (status === 401) return 'Tu sesión expiró. Vuelve a iniciar sesión.'
   if (status === 403) return 'Tu rol no tiene permiso para esta acción.'
   if (status === 404) return 'No se encontró el recurso o el servicio no está publicado.'
+  if (status === 429) return 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.'
   if (status === 408 || status === 504) {
     return 'El servicio tardó demasiado en responder. Inténtalo de nuevo en un momento.'
   }
@@ -112,28 +115,38 @@ interface ErrorBody {
   codigo?: unknown
   detalle?: unknown
   campos?: unknown
+  code?: unknown
   detail?: unknown
+  fields?: unknown
   [campo: string]: unknown
 }
 
+function comoCampos(valor: unknown): Record<string, string> | undefined {
+  return valor && typeof valor === 'object' ? (valor as Record<string, string>) : undefined
+}
+
 /**
- * Lee el cuerpo de error. Acepta el formato de los contratos (`{codigo, detalle, campos}`)
- * y el de Django REST Framework (`{detail}` o `{campo: ["mensaje"]}`).
+ * Lee el cuerpo de error. Acepta el formato de los contratos de los servicios
+ * (`{codigo, detalle, campos}`), el del gateway (`{code, detail, fields}`) y el de
+ * Django REST Framework (`{detail}` o `{campo: ["mensaje"]}`).
  */
 function leerError(body: ErrorBody): {
   detalle?: string
   codigo?: string
   campos?: Record<string, string>
 } {
-  const codigo = typeof body.codigo === 'string' ? body.codigo : undefined
-  if (typeof body.detalle === 'string') {
-    const campos =
-      body.campos && typeof body.campos === 'object'
-        ? (body.campos as Record<string, string>)
+  const codigo =
+    typeof body.codigo === 'string'
+      ? body.codigo
+      : typeof body.code === 'string'
+        ? body.code
         : undefined
-    return { detalle: body.detalle, codigo, campos }
+  if (typeof body.detalle === 'string') {
+    return { detalle: body.detalle, codigo, campos: comoCampos(body.campos) }
   }
-  if (typeof body.detail === 'string') return { detalle: body.detail, codigo }
+  if (typeof body.detail === 'string') {
+    return { detalle: body.detail, codigo, campos: comoCampos(body.fields) }
+  }
 
   const campos: Record<string, string> = {}
   for (const [campo, valor] of Object.entries(body)) {
@@ -153,7 +166,14 @@ async function toApiError(response: Response): Promise<ApiError> {
     // la respuesta no es JSON
   }
   const { detalle, codigo, campos } = leerError(body)
-  return new ApiError(response.status, detalle ?? mensajePorEstado(response.status), codigo, campos)
+  const espera = Number(response.headers?.get?.('Retry-After'))
+  return new ApiError(
+    response.status,
+    detalle ?? mensajePorEstado(response.status),
+    codigo,
+    campos,
+    Number.isFinite(espera) && espera > 0 ? espera : undefined,
+  )
 }
 
 /** Lee el JSON de una respuesta correcta; si llega otra cosa (p. ej. HTML), lo reporta claro. */

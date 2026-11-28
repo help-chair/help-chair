@@ -136,6 +136,7 @@ paths:
                 archivado: { $ref: '#/components/examples/Archivado' }
         '400': { $ref: '#/components/responses/Invalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '503': { $ref: '#/components/responses/NoDisponible' }
     patch:

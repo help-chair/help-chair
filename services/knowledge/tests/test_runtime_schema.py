@@ -4,9 +4,13 @@ import pytest
 from drf_spectacular.generators import SchemaGenerator
 
 # operationId del contrato: son parte de la API, no identificadores de código.
-OPERATION_IDS = ["listarArticulos", "crearArticulo", "consultarArticulo", "actualizarArticulo"]
-# 401 y 403 se documentarán cuando se valide el JWT de Accesos (D-29, articles/access.py).
-PENDING_CODES = {"401", "403"}
+OPERATION_IDS = [
+    "listarArticulos",
+    "crearArticulo",
+    "consultarArticulo",
+    "actualizarArticulo",
+]
+# El cierre por operación declara 403 también en GET detalle; el contrato aún lo omite.
 # q llega con la búsqueda full-text (#275).
 PENDING_PARAMETERS = {"q"}
 
@@ -52,7 +56,9 @@ def runtime():
 
 @pytest.mark.parametrize("operation_id", OPERATION_IDS)
 def test_each_operation_declares_the_contract_status_codes(runtime, contract, operation_id):
-    expected = set(_operations(contract)[operation_id]["responses"]) - PENDING_CODES
+    expected = set(_operations(contract)[operation_id]["responses"])
+    if operation_id == "consultarArticulo":
+        expected |= {"403"}  # Extensión concreta de autorización; las otras rutas siguen exactas.
     declared = {str(code) for code in _operations(runtime)[operation_id]["responses"]}
     assert declared == expected
 
@@ -133,3 +139,13 @@ def test_list_is_paginated(runtime, contract):
 def test_create_documents_the_location_header(runtime):
     created = _operations(runtime)["crearArticulo"]["responses"]["201"]
     assert "Location" in created["headers"]
+
+
+def test_runtime_declares_bearer_security(runtime):
+    assert runtime["components"]["securitySchemes"]["bearerAuth"] == {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+    }
+    for operation_id in OPERATION_IDS:
+        assert {"bearerAuth": []} in _operations(runtime)[operation_id]["security"]

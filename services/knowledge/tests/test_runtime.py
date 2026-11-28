@@ -13,7 +13,14 @@ from django.core.exceptions import ImproperlyConfigured
 from config.logging import JsonFormatter
 
 SERVICE = Path(__file__).resolve().parents[1]
-CONFIG_VARS = ("SECRET_KEY", "DATABASE_URL", "ALLOWED_HOSTS")
+CONFIG_VARS = (
+    "SECRET_KEY",
+    "DATABASE_URL",
+    "ALLOWED_HOSTS",
+    "JWKS_URL",
+    "JWT_ISSUER",
+    "EMPRESA_ID",
+)
 
 
 def settings_result(environment, directory=SERVICE, prefix=""):
@@ -156,12 +163,13 @@ def test_gunicorn_error_does_not_disclose_relative_query_credentials():
     assert sanitized, "Relative request queries must not appear in gunicorn errors"
 
 
-def test_configuration_log_reports_only_the_allowed_variable_name():
+@pytest.mark.parametrize("name", ["SECRET_KEY", "JWKS_URL", "JWT_ISSUER", "EMPRESA_ID"])
+def test_configuration_log_reports_only_the_allowed_variable_name(name):
     record = logging.LogRecord(
         "gunicorn.error", logging.ERROR, __file__, 1, "worker failed", (), None
     )
-    record.exc_info = (ImproperlyConfigured, ImproperlyConfigured("SECRET_KEY"), None)
-    assert json.loads(JsonFormatter().format(record))["configuration"] == "SECRET_KEY"
+    record.exc_info = (ImproperlyConfigured, ImproperlyConfigured(name), None)
+    assert json.loads(JsonFormatter().format(record))["configuration"] == name
 
 
 @pytest.mark.parametrize("canonical", [False, True])

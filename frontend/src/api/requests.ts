@@ -32,6 +32,14 @@ export interface SatisfactionSurvey {
   respondida_en: string
 }
 
+export interface CatalogItemContrato {
+  id: number
+  nombre: string
+  descripcion: string
+  activo: boolean
+  creado_en: string
+}
+
 export interface ServiceRequestCreateInput {
   tipo?: 'servicio' | 'cambio'
   servicio: number
@@ -42,11 +50,21 @@ export interface ServiceRequestCreateInput {
 }
 
 export interface ServiceRequestPatchInput {
-  estado?: string
-  motivo_cancelacion?: string
   asignado_a_id?: string
   titulo?: string
   descripcion?: string
+}
+
+export interface StatusChangeInput {
+  estado:
+    | 'nuevo'
+    | 'asignado'
+    | 'en_proceso'
+    | 'resuelto'
+    | 'cerrado'
+    | 'reabierto'
+    | 'cancelado'
+  motivo_cancelacion?: string
 }
 
 export interface FiltrosPeticiones {
@@ -79,10 +97,42 @@ export function obtenerPeticion(id: string): Promise<ServiceRequestContrato> {
   return apiGet<ServiceRequestContrato>(`/api/requests/v1/peticiones/${id}/`)
 }
 
-/** PATCH /api/requests/v1/peticiones/{id}/ — actualiza parcialmente una petición (estado, agente, etc.). */
+/** PATCH /api/requests/v1/peticiones/{id}/ — actualiza parcialmente una petición. */
 export function actualizarPeticion(
   id: string,
   cambios: ServiceRequestPatchInput,
 ): Promise<ServiceRequestContrato> {
   return apiPatch<ServiceRequestContrato>(`/api/requests/v1/peticiones/${id}/`, cambios)
+}
+
+/**
+ * POST /api/requests/v1/peticiones/{id}/cambiar-estado/ — transiciona el estado de una petición
+ * (p. ej. `reabierto` o `cancelado` con `motivo_cancelacion`).
+ */
+export function cambiarEstadoPeticion(
+  id: string,
+  input: StatusChangeInput,
+): Promise<ServiceRequestContrato> {
+  return apiPost<ServiceRequestContrato>(`/api/requests/v1/peticiones/${id}/cambiar-estado/`, input)
+}
+
+/**
+ * POST /api/requests/v1/peticiones/{id}/encuesta/ — registra la encuesta de satisfacción (1 a 5).
+ * Si la petición estaba resuelta, el servicio la pasa a cerrada.
+ */
+export function enviarEncuestaPeticion(
+  id: string,
+  calificacion: number,
+  comentario?: string,
+): Promise<SatisfactionSurvey> {
+  return apiPost<SatisfactionSurvey>(`/api/requests/v1/peticiones/${id}/encuesta/`, {
+    calificacion,
+    ...(comentario ? { comentario } : {}),
+  })
+}
+
+/** GET /api/requests/v1/servicios/ — lista los servicios del catálogo del backend. */
+export function listarServicios(incluirInactivos = false): Promise<CatalogItemContrato[]> {
+  const qs = incluirInactivos ? '?incluir_inactivos=true' : ''
+  return apiGet<CatalogItemContrato[]>(`/api/requests/v1/servicios/${qs}`)
 }

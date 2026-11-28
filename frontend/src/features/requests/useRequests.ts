@@ -1,9 +1,16 @@
 // Hook de estado para el módulo de Peticiones.
-// Carga desde services/requests; si el servicio no responde, muestra error con reintentar.
+// Carga y persiste en services/requests; si el servicio no responde, muestra error con reintentar.
 
 import { useCallback, useEffect, useState } from 'react'
 import { mensajeDeError } from '@/api/client'
-import { cargarPeticiones, registrarPeticion } from './api'
+import type { SurveyInput } from '@/components/closure/options'
+import {
+  cancelarPeticion,
+  cargarPeticiones,
+  reabrirPeticion,
+  registrarPeticion,
+  responderEncuestaPeticion,
+} from './api'
 import type { CatalogService, NewRequestInput, ServiceRequest } from './types'
 
 export type EstadoCarga = 'cargando' | 'lista' | 'error'
@@ -11,6 +18,7 @@ export type EstadoCarga = 'cargando' | 'lista' | 'error'
 export function useRequests(
   catalogo: CatalogService[],
   solicitanteId: string,
+  puedeGestionar = false,
   cargar: typeof cargarPeticiones = cargarPeticiones,
 ) {
   const [carga, setCarga] = useState<EstadoCarga>('cargando')
@@ -20,7 +28,8 @@ export function useRequests(
   const recargar = useCallback(() => {
     let vigente = true
     setCarga('cargando')
-    cargar(catalogo, solicitanteId ? { solicitante_id: solicitanteId } : {}).then(
+    const filtros = !puedeGestionar && solicitanteId ? { solicitante_id: solicitanteId } : {}
+    cargar(catalogo, filtros).then(
       (lista) => {
         if (!vigente) return
         setRequests(lista)
@@ -35,23 +44,57 @@ export function useRequests(
     return () => {
       vigente = false
     }
-  }, [catalogo, solicitanteId, cargar])
+  }, [catalogo, solicitanteId, puedeGestionar, cargar])
 
   useEffect(() => recargar(), [recargar])
 
-  /** Envía una nueva petición al servicio y la agrega optimísticamente. */
+  /** Envía una nueva petición al servicio y la agrega a la lista. */
   async function enviar(service: CatalogService, input: NewRequestInput): Promise<ServiceRequest> {
-    const nueva = await registrarPeticion(service, input, solicitanteId)
+    const nueva = await registrarPeticion(service, input, solicitanteId, catalogo)
     setRequests((actual) => [nueva, ...actual])
     return nueva
   }
 
-  /** Actualiza campos locales de una petición (encuesta, reapertura o cancelación en sesión). */
-  function actualizarLocal(id: string, changes: Partial<ServiceRequest>) {
+  /** Envía la encuesta de satisfacción al servicio y actualiza el estado local. */
+  async function responderEncuesta(request: ServiceRequest, input: SurveyInput): Promise<boolean> {
+    const survey = await responderEncuestaPeticion(request.id, input)
+    const closes = request.status === 'resuelto'
     setRequests((actual) =>
-      actual.map((request) => (request.id === id ? { ...request, ...changes } : request)),
+      actual.map((item) =>
+        item.id === request.id
+          ? { ...item, survey, ...(closes ? { status: 'cerrado' } : {}) }
+          : item,
+      ),
+    )
+    return closes
+  }
+
+  /** Reabre una petición resuelta en el servicio. */
+  async function reabrir(id: string): Promise<void> {
+    await reabrirPeticion(id)
+    setRequests((actual) =>
+      actual.map((item) => (item.id === id ? { ...item, status: 'reabierto' } : item)),
     )
   }
 
-  return { carga, errorCarga, recargar, requests, enviar, actualizarLocal }
+  /** Cancela una petición en el servicio guardando el motivo. */
+  async function cancelar(id: string, reason: string): Promise<void> {
+    await cancelarPeticion(id, reason)
+    setRequests((actual) =>
+      actual.map((item) =>
+        item.id === id ? { ...item, status: 'cancelado', cancelReason: reason } : item,
+      ),
+    )
+  }
+
+  return {
+    carga,
+    errorCarga,
+    recargar,
+    requests,
+    enviar,
+    responderEncuesta,
+    reabrir,
+    cancelar,
+  }
 }

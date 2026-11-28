@@ -4,8 +4,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   actualizarPeticion,
+  cambiarEstadoPeticion,
   crearPeticion,
+  enviarEncuestaPeticion,
   listarPeticiones,
+  listarServicios,
   obtenerPeticion,
 } from './requests'
 
@@ -24,7 +27,7 @@ const peticionBase = {
   descripcion: 'Necesito acceso SSH',
   estado: 'nuevo',
   estado_aprobacion: 'pendiente',
-  aprobador_id: null,
+  aprobador_id: undefined,
   aprobada_en: null,
   motivo_rechazo: null,
   solicitante_id: 'usr-1',
@@ -84,8 +87,8 @@ describe('crearPeticion', () => {
     expect(spy).toHaveBeenCalledOnce()
     const [url, init] = spy.mock.calls[0] as [string, RequestInit]
     expect(url).toContain('/api/requests/v1/peticiones/')
-    expect((init as RequestInit).method).toBe('POST')
-    const body = JSON.parse((init as RequestInit).body as string) as Record<string, unknown>
+    expect(init.method).toBe('POST')
+    const body = JSON.parse(init.body as string) as Record<string, unknown>
     expect(body.servicio).toBe(3)
     expect(creada.id).toBe('uuid-1')
   })
@@ -109,13 +112,68 @@ describe('actualizarPeticion', () => {
   it('llama a PATCH /api/requests/v1/peticiones/{id}/ con los cambios', async () => {
     const spy = vi
       .spyOn(globalThis, 'fetch')
-      .mockImplementation(() => Promise.resolve(json({ ...peticionBase, estado: 'cancelado' })))
+      .mockImplementation(() => Promise.resolve(json({ ...peticionBase, titulo: 'Actualizado' })))
 
-    const actualizada = await actualizarPeticion('uuid-1', { motivo_cancelacion: 'No aplica' })
+    const actualizada = await actualizarPeticion('uuid-1', { titulo: 'Actualizado' })
 
     const [url, init] = spy.mock.calls[0] as [string, RequestInit]
     expect(url).toContain('/api/requests/v1/peticiones/uuid-1/')
-    expect((init as RequestInit).method).toBe('PATCH')
-    expect(actualizada.estado).toBe('cancelado')
+    expect(init.method).toBe('PATCH')
+    expect(actualizada.titulo).toBe('Actualizado')
+  })
+})
+
+describe('cambiarEstadoPeticion', () => {
+  it('llama a POST /api/requests/v1/peticiones/{id}/cambiar-estado/', async () => {
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() =>
+        Promise.resolve(json({ ...peticionBase, estado: 'cancelado', motivo_cancelacion: 'Ya no aplica' })),
+      )
+
+    const res = await cambiarEstadoPeticion('uuid-1', {
+      estado: 'cancelado',
+      motivo_cancelacion: 'Ya no aplica',
+    })
+
+    const [url, init] = spy.mock.calls[0] as [string, RequestInit]
+    expect(url).toContain('/api/requests/v1/peticiones/uuid-1/cambiar-estado/')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({
+      estado: 'cancelado',
+      motivo_cancelacion: 'Ya no aplica',
+    })
+    expect(res.estado).toBe('cancelado')
+  })
+})
+
+describe('enviarEncuestaPeticion', () => {
+  it('llama a POST /api/requests/v1/peticiones/{id}/encuesta/', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        json({ calificacion: 5, comentario: 'Excelente', respondida_en: '2026-11-28T12:00:00Z' }, 201),
+      ),
+    )
+
+    const encuesta = await enviarEncuestaPeticion('uuid-1', 5, 'Excelente')
+
+    const [url, init] = spy.mock.calls[0] as [string, RequestInit]
+    expect(url).toContain('/api/requests/v1/peticiones/uuid-1/encuesta/')
+    expect(init.method).toBe('POST')
+    expect(encuesta.calificacion).toBe(5)
+  })
+})
+
+describe('listarServicios', () => {
+  it('llama a GET /api/requests/v1/servicios/', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(json([{ id: 1, nombre: 'Acceso VPN', descripcion: '', activo: true, creado_en: '' }])),
+    )
+
+    const servicios = await listarServicios()
+
+    const url = String((spy.mock.calls[0] as [RequestInfo])[0])
+    expect(url).toContain('/api/requests/v1/servicios/')
+    expect(servicios).toHaveLength(1)
   })
 })

@@ -16,7 +16,7 @@ function json(data: unknown, status = 200) {
 const base: ServiceRequestContrato = {
   id: 'REQ-0016',
   tipo: 'servicio',
-  servicio: 1,
+  servicio: 5, // Acceso a servidor en CATALOG
   titulo: 'Acceso a servidor',
   descripcion: 'Necesito acceso SSH',
   estado: 'nuevo',
@@ -36,7 +36,8 @@ const base: ServiceRequestContrato = {
 const peticionResuelta: ServiceRequestContrato = {
   ...base,
   id: 'REQ-0012',
-  titulo: 'Respaldo de base de datos',
+  servicio: 2,
+  titulo: 'Periféricos',
   estado: 'resuelto',
   estado_aprobacion: 'no_requerida',
 }
@@ -44,6 +45,7 @@ const peticionResuelta: ServiceRequestContrato = {
 const peticionEnProceso: ServiceRequestContrato = {
   ...base,
   id: 'REQ-0014',
+  servicio: 3,
   titulo: 'Instalación de programa',
   estado: 'en_proceso',
   estado_aprobacion: 'no_requerida',
@@ -52,6 +54,7 @@ const peticionEnProceso: ServiceRequestContrato = {
 const peticionNuevaPendiente: ServiceRequestContrato = {
   ...base,
   id: 'REQ-0015',
+  servicio: 5,
   titulo: 'Acceso a servidor',
   estado: 'nuevo',
   estado_aprobacion: 'pendiente',
@@ -60,7 +63,8 @@ const peticionNuevaPendiente: ServiceRequestContrato = {
 const peticionCerradaCalificada: ServiceRequestContrato = {
   ...base,
   id: 'REQ-0011',
-  titulo: 'Cambio de contraseña',
+  servicio: 7,
+  titulo: 'Cuenta de VPN',
   estado: 'cerrado',
   estado_aprobacion: 'no_requerida',
   encuesta: {
@@ -113,7 +117,7 @@ describe('RequestsPage', () => {
     expect(screen.getByLabelText(/nombre completo/i)).toHaveFocus()
   })
 
-  it('registra la petición en el servicio y la muestra en «Mis peticiones»', async () => {
+  it('registra la petición en el servicio con su id numérico y la muestra en «Mis peticiones»', async () => {
     const user = userEvent.setup()
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
@@ -142,15 +146,28 @@ describe('RequestsPage', () => {
       ([, init]) => (init as RequestInit)?.method === 'POST',
     )
     expect(postCall).toBeTruthy()
+    const payload = JSON.parse((postCall![1] as RequestInit).body as string) as Record<
+      string,
+      unknown
+    >
+    expect(payload.servicio).toBe(5)
+    expect(payload.solicitante_id).toBe('usr-1')
     expect(await screen.findByRole('status')).toHaveTextContent(/petición fue enviada/i)
   })
 
-  it('califica una petición resuelta y la cierra', async () => {
+  it('califica una petición resuelta en el servicio y la cierra', async () => {
     const user = userEvent.setup()
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(json([peticionResuelta])))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      if (url.includes('/encuesta/') && (init as RequestInit)?.method === 'POST') {
+        return Promise.resolve(
+          json({ calificacion: 5, respondida_en: '2026-11-28T12:00:00Z' }, 201),
+        )
+      }
+      return Promise.resolve(json([peticionResuelta]))
+    })
     render(<RequestsPage />)
 
-    await screen.findByText('REQ-0012').catch(() => undefined)
     await user.click(screen.getByRole('button', { name: /mis peticiones/i }))
     const card = (await screen.findByText('REQ-0012')).closest('li')!
     expect(within(card).getByRole('listitem', { current: 'step' })).toHaveTextContent(/resuelta/i)
@@ -158,6 +175,10 @@ describe('RequestsPage', () => {
     await user.click(within(card).getByRole('radio', { name: 'Excelente' }))
     await user.click(within(card).getByRole('button', { name: 'Calificar y cerrar petición' }))
 
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/requests/v1/peticiones/REQ-0012/encuesta/',
+      expect.objectContaining({ method: 'POST' }),
+    )
     expect(within(card).queryByRole('listitem', { current: 'step' })).not.toBeInTheDocument()
     expect(within(card).getByRole('list', { name: /línea de vida/i })).toHaveTextContent(
       'Cerrada (completado)',
@@ -167,25 +188,45 @@ describe('RequestsPage', () => {
     expect(within(card).queryByRole('radio')).not.toBeInTheDocument()
   })
 
-  it('reabre una petición que no quedó resuelta', async () => {
+  it('reabre una petición que no quedó resuelta llamando a cambiar-estado', async () => {
     const user = userEvent.setup()
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(json([peticionResuelta])))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      if (url.includes('/cambiar-estado/') && (init as RequestInit)?.method === 'POST') {
+        return Promise.resolve(json({ ...peticionResuelta, estado: 'reabierto' }))
+      }
+      return Promise.resolve(json([peticionResuelta]))
+    })
     render(<RequestsPage />)
 
     await user.click(screen.getByRole('button', { name: /mis peticiones/i }))
     const card = (await screen.findByText('REQ-0012')).closest('li')!
     await user.click(within(card).getByRole('button', { name: 'No quedó resuelta: reabrir' }))
 
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/requests/v1/peticiones/REQ-0012/cambiar-estado/',
+      expect.objectContaining({ method: 'POST' }),
+    )
     expect(within(card).getByText('Reabierta')).toBeInTheDocument()
     expect(within(card).queryByRole('radio')).not.toBeInTheDocument()
     expect(within(card).getByRole('button', { name: /cancelar petición/i })).toBeInTheDocument()
   })
 
-  it('cancela una petición y guarda el motivo', async () => {
+  it('cancela una petición llamando a cambiar-estado y guarda el motivo', async () => {
     const user = userEvent.setup()
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      Promise.resolve(json([peticionEnProceso])),
-    )
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      if (url.includes('/cambiar-estado/') && (init as RequestInit)?.method === 'POST') {
+        return Promise.resolve(
+          json({
+            ...peticionEnProceso,
+            estado: 'cancelado',
+            motivo_cancelacion: 'Ya no la necesito',
+          }),
+        )
+      }
+      return Promise.resolve(json([peticionEnProceso]))
+    })
     render(<RequestsPage />)
 
     await user.click(screen.getByRole('button', { name: /mis peticiones/i }))
@@ -196,6 +237,10 @@ describe('RequestsPage', () => {
     await user.click(within(dialog).getByRole('radio', { name: 'Ya no la necesito' }))
     await user.click(within(dialog).getByRole('button', { name: 'Cancelar petición' }))
 
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/requests/v1/peticiones/REQ-0014/cambiar-estado/',
+      expect.objectContaining({ method: 'POST' }),
+    )
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(within(card).getByText('Cancelada')).toBeInTheDocument()
     expect(within(card).getByText('Motivo: Ya no la necesito')).toBeInTheDocument()

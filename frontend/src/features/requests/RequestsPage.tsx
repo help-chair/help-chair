@@ -10,6 +10,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
+import { mensajeDeError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import type { SurveyInput } from '@/components/closure/options'
@@ -55,10 +56,16 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
   const [notice, setNotice] = useState<{ requestId: string; message: string } | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
 
-  const { carga, errorCarga, recargar, requests, enviar, actualizarLocal } = useRequests(
-    CATALOG,
-    solicitanteId,
-  )
+  const {
+    carga,
+    errorCarga,
+    recargar,
+    requests,
+    enviar,
+    responderEncuesta,
+    reabrir,
+    cancelar,
+  } = useRequests(CATALOG, solicitanteId, puedeGestionar)
 
   // Al cambiar de sección, vuelve arriba para que se vea el inicio (y el aviso de «¡Listo!»).
   useEffect(() => {
@@ -80,36 +87,45 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
     setErrorEnvio(null)
   }
 
-  // Por ahora se guardan en sesión. Cuando los endpoints de transición y encuesta estén activos
-  // en testing, aquí se conectan `cambiar-estado` (cerrado, reabierto, cancelado) y la encuesta.
-  function handleSurvey(request: ServiceRequest, input: SurveyInput) {
-    const closes = request.status === 'resuelto'
-    actualizarLocal(request.id, {
-      survey: { ...input, answeredAt: new Date().toISOString() },
-      ...(closes ? { status: 'cerrado' } : {}),
-    })
-    setNotice({
-      requestId: request.id,
-      message: closes
-        ? '¡Gracias por tu calificación! Cerramos la petición.'
-        : '¡Gracias por tu calificación! La guardamos en la petición.',
-    })
+  async function handleSurvey(request: ServiceRequest, input: SurveyInput) {
+    setErrorEnvio(null)
+    try {
+      const closes = await responderEncuesta(request, input)
+      setNotice({
+        requestId: request.id,
+        message: closes
+          ? '¡Gracias por tu calificación! Cerramos la petición.'
+          : '¡Gracias por tu calificación! La guardamos en la petición.',
+      })
+    } catch (e: unknown) {
+      setErrorEnvio(mensajeDeError(e, 'No se pudo guardar tu calificación.'))
+    }
   }
 
-  function handleReopen(id: string) {
-    actualizarLocal(id, { status: 'reabierto' })
-    setNotice({
-      requestId: id,
-      message: 'Reabrimos la petición. Soporte la retomará y verás aquí su avance.',
-    })
+  async function handleReopen(id: string) {
+    setErrorEnvio(null)
+    try {
+      await reabrir(id)
+      setNotice({
+        requestId: id,
+        message: 'Reabrimos la petición. Soporte la retomará y verás aquí su avance.',
+      })
+    } catch (e: unknown) {
+      setErrorEnvio(mensajeDeError(e, 'No se pudo reabrir la petición.'))
+    }
   }
 
-  function handleCancel(id: string, reason: string) {
-    actualizarLocal(id, { status: 'cancelado', cancelReason: reason })
-    setNotice({
-      requestId: id,
-      message: 'Cancelaste la petición. Soporte ya no trabajará en ella.',
-    })
+  async function handleCancel(id: string, reason: string) {
+    setErrorEnvio(null)
+    try {
+      await cancelar(id, reason)
+      setNotice({
+        requestId: id,
+        message: 'Cancelaste la petición. Soporte ya no trabajará en ella.',
+      })
+    } catch (e: unknown) {
+      setErrorEnvio(mensajeDeError(e, 'No se pudo cancelar la petición.'))
+    }
   }
 
   async function handleSubmit(service: CatalogService, input: NewRequestInput) {
@@ -120,8 +136,7 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
       setNotice(null)
       setView({ name: 'mis-peticiones' })
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'No se pudo enviar la petición.'
-      setErrorEnvio(msg)
+      setErrorEnvio(mensajeDeError(e, 'No se pudo enviar la petición.'))
     }
   }
 
@@ -274,10 +289,10 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
           onGoToCatalog={() => goTo({ name: 'catalogo' })}
           onAnswerSurvey={(id, input) => {
             const request = requests.find((item) => item.id === id)
-            if (request) handleSurvey(request, input)
+            if (request) void handleSurvey(request, input)
           }}
-          onReopen={handleReopen}
-          onCancel={handleCancel}
+          onReopen={(id) => void handleReopen(id)}
+          onCancel={(id, reason) => void handleCancel(id, reason)}
         />
       )}
       {view.name === 'cola' && <RequestQueue requests={requests} />}

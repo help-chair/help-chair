@@ -84,6 +84,7 @@ export default function App() {
         canViewRequests ? (
           <RequestsPage
             puedeGestionar={sesion.usuario.permisos.includes('tickets:atender')}
+            solicitanteId={sesion.usuario.id}
           />
         ) : (
           <div className="p-4 text-center text-red-600">No tienes permiso para ver solicitudes.</div>

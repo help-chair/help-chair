@@ -1,16 +1,17 @@
 // Integración del módulo de Peticiones con services/requests (contracts/requests/openapi.yaml).
-// El catálogo de servicios (CatalogService) sigue siendo estático: el contrato v1 no lo expone.
-// Si el servicio no responde, la pantalla muestra el error y permite reintentar.
+// El catálogo de servicios (CatalogService) sigue siendo estático: el contrato v1 no expone
+// categorías ni campos adicionales. Si el servicio no responde, la pantalla muestra el error.
 
 import {
-  actualizarPeticion,
+  cambiarEstadoPeticion,
   crearPeticion,
+  enviarEncuestaPeticion,
   listarPeticiones,
   type FiltrosPeticiones,
   type ServiceRequestContrato,
   type ServiceRequestCreateInput,
 } from '@/api/requests'
-import type { Rating } from '@/components/closure/options'
+import type { Rating, SurveyAnswer, SurveyInput } from '@/components/closure/options'
 import type {
   ApprovalStatus,
   CatalogService,
@@ -46,15 +47,26 @@ function normalizarAprobacion(estado: string): ApprovalStatus {
     : 'no_requerida'
 }
 
+/** Resuelve el ID numérico que espera el contrato a partir del catálogo estático (1-based). */
+export function idNumericoServicio(service: CatalogService, catalogo: CatalogService[]): number {
+  const numerico = Number(service.id)
+  if (Number.isInteger(numerico) && numerico > 0) return numerico
+  const idx = catalogo.findIndex((item) => item.id === service.id)
+  return idx >= 0 ? idx + 1 : 1
+}
+
 /** Adapta una petición del contrato al modelo de la UI. */
 export function peticionContratoAUI(
   p: ServiceRequestContrato,
   catalogo: CatalogService[],
 ): ServiceRequest {
-  const servicio = catalogo.find((s) => String(s.id) === String(p.servicio))
+  const servicio =
+    catalogo.find((s) => String(s.id) === String(p.servicio)) ??
+    (p.servicio >= 1 && p.servicio <= catalogo.length ? catalogo[p.servicio - 1] : undefined)
+
   return {
     id: p.id,
-    serviceId: String(p.servicio),
+    serviceId: servicio?.id ?? String(p.servicio),
     serviceName: servicio?.name ?? (p.titulo || `Servicio ${p.servicio}`),
     category: servicio?.category ?? 'software',
     requester: p.solicitante_id,
@@ -78,12 +90,13 @@ export function peticionContratoAUI(
   }
 }
 
-/** GET /api/requests/v1/peticiones/ — carga las peticiones del solicitante actual. */
+/** GET /api/requests/v1/peticiones/ — carga las peticiones filtradas. */
 export async function cargarPeticiones(
   catalogo: CatalogService[],
   filtros: FiltrosPeticiones = {},
 ): Promise<ServiceRequest[]> {
   const lista = await listarPeticiones(filtros)
+  if (!Array.isArray(lista)) return []
   return lista.map((p) => peticionContratoAUI(p, catalogo))
 }
 
@@ -92,17 +105,18 @@ export async function registrarPeticion(
   service: CatalogService,
   input: NewRequestInput,
   solicitanteId: string,
+  catalogo: CatalogService[] = [service],
 ): Promise<ServiceRequest> {
   const payload: ServiceRequestCreateInput = {
     tipo: 'servicio',
-    servicio: Number(service.id) || 1,
+    servicio: idNumericoServicio(service, catalogo),
     titulo: service.name,
     descripcion: input.description,
     solicitante_id: solicitanteId,
   }
   const creada = await crearPeticion(payload)
   return {
-    ...peticionContratoAUI(creada, [service]),
+    ...peticionContratoAUI(creada, catalogo),
     requester: input.requester,
     department: input.department,
     details: input.details,
@@ -110,10 +124,28 @@ export async function registrarPeticion(
   }
 }
 
-/** PATCH /api/requests/v1/peticiones/{id}/ — cancela una petición. */
+/** POST /api/requests/v1/peticiones/{id}/encuesta/ — envía la encuesta de satisfacción. */
+export async function responderEncuestaPeticion(
+  id: string,
+  input: SurveyInput,
+): Promise<SurveyAnswer> {
+  const resp = await enviarEncuestaPeticion(id, input.rating, input.comment)
+  return {
+    rating: resp.calificacion as Rating,
+    comment: resp.comentario,
+    answeredAt: resp.respondida_en,
+  }
+}
+
+/** POST /api/requests/v1/peticiones/{id}/cambiar-estado/ — reabre una petición resuelta. */
+export async function reabrirPeticion(id: string): Promise<ServiceRequestContrato> {
+  return cambiarEstadoPeticion(id, { estado: 'reabierto' })
+}
+
+/** POST /api/requests/v1/peticiones/{id}/cambiar-estado/ — cancela una petición con motivo. */
 export async function cancelarPeticion(
   id: string,
   motivo: string,
 ): Promise<ServiceRequestContrato> {
-  return actualizarPeticion(id, { motivo_cancelacion: motivo })
+  return cambiarEstadoPeticion(id, { estado: 'cancelado', motivo_cancelacion: motivo })
 }

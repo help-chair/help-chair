@@ -111,6 +111,7 @@ def transition_event(
     closure_code="",
     rule_code="",
     description="",
+    enqueue_message=True,
 ):
     """Cambia el estado si la transición está permitida y deja el historial."""
     try:
@@ -122,6 +123,10 @@ def transition_event(
     current = EventState(event.state)
     if target not in ALLOWED_TRANSITIONS.get(current, set()):
         raise InvalidTransition(f"No se puede pasar de {current} a {target}")
+    if target == EventState.ASSIGNED and not (event.assigned_to_ref or event.assigned_group_ref):
+        raise TransitionValidationError(
+            {"assigned_to_ref": "Asigna un usuario o grupo antes de pasar a ASSIGNED."}
+        )
 
     reason = (reason or "").strip()
     if target in REASON_REQUIRED and not reason:
@@ -167,14 +172,15 @@ def transition_event(
         metadata={"closure_code": event.closure_code} if event.closure_code else {},
     )
     # Misma transacción: el mensaje existe solo si el cambio de estado se confirma.
-    enqueue_state_changed(
-        event,
-        from_state=current,
-        to_state=target,
-        actor_type=actor_type,
-        actor_ref=actor_ref,
-        changed_at=now,
-    )
+    if enqueue_message:
+        enqueue_state_changed(
+            event,
+            from_state=current,
+            to_state=target,
+            actor_type=actor_type,
+            actor_ref=actor_ref,
+            changed_at=now,
+        )
     return event
 
 
@@ -186,6 +192,7 @@ def assign_event(
     assigned_group_ref=None,
     actor_type=ActorType.USER,
     actor_ref="",
+    enqueue_message=True,
 ):
     """Asigna usuario y/o grupo. Un evento NEW o REOPENED pasa a ASSIGNED.
 
@@ -228,6 +235,7 @@ def assign_event(
             actor_type=actor_type,
             actor_ref=actor_ref,
             description="Asignación",
+            enqueue_message=enqueue_message,
         )
     return event
 

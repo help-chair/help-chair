@@ -67,6 +67,16 @@ REQUIRED_BY_COMPONENT = {
     "AllowedTransitions": ["state", "allowed"],
     "EventHistoryEntry": ["id", "changed_at", "change_type", "actor_type"],
     "EventHistoryPage": ["count", "results"],
+    "EventNotification": [
+        "id",
+        "event_id",
+        "state",
+        "response_due_at",
+        "resolution_due_at",
+        "created_at",
+        "read_at",
+    ],
+    "EventNotificationPage": ["count", "results"],
 }
 
 
@@ -76,4 +86,20 @@ def contract_required_postprocessing(result, generator, request, public):
     for name, required in REQUIRED_BY_COMPONENT.items():
         if name in schemas:
             schemas[name]["required"] = required
+
+    security_by_operation = {
+        ("/events", "get"): [],
+        ("/events", "post"): [{"bearerAuth": []}, {}],
+        ("/events/{id}", "get"): [],
+        ("/events/{id}", "patch"): [{"bearerAuth": []}],
+        ("/events/{id}/history", "get"): [],
+        ("/events/{id}/transitions", "get"): [],
+        ("/events/{id}/transitions", "post"): [{"bearerAuth": []}],
+        ("/events/notifications", "get"): [{"bearerAuth": []}],
+        ("/events/notifications/{id}", "patch"): [{"bearerAuth": []}],
+    }
+    for (path, method), security in security_by_operation.items():
+        operation = result.get("paths", {}).get(path, {}).get(method)
+        if operation is not None:
+            operation["security"] = security
     return result

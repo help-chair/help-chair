@@ -88,10 +88,20 @@ def test_generated_schema_matches_frozen_v1_contract(generated_schema, contract_
         == contract_schema["components"]["securitySchemes"]
     )
 
-    for path in generated_schema["paths"].values():
-        for operation in path.values():
-            if isinstance(operation, dict) and "operationId" in operation:
-                assert operation["security"] == [{"bearerAuth": []}, {"apiKeyAuth": []}]
+    security_by_operation = {
+        ("/events", "get"): [],
+        ("/events", "post"): [{"bearerAuth": []}, {}],
+        ("/events/{id}", "get"): [],
+        ("/events/{id}", "patch"): [{"bearerAuth": []}],
+        ("/events/{id}/history", "get"): [],
+        ("/events/{id}/transitions", "get"): [],
+        ("/events/{id}/transitions", "post"): [{"bearerAuth": []}],
+        ("/events/notifications", "get"): [{"bearerAuth": []}],
+        ("/events/notifications/{id}", "patch"): [{"bearerAuth": []}],
+    }
+    for (path, method), expected in security_by_operation.items():
+        assert generated_schema["paths"][path][method]["security"] == expected
+        assert contract_schema["paths"][path][method]["security"] == expected
 
 
 def test_issue_paths_and_operation_ids(generated_schema, contract_schema):
@@ -101,6 +111,9 @@ def test_issue_paths_and_operation_ids(generated_schema, contract_schema):
     for path, methods in (
         ("/events", {"get", "post"}),
         ("/events/{id}", {"get"}),
+        ("/events/{id}/transitions", {"post"}),
+        ("/events/notifications", {"get"}),
+        ("/events/notifications/{id}", {"patch"}),
     ):
         assert path in generated_paths
         assert path in contract_paths
@@ -111,6 +124,14 @@ def test_issue_paths_and_operation_ids(generated_schema, contract_schema):
     assert generated_paths["/events"]["get"]["operationId"] == "listEvents"
     assert generated_paths["/events"]["post"]["operationId"] == "registerEvent"
     assert generated_paths["/events/{id}"]["get"]["operationId"] == "getEvent"
+    assert generated_paths["/events/{id}/transitions"]["post"]["operationId"] == "transitionEvent"
+    assert (
+        generated_paths["/events/notifications"]["get"]["operationId"] == "listEventNotifications"
+    )
+    assert (
+        generated_paths["/events/notifications/{id}"]["patch"]["operationId"]
+        == "markEventNotificationRead"
+    )
 
 
 def test_list_query_parameters(generated_schema):
@@ -165,7 +186,12 @@ def test_list_query_constraints_match_view_validation(generated_schema):
     [
         ("/events", "get", {"200", "422"}),
         ("/events", "post", {"200", "201", "422"}),
+        ("/events", "post", {"401"}),
         ("/events/{id}", "get", {"200", "404"}),
+        ("/events/{id}", "patch", {"200", "401", "403"}),
+        ("/events/{id}/transitions", "post", {"200", "401", "403"}),
+        ("/events/notifications", "get", {"200", "401"}),
+        ("/events/notifications/{id}", "patch", {"200", "401", "404"}),
     ],
 )
 def test_issue_response_codes(generated_schema, path, method, expected_codes):

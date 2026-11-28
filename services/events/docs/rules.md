@@ -99,6 +99,34 @@
 | Evento de sistema informativo con `requiere_accion = true` | 9 | Excepción |
 | Evento sin coincidencia | 9 | Excepción |
 
+### 6. Triage manual de R9, asignación y SLA
+
+Cuando R9 enruta un evento a Incidencias, el triage manual modifica el evento original en
+Eventos mediante `PATCH /events/{id}` o `POST /events/{id}/transitions`. Ambas operaciones
+requieren un JWT RS256 válido con el permiso `tickets:atender`. Para quedar en `ASSIGNED` el
+evento debe tener un responsable (`assigned_to_ref`) o un grupo (`assigned_group_ref`).
+
+Al asignar, Eventos busca primero una política SLA aplicable a la prioridad y al servicio.
+Si no la encuentra, usa la prioridad global configurada en
+`EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY` (por defecto `P3`) y la política global para esa
+prioridad. Si tampoco existe una política global válida, la operación falla con `422` y se
+revierte: no quedan cambios parciales, notificación ni mensaje en el outbox.
+
+Las fechas de respuesta y resolución se calculan sumando minutos corridos a `first_seen_at`,
+no desde el momento del triage. Por eso pueden estar vencidas cuando se asigna un evento que
+permaneció mucho tiempo pendiente. La API devuelve las fechas y la política SLA tanto al
+asignar como al consultar el evento.
+
+Cada transición a `ASSIGNED` y cada cambio de responsable mientras el evento sigue
+`ASSIGNED` crea una notificación in-app para `reporter_ref`; si no hay reportante, se conserva
+como registro de auditoría sin destinatario. El usuario autenticado solo consulta y marca
+como leídas sus propias notificaciones.
+
+El outbox emite el mensaje contractual existente `event.state_changed` cuando cambia el
+estado. La sincronización ampliada de clasificación y responsable con el incidente remoto de
+R9 requiere una futura extensión contractual y un consumidor de Incidencias; no se inventan
+mensajes nuevos en esta implementación.
+
 **Correr las pruebas:**
 
 ```bash
@@ -109,7 +137,7 @@ make test
 - Las pruebas pendientes aparecen como `xfail` con su motivo.
 - Dos pruebas guardia (sin `xfail`) verifican que las 9 reglas tengan al menos un caso y que el tipo asignado de cada una coincida con la tabla de la sección 2.
 
-### 6. Supuestos y decisiones abiertas
+### 7. Supuestos y decisiones abiertas
 
 - El orden de evaluación (sección 3) está por confirmar con el equipo.
 - La regla 7 se evalúa solo por `repeticiones >= umbral`, no por "causa raíz desconocida", para no mandar toda falla nueva a Problemas.
@@ -120,7 +148,7 @@ make test
 - El motor recibe `repeticiones` ya calculadas; N y T son parámetros externos.
 - La KB debe guardar el autor de cada artículo para llenar `autor_solucion_kb`.
 
-### 7. Referencias
+### 8. Referencias
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md): sección 6, flujo de Eventos.
 - [`ITIL-MAPPING.md`](ITIL-MAPPING.md): mapeo de servicios a prácticas ITIL v4.
@@ -221,6 +249,34 @@ make test
 | System informational event with `requiere_accion = true` | 9 | Exception |
 | Event with no match | 9 | Exception |
 
+### 6. Manual R9 triage, assignment and SLA
+
+When R9 routes an event to Incidents, manual triage updates the original Events record through
+`PATCH /events/{id}` or `POST /events/{id}/transitions`. Both operations require a valid RS256
+JWT with the `tickets:atender` permission. An event can enter `ASSIGNED` only with an assignee
+(`assigned_to_ref`) or group (`assigned_group_ref`).
+
+On assignment, Events first looks for an SLA policy applicable to the priority and service.
+If none applies, it uses the global priority configured by
+`EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY` (default `P3`) and the global policy for that
+priority. If no valid global policy exists either, the operation fails with `422` and rolls
+back: no partial changes, notification, or outbox message are retained.
+
+Response and resolution deadlines are calculated by adding calendar minutes to `first_seen_at`,
+not from the time of triage. Therefore, a deadline may already have passed when an event has
+remained pending for a long time. The API returns both deadlines and the SLA policy when
+assigning and when retrieving the event.
+
+Each transition to `ASSIGNED` and each assignee change while the event remains `ASSIGNED`
+creates an in-app notification for `reporter_ref`; if there is no reporter, it is retained as
+an audit record without a recipient. An authenticated user can only list and mark their own
+notifications as read.
+
+The outbox emits the existing contractual `event.state_changed` message when the state changes.
+Extended synchronization of classification and assignee with the remote R9 incident requires
+a future contract extension and an Incidents consumer; this implementation does not invent new
+messages.
+
 **Running the tests:**
 
 ```bash
@@ -231,7 +287,7 @@ make test
 - Pending tests show up as `xfail` with their reason.
 - Two guard tests (not `xfail`) check that all 9 rules have at least one case and that each rule's assigned type matches the table in section 2.
 
-### 6. Assumptions and open decisions
+### 7. Assumptions and open decisions
 
 - The evaluation order (section 3) is still to be confirmed with the team.
 - Rule 7 is evaluated only by `repeticiones >= umbral`, not by "unknown root cause", so that not every new failure goes to Problems.
@@ -242,7 +298,7 @@ make test
 - The engine receives `repeticiones` already computed; N and T are external parameters.
 - The KB must store the author of each article to fill `autor_solucion_kb`.
 
-### 7. References
+### 8. References
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md): section 6, Events flow.
 - [`ITIL-MAPPING.md`](ITIL-MAPPING.md): mapping of services to ITIL v4 practices.

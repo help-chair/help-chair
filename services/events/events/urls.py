@@ -1,12 +1,25 @@
 from django.urls import path  # noqa: F401
 
-from .views import EventDetailView, EventHistoryView, EventListCreateView, EventTransitionsView
+from .views import (
+    EventDetailView,
+    EventHistoryView,
+    EventListCreateView,
+    EventNotificationDetailView,
+    EventNotificationListView,
+    EventTransitionsView,
+)
 
 app_name = "events"
 
 # Endpoints de la API de eventos (montados en /api/v1/).
 urlpatterns = [
     path("events", EventListCreateView.as_view(), name="event-list"),
+    path("events/notifications", EventNotificationListView.as_view(), name="event-notifications"),
+    path(
+        "events/notifications/<uuid:id>",
+        EventNotificationDetailView.as_view(),
+        name="event-notification-detail",
+    ),
     path("events/<uuid:id>", EventDetailView.as_view(), name="event-detail"),
     path("events/<uuid:id>/transitions", EventTransitionsView.as_view(), name="event-transitions"),
     path("events/<uuid:id>/history", EventHistoryView.as_view(), name="event-history"),

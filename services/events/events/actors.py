@@ -11,6 +11,10 @@ def get_actor_ref(request) -> str:
     TEMPORAL: mientras no se integre el JWT, con ALLOW_ACTOR_HEADER=True se acepta la
     cabecera X-Actor-Ref. Es falsificable, por eso solo debe usarse en desarrollo y pruebas.
     """
+    token = getattr(request, "auth", None)
+    subject = token.get("sub") if token is not None else None
+    if isinstance(subject, str) and subject:
+        return subject[:64]
     user = getattr(request, "user", None)
     if user is not None and getattr(user, "is_authenticated", False):
         return str(getattr(user, "pk", "") or "")

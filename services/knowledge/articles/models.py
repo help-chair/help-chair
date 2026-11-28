@@ -8,6 +8,8 @@ import re
 import uuid
 from datetime import datetime
 
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
@@ -101,7 +103,12 @@ class Article(models.Model):
             models.Index(
                 fields=["status", "visibility", "-updated_at", "id"],
                 name="kb_article_query_idx",
-            )
+            ),
+            GinIndex(
+                SearchVector("title", config="spanish", weight="A")
+                + SearchVector("content", config="spanish", weight="B"),
+                name="kb_article_search_gin",
+            ),
         ]
         constraints = [
             models.CheckConstraint(

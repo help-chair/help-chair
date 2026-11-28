@@ -10,23 +10,40 @@ import {
   type ServiceRequestContrato,
   type ServiceRequestCreateInput,
 } from '@/api/requests'
-import type { CatalogService, NewRequestInput, ServiceRequest } from './types'
+import type { Rating } from '@/components/closure/options'
+import type {
+  ApprovalStatus,
+  CatalogService,
+  NewRequestInput,
+  RequestStatus,
+  ServiceRequest,
+} from './types'
 
-/** Mapeo de estados del contrato al modelo de la UI. */
-const ESTADO_APROBACION: Record<string, 'aprobacion_pendiente' | 'enviada' | 'en_provision' | 'completada'> = {
-  pendiente: 'aprobacion_pendiente',
-  aprobado: 'en_provision',
-  rechazado: 'completada',
-  no_requerida: 'enviada',
+const ESTADOS_VALIDOS = new Set<RequestStatus>([
+  'nuevo',
+  'asignado',
+  'en_proceso',
+  'resuelto',
+  'cerrado',
+  'reabierto',
+  'cancelado',
+])
+
+const APROBACIONES_VALIDAS = new Set<ApprovalStatus>([
+  'no_requerida',
+  'pendiente',
+  'aprobado',
+  'rechazado',
+])
+
+function normalizarEstado(estado: string): RequestStatus {
+  return ESTADOS_VALIDOS.has(estado as RequestStatus) ? (estado as RequestStatus) : 'nuevo'
 }
 
-function estadoParaUI(
-  estado: string,
-  estadoAprobacion: string,
-): ServiceRequest['status'] {
-  if (estado === 'cerrado' || estado === 'resuelto') return 'completada'
-  if (estado === 'en_proceso' || estado === 'asignado') return 'en_provision'
-  return ESTADO_APROBACION[estadoAprobacion] ?? 'enviada'
+function normalizarAprobacion(estado: string): ApprovalStatus {
+  return APROBACIONES_VALIDAS.has(estado as ApprovalStatus)
+    ? (estado as ApprovalStatus)
+    : 'no_requerida'
 }
 
 /** Adapta una petición del contrato al modelo de la UI. */
@@ -38,15 +55,26 @@ export function peticionContratoAUI(
   return {
     id: p.id,
     serviceId: String(p.servicio),
-    serviceName: servicio?.name ?? `Servicio ${p.servicio}`,
+    serviceName: servicio?.name ?? (p.titulo || `Servicio ${p.servicio}`),
     category: servicio?.category ?? 'software',
     requester: p.solicitante_id,
     department: '',
     description: p.descripcion,
     details: {},
     createdAt: p.creada,
-    status: estadoParaUI(p.estado, p.estado_aprobacion),
-    requiresApproval: p.estado_aprobacion !== 'no_requerida',
+    status: normalizarEstado(p.estado),
+    approvalStatus: normalizarAprobacion(p.estado_aprobacion),
+    ...(p.motivo_rechazo ? { rejectionReason: p.motivo_rechazo } : {}),
+    ...(p.motivo_cancelacion ? { cancelReason: p.motivo_cancelacion } : {}),
+    ...(p.encuesta
+      ? {
+          survey: {
+            rating: p.encuesta.calificacion as Rating,
+            comment: p.encuesta.comentario,
+            answeredAt: p.encuesta.respondida_en,
+          },
+        }
+      : {}),
   }
 }
 
@@ -67,7 +95,7 @@ export async function registrarPeticion(
 ): Promise<ServiceRequest> {
   const payload: ServiceRequestCreateInput = {
     tipo: 'servicio',
-    servicio: Number(service.id),
+    servicio: Number(service.id) || 1,
     titulo: service.name,
     descripcion: input.description,
     solicitante_id: solicitanteId,

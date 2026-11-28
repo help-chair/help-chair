@@ -12,14 +12,15 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import type { SurveyInput } from '@/components/closure/options'
 import { cn } from '@/lib/utils'
-import { CATALOG } from './data'
+import { CATALOG, isActive } from './data'
 import { useRequests } from './useRequests'
 import { RequestForm } from './RequestForm'
 import { RequestList } from './RequestList'
 import { RequestQueue } from './RequestQueue'
 import { ServiceCatalog } from './ServiceCatalog'
-import type { CatalogService, NewRequestInput } from './types'
+import type { CatalogService, NewRequestInput, ServiceRequest } from './types'
 
 type View =
   | { name: 'catalogo' }
@@ -51,23 +52,64 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
   const [view, setView] = useState<View>({ name: 'catalogo' })
   const [createdId, setCreatedId] = useState<string | null>(null)
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ requestId: string; message: string } | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
 
-  const { carga, errorCarga, recargar, requests, enviar } = useRequests(CATALOG, solicitanteId)
+  const { carga, errorCarga, recargar, requests, enviar, actualizarLocal } = useRequests(
+    CATALOG,
+    solicitanteId,
+  )
 
   // Al cambiar de sección, vuelve arriba para que se vea el inicio (y el aviso de «¡Listo!»).
   useEffect(() => {
     topRef.current?.scrollIntoView?.({ block: 'start' })
   }, [view])
 
-  const inProgress = requests.filter((r) => r.status !== 'completada').length
-  const awaitingApproval = requests.filter((r) => r.status === 'aprobacion_pendiente').length
-  const completed = requests.length - inProgress
+  const inProgress = requests.filter(isActive).length
+  const awaitingApproval = requests.filter(
+    (request) => request.status === 'nuevo' && request.approvalStatus === 'pendiente',
+  ).length
+  const resolved = requests.filter(
+    (request) => request.status === 'resuelto' || request.status === 'cerrado',
+  ).length
 
   function goTo(next: View) {
     setView(next)
+    setNotice(null)
     if (next.name !== 'mis-peticiones') setCreatedId(null)
     setErrorEnvio(null)
+  }
+
+  // Por ahora se guardan en sesión. Cuando los endpoints de transición y encuesta estén activos
+  // en testing, aquí se conectan `cambiar-estado` (cerrado, reabierto, cancelado) y la encuesta.
+  function handleSurvey(request: ServiceRequest, input: SurveyInput) {
+    const closes = request.status === 'resuelto'
+    actualizarLocal(request.id, {
+      survey: { ...input, answeredAt: new Date().toISOString() },
+      ...(closes ? { status: 'cerrado' } : {}),
+    })
+    setNotice({
+      requestId: request.id,
+      message: closes
+        ? '¡Gracias por tu calificación! Cerramos la petición.'
+        : '¡Gracias por tu calificación! La guardamos en la petición.',
+    })
+  }
+
+  function handleReopen(id: string) {
+    actualizarLocal(id, { status: 'reabierto' })
+    setNotice({
+      requestId: id,
+      message: 'Reabrimos la petición. Soporte la retomará y verás aquí su avance.',
+    })
+  }
+
+  function handleCancel(id: string, reason: string) {
+    actualizarLocal(id, { status: 'cancelado', cancelReason: reason })
+    setNotice({
+      requestId: id,
+      message: 'Cancelaste la petición. Soporte ya no trabajará en ella.',
+    })
   }
 
   async function handleSubmit(service: CatalogService, input: NewRequestInput) {
@@ -75,6 +117,7 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
     try {
       const nueva = await enviar(service, input)
       setCreatedId(nueva.id)
+      setNotice(null)
       setView({ name: 'mis-peticiones' })
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'No se pudo enviar la petición.'
@@ -116,7 +159,7 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
           {[
             { label: 'En trámite', value: inProgress, tone: 'text-purple-700' },
             { label: 'Por aprobar', value: awaitingApproval, tone: 'text-amber-800' },
-            { label: 'Completadas', value: completed, tone: 'text-emerald-700' },
+            { label: 'Resueltas', value: resolved, tone: 'text-emerald-700' },
           ].map((stat) => (
             <div key={stat.label} className="rounded-lg border border-border bg-slate-50 p-3">
               <dt className="text-xs font-medium text-slate-500">{stat.label}</dt>
@@ -227,7 +270,14 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
         <RequestList
           requests={requests}
           highlightId={createdId}
+          notice={notice}
           onGoToCatalog={() => goTo({ name: 'catalogo' })}
+          onAnswerSurvey={(id, input) => {
+            const request = requests.find((item) => item.id === id)
+            if (request) handleSurvey(request, input)
+          }}
+          onReopen={handleReopen}
+          onCancel={handleCancel}
         />
       )}
       {view.name === 'cola' && <RequestQueue requests={requests} />}

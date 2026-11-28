@@ -20,7 +20,7 @@ export function useRequests(
   const recargar = useCallback(() => {
     let vigente = true
     setCarga('cargando')
-    cargar(catalogo, { solicitante_id: solicitanteId }).then(
+    cargar(catalogo, solicitanteId ? { solicitante_id: solicitanteId } : {}).then(
       (lista) => {
         if (!vigente) return
         setRequests(lista)
@@ -32,7 +32,9 @@ export function useRequests(
         setCarga('error')
       },
     )
-    return () => { vigente = false }
+    return () => {
+      vigente = false
+    }
   }, [catalogo, solicitanteId, cargar])
 
   useEffect(() => recargar(), [recargar])
@@ -44,5 +46,12 @@ export function useRequests(
     return nueva
   }
 
-  return { carga, errorCarga, recargar, requests, enviar }
+  /** Actualiza campos locales de una petición (encuesta, reapertura o cancelación en sesión). */
+  function actualizarLocal(id: string, changes: Partial<ServiceRequest>) {
+    setRequests((actual) =>
+      actual.map((request) => (request.id === id ? { ...request, ...changes } : request)),
+    )
+  }
+
+  return { carga, errorCarga, recargar, requests, enviar, actualizarLocal }
 }

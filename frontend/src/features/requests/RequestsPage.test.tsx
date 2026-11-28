@@ -13,11 +13,10 @@ function json(data: unknown, status = 200) {
   })
 }
 
-/** Petición de ejemplo que el servicio devuelve en GET /peticiones/. */
-const peticionServidor: ServiceRequestContrato = {
-  id: 'uuid-srv-1',
+const base: ServiceRequestContrato = {
+  id: 'REQ-0016',
   tipo: 'servicio',
-  servicio: 1, // coincide con el primer ítem del CATALOG estático (Acceso a servidor)
+  servicio: 1,
   titulo: 'Acceso a servidor',
   descripcion: 'Necesito acceso SSH',
   estado: 'nuevo',
@@ -34,6 +33,43 @@ const peticionServidor: ServiceRequestContrato = {
   encuesta: null,
 }
 
+const peticionResuelta: ServiceRequestContrato = {
+  ...base,
+  id: 'REQ-0012',
+  titulo: 'Respaldo de base de datos',
+  estado: 'resuelto',
+  estado_aprobacion: 'no_requerida',
+}
+
+const peticionEnProceso: ServiceRequestContrato = {
+  ...base,
+  id: 'REQ-0014',
+  titulo: 'Instalación de programa',
+  estado: 'en_proceso',
+  estado_aprobacion: 'no_requerida',
+}
+
+const peticionNuevaPendiente: ServiceRequestContrato = {
+  ...base,
+  id: 'REQ-0015',
+  titulo: 'Acceso a servidor',
+  estado: 'nuevo',
+  estado_aprobacion: 'pendiente',
+}
+
+const peticionCerradaCalificada: ServiceRequestContrato = {
+  ...base,
+  id: 'REQ-0011',
+  titulo: 'Cambio de contraseña',
+  estado: 'cerrado',
+  estado_aprobacion: 'no_requerida',
+  encuesta: {
+    calificacion: 5,
+    comentario: 'Muy rápido',
+    respondida_en: '2026-11-27T12:00:00Z',
+  },
+}
+
 afterEach(() => vi.restoreAllMocks())
 
 // --- tests -------------------------------------------------------------
@@ -43,7 +79,6 @@ describe('RequestsPage', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(json([])))
     render(<RequestsPage />)
 
-    // Esperar a que el estado de carga se resuelva
     await screen.findByRole('heading', { name: 'Acceso a servidor' })
 
     const card = screen.getByRole('heading', { name: 'Acceso a servidor' }).closest('li')!
@@ -82,11 +117,9 @@ describe('RequestsPage', () => {
     const user = userEvent.setup()
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
-      // POST → devuelve la nueva petición creada
       if ((init as RequestInit)?.method === 'POST') {
-        return Promise.resolve(json(peticionServidor, 201))
+        return Promise.resolve(json(base, 201))
       }
-      // GET lista → vacía inicialmente
       if (url.includes('/peticiones/')) return Promise.resolve(json([]))
       return Promise.resolve(json([], 404))
     })
@@ -105,14 +138,84 @@ describe('RequestsPage', () => {
     )
     await user.click(screen.getByRole('button', { name: /enviar petición/i }))
 
-    // Debe haber llamado a POST
     const postCall = fetchSpy.mock.calls.find(
       ([, init]) => (init as RequestInit)?.method === 'POST',
     )
     expect(postCall).toBeTruthy()
-
-    // Aviso de éxito
     expect(await screen.findByRole('status')).toHaveTextContent(/petición fue enviada/i)
+  })
+
+  it('califica una petición resuelta y la cierra', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(json([peticionResuelta])))
+    render(<RequestsPage />)
+
+    await screen.findByText('REQ-0012').catch(() => undefined)
+    await user.click(screen.getByRole('button', { name: /mis peticiones/i }))
+    const card = (await screen.findByText('REQ-0012')).closest('li')!
+    expect(within(card).getByRole('listitem', { current: 'step' })).toHaveTextContent(/resuelta/i)
+
+    await user.click(within(card).getByRole('radio', { name: 'Excelente' }))
+    await user.click(within(card).getByRole('button', { name: 'Calificar y cerrar petición' }))
+
+    expect(within(card).queryByRole('listitem', { current: 'step' })).not.toBeInTheDocument()
+    expect(within(card).getByRole('list', { name: /línea de vida/i })).toHaveTextContent(
+      'Cerrada (completado)',
+    )
+    expect(within(card).getByRole('status')).toHaveTextContent(/gracias por tu calificación/i)
+    expect(within(card).getByText(/calificaste la atención como/i)).toHaveTextContent('Excelente')
+    expect(within(card).queryByRole('radio')).not.toBeInTheDocument()
+  })
+
+  it('reabre una petición que no quedó resuelta', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(json([peticionResuelta])))
+    render(<RequestsPage />)
+
+    await user.click(screen.getByRole('button', { name: /mis peticiones/i }))
+    const card = (await screen.findByText('REQ-0012')).closest('li')!
+    await user.click(within(card).getByRole('button', { name: 'No quedó resuelta: reabrir' }))
+
+    expect(within(card).getByText('Reabierta')).toBeInTheDocument()
+    expect(within(card).queryByRole('radio')).not.toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: /cancelar petición/i })).toBeInTheDocument()
+  })
+
+  it('cancela una petición y guarda el motivo', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(json([peticionEnProceso])),
+    )
+    render(<RequestsPage />)
+
+    await user.click(screen.getByRole('button', { name: /mis peticiones/i }))
+    const card = (await screen.findByText('REQ-0014')).closest('li')!
+    await user.click(within(card).getByRole('button', { name: /cancelar petición/i }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Cancelar petición' })
+    await user.click(within(dialog).getByRole('radio', { name: 'Ya no la necesito' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar petición' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(within(card).getByText('Cancelada')).toBeInTheDocument()
+    expect(within(card).getByText('Motivo: Ya no la necesito')).toBeInTheDocument()
+    expect(
+      within(card).queryByRole('button', { name: /cancelar petición/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('no ofrece la encuesta en peticiones cerradas que ya se calificaron', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(json([peticionCerradaCalificada])),
+    )
+    render(<RequestsPage />)
+
+    await user.click(screen.getByRole('button', { name: /mis peticiones/i }))
+    const card = (await screen.findByText('REQ-0011')).closest('li')!
+
+    expect(within(card).queryByRole('radio')).not.toBeInTheDocument()
+    expect(within(card).getByText(/calificaste la atención como/i)).toHaveTextContent('Excelente')
   })
 
   it('no muestra la cola de atención para el usuario final', async () => {
@@ -123,12 +226,21 @@ describe('RequestsPage', () => {
     expect(screen.queryByRole('button', { name: /cola de atención/i })).not.toBeInTheDocument()
   })
 
-  it('muestra la cola de atención para los agentes', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(json([])))
+  it('muestra la cola de atención para los agentes y filtra por estado', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(json([peticionNuevaPendiente, peticionEnProceso])),
+    )
     render(<RequestsPage puedeGestionar />)
-    await screen.findByRole('heading', { name: 'Acceso a servidor' })
 
-    expect(screen.getByRole('button', { name: /cola de atención/i })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /cola de atención/i }))
+    await screen.findByText('REQ-0015')
+    await user.click(screen.getByRole('button', { name: 'Nueva' }))
+
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('REQ-0015')).toBeInTheDocument()
+    expect(within(table).getByText('Por aprobar')).toBeInTheDocument()
+    expect(within(table).queryByText('REQ-0014')).not.toBeInTheDocument()
   })
 
   it('muestra el error del servicio y permite reintentar', async () => {
@@ -140,10 +252,8 @@ describe('RequestsPage', () => {
     const user = userEvent.setup()
     render(<RequestsPage />)
 
-    // Error visible
     expect(await screen.findByRole('alert')).toHaveTextContent(/conexión|no se pudieron/i)
 
-    // Reintentar
     await user.click(screen.getByRole('button', { name: /reintentar/i }))
     expect(fetchSpy).toHaveBeenCalledTimes(2)
   })

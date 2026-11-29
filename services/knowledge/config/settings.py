@@ -4,7 +4,7 @@ from pathlib import Path
 
 import environ
 
-from config.environment import database_config, read_value, required
+from config.environment import database_config, identity_config, read_value, required
 from config.logging import logging_config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -62,6 +62,8 @@ TEMPLATES = [
 
 # PostgreSQL explícito; ni archivos .env ni un motor alternativo implícito.
 DATABASES = {"default": database_config()}
+ACCESS_IDENTITY = identity_config()
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LANGUAGE_CODE = "es-mx"
@@ -78,9 +80,7 @@ STORAGES = {
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    # Sin autenticación hasta validar el JWT de Accesos (D-29): ni la sesión del admin ni Basic
-    # Auth identifican a nadie en la API. La autorización vive solo en articles/access.py.
-    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["core.identity.AccessAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["articles.access.ArticlePermission"],
     # El contrato solo define JSON: otro Content-Type es un 415 y no hay API navegable.
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],

@@ -11,10 +11,15 @@ from django.urls import reverse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import (
+    MethodNotAllowed,
+    NotAuthenticated,
+    ValidationError,
+)
 from rest_framework.response import Response
 
 from articles.access import ArticlePermission, author_id_for, visible_articles
+from articles.editorial_api import EditorialActions
 from articles.models import Article
 from articles.serializers import (
     CATEGORY_CODE,
@@ -25,7 +30,14 @@ from articles.serializers import (
 )
 from core.errors import Conflict
 from core.filters import filter_by_choices, filter_by_pattern
-from core.schemas import INVALID_DATA, NOT_EDITABLE, NOT_FOUND, UNAVAILABLE
+from core.schemas import (
+    FORBIDDEN,
+    INVALID_DATA,
+    NOT_EDITABLE,
+    NOT_FOUND,
+    UNAUTHENTICATED,
+    UNAVAILABLE,
+)
 
 STATUS_FILTERS = {"estado": ("status", Article.Status)}
 CATEGORY_FILTERS = {"categoria": ("category_id", CATEGORY_CODE, CATEGORY_CODE_MESSAGE)}
@@ -38,7 +50,7 @@ ORDERING = ("-updated_at", "id")
 ARTICLE_ID = OpenApiParameter("id", OpenApiTypes.UUID, location=OpenApiParameter.PATH)
 
 
-# 401 y 403 se declararán cuando se valide el JWT de Accesos (D-29, ver articles.access).
+# La identidad se valida antes de aplicar la autorización cerrada de articles.access.
 @extend_schema_view(
     list=extend_schema(
         operation_id="listarArticulos",
@@ -56,6 +68,8 @@ ARTICLE_ID = OpenApiParameter("id", OpenApiTypes.UUID, location=OpenApiParameter
             200: ArticleReadSerializer,
             400: INVALID_DATA,
             404: NOT_FOUND,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
             503: UNAVAILABLE,
         },
     ),
@@ -72,7 +86,13 @@ ARTICLE_ID = OpenApiParameter("id", OpenApiTypes.UUID, location=OpenApiParameter
                 response=[201],
             )
         ],
-        responses={201: ArticleReadSerializer, 400: INVALID_DATA, 503: UNAVAILABLE},
+        responses={
+            201: ArticleReadSerializer,
+            400: INVALID_DATA,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+            503: UNAVAILABLE,
+        },
     ),
     retrieve=extend_schema(
         operation_id="consultarArticulo",
@@ -82,6 +102,8 @@ ARTICLE_ID = OpenApiParameter("id", OpenApiTypes.UUID, location=OpenApiParameter
             200: ArticleReadSerializer,
             400: INVALID_DATA,
             404: NOT_FOUND,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
             503: UNAVAILABLE,
         },
     ),
@@ -95,11 +117,14 @@ ARTICLE_ID = OpenApiParameter("id", OpenApiTypes.UUID, location=OpenApiParameter
             400: INVALID_DATA,
             404: NOT_FOUND,
             409: NOT_EDITABLE,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
             503: UNAVAILABLE,
         },
     ),
 )
 class ArticleViewSet(
+    EditorialActions,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,
@@ -111,6 +136,23 @@ class ArticleViewSet(
     permission_classes = [ArticlePermission]
     # Cualquier segmento llega a la vista: un id que no sea UUID es un 400, no un 404 de URL.
     lookup_value_regex = "[^/]+"
+
+    @property
+    def operation(self):
+        return {
+            "list": "articles.list",
+            "retrieve": "articles.retrieve",
+            "create": "articles.create",
+            "partial_update": "articles.update",
+        }.get(getattr(self, "action", None))
+
+    def check_permissions(self, request):
+        # DRF ya autenticó. Rechazar un verbo no enrutado conserva 405 sin conceder permisos.
+        if request.method not in self.allowed_methods:
+            if request.successful_authenticator is None:
+                raise NotAuthenticated()
+            raise MethodNotAllowed(request.method)
+        return super().check_permissions(request)
 
     def get_queryset(self):
         # La audiencia se aplica primero: ningún filtro posterior puede ampliarla.
@@ -156,7 +198,8 @@ class ArticleViewSet(
             article = self.get_object()
             if article.status != Article.Status.DRAFT:
                 raise Conflict(
-                    "El artículo no es un borrador editable.", error_code="estado_no_editable"
+                    "El artículo no es un borrador editable.",
+                    error_code="estado_no_editable",
                 )
             serializer = ArticleUpdateSerializer(article, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)

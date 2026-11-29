@@ -1,0 +1,169 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { EventsPage } from './EventsPage'
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const EVENTO_1 = {
+  id: 'a1b2c3d4-1049-4000-8000-000000000001',
+  origin: 'SYSTEM',
+  event_type: 'EXCEPTION',
+  category: 'FAILURE',
+  title: 'Timeout en Gateway de Pagos',
+  priority: 'P1',
+  state: 'ASSIGNED',
+  service_code: 'gateway-pagos',
+  destination: 'INCIDENTS',
+  assigned_to_ref: 'agente-n2-01',
+  occurrence_count: 3,
+  last_seen_at: '2026-11-28T18:20:00Z',
+  resolution_due_at: null,
+  created_at: '2026-11-28T18:10:00Z',
+}
+
+const DETALLE_1 = {
+  ...EVENTO_1,
+  message: 'El upstream de pagos excedió 5000ms en 3 intentos consecutivos.',
+  payload: { latency_ms: 5340, endpoint: '/charges' },
+  source_name: 'prometheus-alertmanager',
+  impact: 'HIGH',
+  urgency: 'HIGH',
+  action_required: true,
+  fingerprint: 'f'.repeat(64),
+  first_seen_at: '2026-11-28T18:10:00Z',
+  reporter_ref: null,
+  assigned_group_ref: 'infra-n2',
+  sla_policy_id: 2,
+  response_due_at: '2026-11-28T18:30:00Z',
+  resolved_at: null,
+  closed_at: null,
+  closure_code: null,
+  state_reason: null,
+  updated_at: '2026-11-28T18:20:00Z',
+  service: {
+    id: 1,
+    code: 'gateway-pagos',
+    name: 'Gateway de Pagos',
+    description: 'Procesamiento de cobros',
+    importance: 'CRITICAL',
+    owner_department_ref: 'finanzas',
+    is_active: true,
+    created_at: '2026-11-01T00:00:00Z',
+    updated_at: '2026-11-01T00:00:00Z',
+  },
+  routing: [
+    {
+      destination: 'INCIDENTS',
+      rule_code: 'RULE_7_FAILURE_EXCEPTION',
+      status: 'SENT',
+      remote_id: 'INC-1049',
+      attempts: 1,
+      last_error: null,
+      sent_at: '2026-11-28T18:11:00Z',
+    },
+  ],
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('EventsPage', () => {
+  it('carga eventos paginados, aplica filtros al backend y pagina', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.includes('offset=20')) {
+        return Promise.resolve(
+          json({
+            count: 25,
+            next: null,
+            previous: 'http://test/events?limit=20&offset=0',
+            results: [{ ...EVENTO_1, id: 'b2c3d4e5-0000-4000-8000-000000000002', title: 'Evento página 2' }],
+          }),
+        )
+      }
+      return Promise.resolve(
+        json({
+          count: 25,
+          next: 'http://test/events?limit=20&offset=20',
+          previous: null,
+          results: [EVENTO_1],
+        }),
+      )
+    })
+
+    render(<EventsPage />)
+
+    await screen.findByText('Timeout en Gateway de Pagos')
+    expect(screen.getByText('Mostrando 1–1 de 25 eventos')).toBeInTheDocument()
+    expect(screen.getByText('Página 1 de 2')).toBeInTheDocument()
+
+    // Filtrar por Excepciones envía event_type=EXCEPTION al backend
+    fireEvent.click(screen.getByRole('button', { name: /Excepciones/i }))
+    await waitFor(() => {
+      const urls = spy.mock.calls.map(([u]) => String(u))
+      expect(urls.some((u) => u.includes('event_type=EXCEPTION'))).toBe(true)
+    })
+
+    // Filtrar por estado y categoría
+    fireEvent.change(screen.getByLabelText('Filtrar por estado'), { target: { value: 'ASSIGNED' } })
+    fireEvent.change(screen.getByLabelText('Filtrar por categoría'), { target: { value: 'FAILURE' } })
+    await waitFor(() => {
+      const urls = spy.mock.calls.map(([u]) => String(u))
+      expect(urls.some((u) => u.includes('state=ASSIGNED') && u.includes('category=FAILURE'))).toBe(
+        true,
+      )
+    })
+
+    // Avanzar a la página siguiente
+    fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    await screen.findByText('Evento página 2')
+    expect(screen.getByText('Página 2 de 2')).toBeInTheDocument()
+  })
+
+  it('abre el modal de detalle consumiendo GET /events/{id}', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.endsWith(`/events/${EVENTO_1.id}`)) {
+        return Promise.resolve(json(DETALLE_1))
+      }
+      return Promise.resolve(json({ count: 1, next: null, previous: null, results: [EVENTO_1] }))
+    })
+
+    render(<EventsPage />)
+    await screen.findByText('Timeout en Gateway de Pagos')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver' }))
+
+    await screen.findByText(DETALLE_1.message)
+    expect(screen.getByText('RULE_7_FAILURE_EXCEPTION')).toBeInTheDocument()
+    expect(screen.getByText('INC-1049')).toBeInTheDocument()
+    expect(screen.getByText(/Gateway de Pagos \(gateway-pagos · Crítica\)/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar detalle' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+  })
+
+  it('muestra error y permite reintentar cuando falla el servicio', async () => {
+    let fallo = true
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      if (fallo) {
+        return Promise.resolve(json({ detail: 'Eventos temporalmente fuera de servicio' }, 503))
+      }
+      return Promise.resolve(json({ count: 1, next: null, previous: null, results: [EVENTO_1] }))
+    })
+
+    render(<EventsPage />)
+    await screen.findByText('No se pudieron cargar los eventos.')
+    expect(screen.getByText('Eventos temporalmente fuera de servicio')).toBeInTheDocument()
+
+    fallo = false
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await screen.findByText('Timeout en Gateway de Pagos')
+  })
+})

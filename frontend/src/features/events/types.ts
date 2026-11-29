@@ -1,13 +1,20 @@
 // Tipos del módulo de Eventos: son los del contrato (contracts/events/openapi.yaml),
 // definidos en src/api/events.ts.
 export type {
+  BusinessService,
+  ClosureCode,
   Destination,
   EventCategory,
+  EventDetail,
   EventListItem,
   EventOrigin,
   EventPage,
+  EventRoutingEntry,
   EventState,
   EventType,
   EventosFiltros,
+  Impact,
   Priority,
+  ServiceImportance,
+  Urgency,
 } from '@/api/events'

@@ -104,12 +104,12 @@ admin es local Django; la identidad de negocio corresponde a Accesos.
 
 ### API de problemas (#271, #272, #273)
 
-- **Autenticación pendiente (Fase 3).** La API todavía **no valida el JWT de Accesos**
-  que exige el contrato: hoy cualquier solicitud está permitida. La autenticación y
-  los permisos están en un solo lugar, `REST_FRAMEWORK` de `config/settings.py`
-  (`DEFAULT_AUTHENTICATION_CLASSES` vacío y `DEFAULT_PERMISSION_CLASSES` = `AllowAny`,
-  marcado `TODO Fase 3: validar JWT de Accesos`). No exponer el servicio fuera de
-  entornos de desarrollo/ensayo hasta completar esa fase.
+- **Identidad y autorización (#255).** DRF protege las operaciones por defecto.
+  [La activación](docs/authentication-activation.md) requiere el validador canónico
+  del PR381; si falta, el negocio falla cerrado503. Sin credencial:401; identidad
+  válida sin permiso acordado:403, también para administrador. Todas las entradas
+  de la matriz permanecen pendientes; esta entrega no habilita operaciones.
+  Salud sigue pública sin JWKS. El contexto del entorno se exige al autenticar.
 - **Transiciones.** La tabla de transiciones permitidas (`ALLOWED_TRANSITIONS`) y los
   estados que exigen `causa_raiz` viven solo en `problems/states.py`. Una transición no
   permitida (o al mismo estado) responde 409 `transicion_invalida`.
@@ -309,8 +309,10 @@ Problem CRUD and state transitions (#271), incident links by text ID (#272) and 
 known errors API (#273: `activo` filter, case-insensitive `q` search, 400 for an
 unknown `problema_id`, PATCH never moves it to another problem) are implemented;
 the N/T detector belongs to a subsequent increment. The API
-does **not** validate Access JWTs yet (Phase 3): authentication/permissions live
-only in `REST_FRAMEWORK` in `config/settings.py` (`AllowAny`, marked TODO).
+uses default-deny DRF authentication/authorization; see
+[activation](docs/authentication-activation.md). The canonical validator in PR381
+is required; without it business requests fail closed503. Missing identity is401,
+and valid identity without an agreed domain permission is403. Health remains public.
 
 ### Responsibility and operational routes
 

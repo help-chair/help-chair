@@ -222,3 +222,13 @@ Django de #111 ni la de modelos del PR #228 en esta actividad contractual.
 El contrato está integrado en contracts/knowledge y #134 está completada. #112
 sigue abierta: hay aprobación registrada en #230 y respuesta neutral de Frontend,
 pero quedan acuerdos y revisión de las aclaraciones de integración pendientes.
+
+## Denegación de operación en consulta individual — #255
+
+La corrección propone declarar también 403 en GET `/api/knowledge/v1/articulos/{id}/`,
+con la respuesta `NoPermitido` y el esquema `Error` ya existentes. Distingue una
+identidad sin autorización para la operación de un recurso inexistente o fuera
+del alcance autorizado, que conserva el 404 propuesto sin revelar su existencia.
+No cambia modelos, rutas, ejemplos, audiencias ni la matriz de permisos pendiente.
+La activación JWT se revisa por separado; esta adición no acredita aceptación de
+Eventos, Incidencias o Frontend, que deben revisar la respuesta en el PR.

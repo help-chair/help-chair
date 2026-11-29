@@ -27,6 +27,12 @@ describe('api knowledge', () => {
     )
   })
 
+  it('pide la página con los nombres del contrato (page y page_size)', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(VACIO))
+    await listarArticulos({ pagina: 2, tamanoPagina: 100 })
+    expect(String(spy.mock.calls[0][0])).toBe('/api/knowledge/v1/articulos/?page=2&page_size=100')
+  })
+
   it('crea un artículo en borrador', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ id: 'uuid-1' }))
     await crearArticulo({ titulo: 'Guía VPN', contenido: 'Paso 1', visibilidad: 'empresa' })

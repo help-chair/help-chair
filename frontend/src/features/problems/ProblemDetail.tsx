@@ -5,7 +5,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import {
   ANALISTAS,
   AVANCES,
-  INCIDENCIAS,
   codigoError,
   codigoProblema,
   formatFecha,
@@ -144,7 +143,7 @@ export function ProblemDetail({
               <div className="space-y-1.5">
                 <CardTitle className="text-base">Incidencias vinculadas</CardTitle>
                 <CardDescription>
-                  Incidencias del módulo de Incidencias con esta causa
+                  Comparten esta causa. Su detalle está en el módulo de Incidencias.
                 </CardDescription>
               </div>
               <Badge variant="exception">{incidentes.length} vinculadas</Badge>
@@ -162,15 +161,12 @@ export function ProblemDetail({
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-sm">
+                <table className="w-full min-w-[480px] text-left text-sm">
                   <caption className="sr-only">Incidencias vinculadas a {codigo}</caption>
                   <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
                     <tr>
                       <th scope="col" className="px-4 py-3">
                         ID
-                      </th>
-                      <th scope="col" className="px-4 py-3">
-                        Descripción de la falla
                       </th>
                       <th scope="col" className="px-4 py-3">
                         Vinculada
@@ -185,13 +181,6 @@ export function ProblemDetail({
                       <tr key={vinculo.id}>
                         <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-slate-900">
                           {vinculo.incidente_id}
-                        </td>
-                        <td className="px-4 py-3 text-slate-700">
-                          {INCIDENCIAS[vinculo.incidente_id] ?? (
-                            <span className="text-slate-500">
-                              Detalle en el módulo de Incidencias
-                            </span>
-                          )}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-slate-500">
                           <time dateTime={vinculo.vinculado_en}>

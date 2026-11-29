@@ -31,13 +31,27 @@ describe('api problems', () => {
   it('pasa los filtros como query', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(VACIO))
     await listarProblemas({ estado: 'en_analisis', prioridad: 'alta' })
-    expect(String(spy.mock.calls[0][0])).toBe('/api/problems/v1/problemas/?estado=en_analisis&prioridad=alta')
+    expect(String(spy.mock.calls[0][0])).toBe(
+      '/api/problems/v1/problemas/?estado=en_analisis&prioridad=alta',
+    )
   })
 
   it('lista errores conocidos con filtros', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(VACIO))
     await listarErroresConocidos({ activo: true, q: 'SMTP' })
-    expect(String(spy.mock.calls[0][0])).toBe('/api/problems/v1/errores-conocidos/?activo=true&q=SMTP')
+    expect(String(spy.mock.calls[0][0])).toBe(
+      '/api/problems/v1/errores-conocidos/?activo=true&q=SMTP',
+    )
+  })
+
+  it('pide la página con los nombres del contrato (page y page_size)', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(json(VACIO)))
+    await listarProblemas({ pagina: 2, tamanoPagina: 100 })
+    await listarErroresConocidos({ pagina: 3, tamanoPagina: 50 })
+    expect(String(spy.mock.calls[0][0])).toBe('/api/problems/v1/problemas/?page=2&page_size=100')
+    expect(String(spy.mock.calls[1][0])).toBe(
+      '/api/problems/v1/errores-conocidos/?page=3&page_size=50',
+    )
   })
 
   it('envía creación, cambio de estado, vínculo y error conocido al contrato v1', async () => {

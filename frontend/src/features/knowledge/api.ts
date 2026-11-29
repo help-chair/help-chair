@@ -2,49 +2,33 @@
 // (contracts/knowledge/openapi.yaml). Sin datos de ejemplo: si el servicio no responde,
 // la pantalla muestra el error y permite reintentar.
 import { listarArticulos, type ArticuloContrato } from '@/api/knowledge'
-import type { Articulo, Categoria } from './types'
+import { leerTodasLasPaginas } from '@/api/paginacion'
+import { limpiarLineaMarkdown } from './data'
+import type { Articulo } from './types'
 
-const CATEGORIAS_VALIDAS = new Set<Categoria>([
-  'red',
-  'accesos',
-  'correo',
-  'impresoras',
-  'software',
-  'base_datos',
-])
-
-function normalizarCategoria(categoria: string | null): Categoria {
-  if (categoria && CATEGORIAS_VALIDAS.has(categoria as Categoria)) {
-    return categoria as Categoria
-  }
-  return 'software'
-}
-
-function articuloContratoAUI(item: ArticuloContrato): Articulo {
-  const lineas = item.contenido
-    .split('\n')
-    .map((linea) => linea.trim())
-    .filter(Boolean)
-
+/**
+ * Pasa un artículo del contrato a la vista de la pantalla. El `contenido` es Markdown: su primera
+ * línea es el resumen y el resto son los pasos, sin las marcas de lista («1. », «- »…).
+ */
+export function articuloContratoAUI(item: ArticuloContrato): Articulo {
+  const lineas = item.contenido.split('\n').map(limpiarLineaMarkdown).filter(Boolean)
   return {
     id: item.id,
-    titulo: item.titulo || 'Artículo sin título',
-    resumen: lineas[0] ?? 'Sin resumen disponible.',
-    categoria: normalizarCategoria(item.categoria),
-    visibilidad: item.visibilidad === 'empresa' ? 'publico' : 'agentes',
-    error_conocido_id: null,
-    sintomas: [],
-    pasos: lineas.length > 1 ? lineas.slice(1) : lineas,
-    si_no_funciona: 'Si el problema persiste, registra una incidencia con el Service Desk.',
-    autor: item.autor_id ?? 'Equipo de Soporte',
+    titulo: item.titulo.trim() || 'Artículo sin título',
+    resumen: lineas[0] ?? '',
+    pasos: lineas.slice(1),
+    categoria: item.categoria,
+    estado: item.estado,
+    visibilidad: item.visibilidad,
     actualizado_en: item.actualizado_en,
-    consultas: 0,
-    votos_utiles: 0,
-    votos_no_utiles: 0,
+    publicado_en: item.publicado_en,
   }
 }
 
+/** Lee todas las páginas de artículos que el servicio deja ver. */
 export async function cargarArticulos(): Promise<Articulo[]> {
-  const pagina = await listarArticulos()
-  return pagina.results.map(articuloContratoAUI)
+  const articulos = await leerTodasLasPaginas((pagina, tamanoPagina) =>
+    listarArticulos({ pagina, tamanoPagina }),
+  )
+  return articulos.map(articuloContratoAUI)
 }

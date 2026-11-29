@@ -1,37 +1,26 @@
 // Tipos del módulo de Base de Conocimiento (ITIL v4 · Knowledge Management).
-// ⚠️ Provisionales: contracts/knowledge/openapi.yaml todavía no existe (issue #112). Usan
-// snake_case, como el contrato de Problemas, para que el cambio sea mínimo cuando se publique.
+// La pantalla usa una vista del `Articulo` de contracts/knowledge/openapi.yaml: mismos nombres y
+// valores de campo, más `resumen` y `pasos`, que salen del `contenido` en Markdown (ver api.ts).
+import type { EstadoArticuloContrato, VisibilidadArticuloContrato } from '@/api/knowledge'
 
-export type Categoria = 'red' | 'accesos' | 'correo' | 'impresoras' | 'software' | 'base_datos'
+export type EstadoArticulo = EstadoArticuloContrato
 
-/** publico = lo ve cualquier usuario; agentes = solo el Service Desk. */
-export type Visibilidad = 'publico' | 'agentes'
+/** empresa = lo ven los usuarios de la empresa; soporte = solo el Service Desk. */
+export type Visibilidad = VisibilidadArticuloContrato
 
 export interface Articulo {
-  /** Mismo formato que `articulo_kb_id` en el contrato de Problemas, p. ej. «KB-028». */
+  /** UUID del contrato. */
   id: string
   titulo: string
+  /** Primer párrafo del contenido. */
   resumen: string
-  categoria: Categoria
-  visibilidad: Visibilidad
-  /** ID del error conocido en services/problems cuando el artículo es su solución temporal. */
-  error_conocido_id: number | null
-  /** Señales para saber si el artículo aplica. */
-  sintomas: string[]
+  /** Resto del contenido, una línea por paso y sin marcas de lista de Markdown. */
   pasos: string[]
-  /** Qué hacer si los pasos no funcionan. */
-  si_no_funciona: string
-  autor: string
-  /** Fecha en ISO 8601 (UTC). */
+  /** Código local de la categoría (dinámico en services/knowledge), o `null`. */
+  categoria: string | null
+  estado: EstadoArticulo
+  visibilidad: Visibilidad
+  /** Fechas en ISO 8601 (UTC). */
   actualizado_en: string
-  consultas: number
-  votos_utiles: number
-  votos_no_utiles: number
-}
-
-/** Respuesta del botón «¿Te resultó útil?» (registro de uso que pide la fase 3). */
-export interface Valoracion {
-  articulo_id: string
-  util: boolean
-  comentario: string
+  publicado_en: string | null
 }

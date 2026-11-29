@@ -178,8 +178,13 @@ services:
     environment:
       <<: *django-env
       SERVICE_NAME: problems
+      SECRET_KEY: ${PROBLEMS_SECRET_KEY-}
+      ALLOWED_HOSTS: ${PROBLEMS_ALLOWED_HOSTS-}
+      JWKS_URL: ${PROBLEMS_JWKS_URL-}
+      JWT_ISSUER: ${PROBLEMS_JWT_ISSUER-}
+      EMPRESA_ID: ${PROBLEMS_EMPRESA_ID-}
       PORT: "8005"
-      DATABASE_URL: postgresql://problems:problems@problems-db:5432/problems
+      DATABASE_URL: ${PROBLEMS_DATABASE_URL-}
     ports: ["127.0.0.1:8005:8005"]
     depends_on:
       problems-db:
@@ -188,10 +193,15 @@ services:
   problems-db:
     <<: *postgres
     image: docker.io/library/postgres:16-alpine
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - ': "$${POSTGRES_USER:?POSTGRES_USER}"; : "$${POSTGRES_DB:?POSTGRES_DB}"; : "$${POSTGRES_PASSWORD:?POSTGRES_PASSWORD}"; exec docker-entrypoint.sh "$$@"'
+      - --
     environment:
-      POSTGRES_USER: problems
-      POSTGRES_PASSWORD: problems
-      POSTGRES_DB: problems
+      POSTGRES_USER: ${PROBLEMS_POSTGRES_USER-}
+      POSTGRES_PASSWORD: ${PROBLEMS_POSTGRES_PASSWORD-}
+      POSTGRES_DB: ${PROBLEMS_POSTGRES_DB-}
     ports: ["127.0.0.1:5445:5432"]
     volumes: ["problems-data:/var/lib/postgresql/data"]
   knowledge:
@@ -201,8 +211,13 @@ services:
     environment:
       <<: *django-env
       SERVICE_NAME: knowledge
+      SECRET_KEY: ${KNOWLEDGE_SECRET_KEY-}
+      ALLOWED_HOSTS: ${KNOWLEDGE_ALLOWED_HOSTS-}
+      JWKS_URL: ${KNOWLEDGE_JWKS_URL-}
+      JWT_ISSUER: ${KNOWLEDGE_JWT_ISSUER-}
+      EMPRESA_ID: ${KNOWLEDGE_EMPRESA_ID-}
       PORT: "8006"
-      DATABASE_URL: postgresql://knowledge:knowledge@knowledge-db:5432/knowledge
+      DATABASE_URL: ${KNOWLEDGE_DATABASE_URL-}
     ports: ["127.0.0.1:8006:8006"]
     depends_on:
       knowledge-db:
@@ -211,10 +226,15 @@ services:
   knowledge-db:
     <<: *postgres
     image: docker.io/library/postgres:16-alpine
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - ': "$${POSTGRES_USER:?POSTGRES_USER}"; : "$${POSTGRES_DB:?POSTGRES_DB}"; : "$${POSTGRES_PASSWORD:?POSTGRES_PASSWORD}"; exec docker-entrypoint.sh "$$@"'
+      - --
     environment:
-      POSTGRES_USER: knowledge
-      POSTGRES_PASSWORD: knowledge
-      POSTGRES_DB: knowledge
+      POSTGRES_USER: ${KNOWLEDGE_POSTGRES_USER-}
+      POSTGRES_PASSWORD: ${KNOWLEDGE_POSTGRES_PASSWORD-}
+      POSTGRES_DB: ${KNOWLEDGE_POSTGRES_DB-}
     ports: ["127.0.0.1:5446:5432"]
     volumes: ["knowledge-data:/var/lib/postgresql/data"]
   # BD de Plataforma (directorio de empresas del gateway). El contenedor del gateway se agrega

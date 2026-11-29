@@ -12,7 +12,6 @@ OPERATION_IDS = [
 ]
 # El cierre por operación declara 403 también en GET detalle; el contrato aún lo omite.
 # q llega con la búsqueda full-text (#275).
-PENDING_PARAMETERS = {"q"}
 
 
 def _operations(schema):
@@ -94,10 +93,10 @@ def test_error_schema_matches_the_contract(runtime, contract):
     assert error["properties"]["campos"]["additionalProperties"]["type"] == "string"
 
 
-def test_list_parameters_match_the_contract_except_pending_search(runtime, contract):
+def test_list_parameters_match_the_contract(runtime, contract):
     declared = _parameters(runtime, _operations(runtime)["listarArticulos"])
     expected = _parameters(contract, _operations(contract)["listarArticulos"])
-    assert set(declared) == set(expected) - PENDING_PARAMETERS
+    assert set(declared) == set(expected)
     assert set(declared["estado"]["schema"]["enum"]) == set(expected["estado"]["schema"]["enum"])
     for name in ("page", "page_size"):
         contract_schema = expected[name]["schema"]

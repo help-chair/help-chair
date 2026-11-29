@@ -396,6 +396,7 @@ components:
     ProblemaActualizar:
       type: object
       minProperties: 1
+      additionalProperties: false
       description: Todos los campos son opcionales. El estado se cambia con su propio endpoint.
       properties:
         titulo: { type: string, minLength: 1, maxLength: 200 }

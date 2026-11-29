@@ -1,5 +1,25 @@
 # Contrato v0 de KB — #112 / #134
 
+## Propuesta editorial #261 — pendiente de aceptación
+
+Se proponen POST `/api/knowledge/v1/articulos/{id}/publicar/` y `/archivar/`,
+cuerpo ausente o JSON vacío y respuesta Articulo existente. El YAML conserva v0,
+estados, UUID, DTO y errores; nueve operaciones previstas/existentes no equivalen
+a API totalmente implementada. Publicación válida exige autor existente/categoría
+activa/modelo completo; archivo preserva identidad y última publicación. Reintento
+al mismo destino no escribe ni rehace fechas. No hay estado por PATCH, restauración
+o aprobación multinivel. El verificador conserva todos sus controles y ejemplos
+canónicos, añade negativos del cuerpo vacío y reconoce las dos acciones.
+
+La API se prepara en contribución separada desde develop; reutiliza el núcleo
+editorial integrado por PR369 y falla cerrado sin la política confiable de PR315.
+PR315 sigue abierto al cotejo; no se copia como prerrequisito de este contrato.
+Pablo confirmó ausencia de matriz: integrar315 tampoco acuerda publicar/archivar.
+Requieren operación asociada y alcance editorial soporte; lector/empresa no basta.
+Rutas, ciclo, reintento y autorización siguen pendientes de revisión de consumidores.
+Frontend lee todas las páginas y conserva DTO español/Bearer/errores, pero todavía
+no ofrece llamadas visuales a estas acciones. No se editó ni se probó en navegador.
+
 Una sola propuesta OpenAPI para ambas issues. Responsable: Pablo. Contrato v0
 propuesto para revisión. No cierra issues ni acredita aprobación de todos los
 consumidores, integración de API o conformidad exhaustiva ITIL 4.

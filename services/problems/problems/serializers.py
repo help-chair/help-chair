@@ -56,8 +56,23 @@ class ProblemReadSerializer(serializers.ModelSerializer):
         extra_kwargs = json_sources(*PROBLEM_JSON_FIELDS)
 
 
+class StringProblemInput:
+    """Rechaza coerciones de propiedades conocidas, conservando el manejo de extras."""
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping):
+            errors = {
+                name: "Debe ser una cadena de texto."
+                for name, value in data.items()
+                if name in self.fields and not isinstance(value, str)
+            }
+            if errors:
+                raise serializers.ValidationError(errors)
+        return super().to_internal_value(data)
+
+
 @extend_schema_serializer(component_name="ProblemaCrear")
-class ProblemCreateSerializer(serializers.ModelSerializer):
+class ProblemCreateSerializer(StringProblemInput, serializers.ModelSerializer):
     class Meta:
         model = Problem
         fields = ("titulo", "descripcion", "prioridad", "origen", "causa_raiz", "asignado_a_id")
@@ -68,7 +83,7 @@ class ProblemCreateSerializer(serializers.ModelSerializer):
 
 
 @extend_schema_serializer(component_name="ProblemaActualizar")
-class ProblemUpdateSerializer(serializers.ModelSerializer):
+class ProblemUpdateSerializer(StringProblemInput, serializers.ModelSerializer):
     # Las claves son nombres del JSON: son las que ve el cliente en ``campos``.
     FORBIDDEN_FIELD_MESSAGES = {
         "estado": "El estado solo se cambia con POST /api/problems/v1/problemas/{id}/estado/.",
@@ -94,6 +109,12 @@ class ProblemUpdateSerializer(serializers.ModelSerializer):
             if not_allowed:
                 raise serializers.ValidationError(not_allowed)
         return super().to_internal_value(data)
+
+    def update(self, instance, validated_data):
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        instance.save(update_fields=[*validated_data, "updated_at"])
+        return instance
 
 
 @extend_schema_serializer(component_name="CambioEstado")
@@ -187,8 +208,25 @@ class KnownErrorReadSerializer(serializers.ModelSerializer):
         }
 
 
+class KnownErrorInputTypes:
+    """Tipos de campos conocidos; conserva extras y referencias locales actuales."""
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping):
+            errors = {}
+            for name, value in data.items():
+                field = self.fields.get(name)
+                if isinstance(field, serializers.BooleanField) and type(value) is not bool:
+                    errors[name] = "Debe ser un booleano."
+                elif isinstance(field, serializers.CharField) and not isinstance(value, str):
+                    errors[name] = "Debe ser una cadena de texto."
+            if errors:
+                raise serializers.ValidationError(errors)
+        return super().to_internal_value(data)
+
+
 @extend_schema_serializer(component_name="ErrorConocidoCrear")
-class KnownErrorCreateSerializer(serializers.ModelSerializer):
+class KnownErrorCreateSerializer(KnownErrorInputTypes, serializers.ModelSerializer):
     # El contrato pide 400 (no 404) si el problema no existe: es un dato inválido del cuerpo.
     problema_id = serializers.PrimaryKeyRelatedField(
         source="problem",
@@ -202,11 +240,14 @@ class KnownErrorCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = KnownError
         fields = ("problema_id", *KNOWN_ERROR_JSON_FIELDS)
-        extra_kwargs = KNOWN_ERROR_SOURCES
+        extra_kwargs = {
+            **KNOWN_ERROR_SOURCES,
+            "articulo_kb_id": {"source": "kb_article_id", "trim_whitespace": False},
+        }
 
 
 @extend_schema_serializer(component_name="ErrorConocidoActualizar")
-class KnownErrorUpdateSerializer(serializers.ModelSerializer):
+class KnownErrorUpdateSerializer(KnownErrorInputTypes, serializers.ModelSerializer):
     """Los campos de solo lectura (``problema_id``, ``id``, fechas) se ignoran, como en DRF.
 
     Si el cuerpo no trae ningún campo modificable es un 400 (``minProperties: 1``).
@@ -215,7 +256,10 @@ class KnownErrorUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = KnownError
         fields = tuple(KNOWN_ERROR_JSON_FIELDS)
-        extra_kwargs = KNOWN_ERROR_SOURCES
+        extra_kwargs = {
+            **KNOWN_ERROR_SOURCES,
+            "articulo_kb_id": {"source": "kb_article_id", "trim_whitespace": False},
+        }
 
     def to_internal_value(self, data):
         if isinstance(data, Mapping) and not any(field in self.fields for field in data):
@@ -223,3 +267,9 @@ class KnownErrorUpdateSerializer(serializers.ModelSerializer):
                 {api_settings.NON_FIELD_ERRORS_KEY: "Envía al menos un campo modificable."}
             )
         return super().to_internal_value(data)
+
+    def update(self, instance, validated_data):
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        instance.save(update_fields=[*validated_data, "updated_at"])
+        return instance

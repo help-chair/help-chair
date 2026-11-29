@@ -3,8 +3,9 @@
 from pathlib import Path
 
 import environ
+from django.utils.functional import SimpleLazyObject
 
-from config.environment import database_config, read_value, required
+from config.environment import database_config, identity_config, read_value, required
 from config.logging import logging_config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -77,12 +78,13 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
 
+ACCESS_IDENTITY = SimpleLazyObject(identity_config)
+
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    # TODO Fase 3: validar JWT de Accesos. Único punto de autenticación/permisos de la API:
-    # hoy no se autentica a nadie y cualquier solicitud está permitida.
-    "DEFAULT_AUTHENTICATION_CLASSES": [],
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
+    # Sin módulo canónico #381, contexto o matriz, el negocio falla cerrado.
+    "DEFAULT_AUTHENTICATION_CLASSES": ["core.authentication.ProblemsAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["core.permissions.OperationPermission"],
     "DEFAULT_PAGINATION_CLASS": "core.pagination.StandardPagination",
     "EXCEPTION_HANDLER": "core.errors.handle_exception",
 }

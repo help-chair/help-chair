@@ -226,11 +226,18 @@ def test_concurrent_first_registration_or_successor_creates_once(phase):
         close_old_connections()
         try:
             barrier.wait(timeout=10)
-            return execute(at=at)
+            return register(
+                company_ref=COMPANY, threshold=2, window_days=1, as_of=at, policy=POLICY
+            )
         finally:
             close_old_connections()
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    # timezone.now es global: un solo parche engloba ambos hilos. Parchearlo
+    # por hilo permite que un contexto restaure el reloj mientras el otro opera.
+    with (
+        patch("django.utils.timezone.now", return_value=at),
+        ThreadPoolExecutor(max_workers=2) as pool,
+    ):
         outcomes = list(pool.map(lambda _: worker(), range(2)))
     assert sum(item["created"] for item in outcomes) == 1
     assert sum(item["linked"] for item in outcomes) == 2

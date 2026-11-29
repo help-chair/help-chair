@@ -184,3 +184,27 @@ class Article(models.Model):
                 errors[later] = "Esta fecha no puede preceder a la anterior."
         if errors:
             raise ValidationError(errors)
+
+
+class ArticleUsage(models.Model):
+    """Almacenamiento de confirmaciones; no valida identidad, autorización ni audiencia."""
+
+    article = models.ForeignKey(Article, on_delete=models.PROTECT, related_name="usages")
+    actor_id = models.UUIDField(editable=False)
+    company = models.TextField(editable=False)
+    interaction_id = models.UUIDField(editable=False)
+    recorded_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "actor_id", "interaction_id"],
+                name="kb_usage_interaction_unique",
+            ),
+            models.CheckConstraint(
+                condition=Q(company__regex=r"[^\s]"), name="kb_usage_company_not_blank"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Uso {self.pk}"

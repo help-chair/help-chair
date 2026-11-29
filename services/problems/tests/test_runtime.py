@@ -184,10 +184,10 @@ def test_schema_export_refuses_missing_destination_or_contract_overwrite(canonic
     assert result.stderr.startswith("OPENAPI_OUTPUT:")
 
 
-def test_unactivated_identity_helper_does_not_add_runtime_requirements():
+def test_lazy_identity_does_not_break_startup_without_context():
     environment = os.environ.copy()
     for name in ("JWKS_URL", "JWT_ISSUER", "EMPRESA_ID"):
         environment.pop(name, None)
     result = settings_result(environment)
-    assert result.returncode == 0, "El helper no activado no debe exigir contexto JWT al arrancar"
+    assert result.returncode == 0, "La identidad se exige al autenticar, no al consultar salud"
     assert result.stdout.strip() == "django.db.backends.postgresql"

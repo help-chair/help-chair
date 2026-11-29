@@ -32,8 +32,8 @@ def test_empty_body_creates_an_incomplete_draft(api, assert_contract_schema):
     assert body["categoria"] is None
     assert body["estado"] == "borrador"
     assert body["visibilidad"] == "soporte"
-    # Sin JWT (D-29) no hay sub del que tomar el autor.
-    assert body["autor_id"] is None
+    # El autor procede del sub cuya firma se validó, nunca del cuerpo.
+    assert body["autor_id"] == api.identity_subject
     assert body["publicado_en"] is None and body["archivado_en"] is None
     assert response["Location"] == article_url(body["id"])
     assert Article.objects.get(pk=body["id"]).status == Article.Status.DRAFT

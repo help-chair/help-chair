@@ -12,11 +12,13 @@ admin usa autenticación local de Django; no constituye integración JWT de nego
 Los modelos no importan código ni consultan bases de otros servicios. Sus claves
 internas son bigint; las referencias externas son texto de hasta 64 caracteres.
 El CRUD de problemas y su cambio de estado (#271), el vínculo con incidentes (#272)
-y la API de errores conocidos (#273) están implementados; el detector N/T y la
-autorización de negocio siguen pendientes. No se emiten tokens de Accesos.
+y la API de errores conocidos (#273) están implementados; la autorización de
+negocio sigue pendiente. No se emiten tokens de Accesos.
 
-La propuesta parcial [esquema de observaciones #38](docs/recurrence-storage.md)
-añade almacenamiento local; no activa ingesta, deduplicación ni detector.
+La [ingesta #38](docs/recurrence-ingestion.md) y el [detector N/T](docs/recurrence-detection.md)
+usan la proyección PostgreSQL local. El [registro #41](docs/registration.md) recalcula
+sus candidatos y crea problemas, episodios y vínculos de forma idempotente.
+Son instrumentos de operador confiable, sin consumidor autenticado o scheduler.
 
 Requisitos: Linux/WSL, Python 3.12, uv, Make, PostgreSQL 16 y Podman para la imagen.
 El Dockerfile produce una imagen OCI; no requiere Docker Desktop.
@@ -84,8 +86,8 @@ nombres que les dio la `0001`; Django no depende de esos nombres.
 
 Se conservan los aportes compatibles de #205: Problems registra causas y errores
 conocidos, vincula incidentes por ID y mantiene workarounds; Incidencias conserva
-la atención de incidentes y Knowledge conserva los artículos. El origen patron es
-un dato del modelo, no evidencia de un detector implementado. La autenticación del
+la atención de incidentes y Knowledge conserva los artículos. El origen patron
+identifica los candidatos del registro local #41. La autenticación del
 admin es local Django; la identidad de negocio corresponde a Accesos.
 
 | Método | Ruta existente | Uso |
@@ -308,7 +310,7 @@ admin authentication does not implement Access JWT or business authorization.
 Problem CRUD and state transitions (#271), incident links by text ID (#272) and the
 known errors API (#273: `activo` filter, case-insensitive `q` search, 400 for an
 unknown `problema_id`, PATCH never moves it to another problem) are implemented;
-the N/T detector belongs to a subsequent increment. The API
+the local N/T detector and #41 registration tool are documented above. The API
 does **not** validate Access JWTs yet (Phase 3): authentication/permissions live
 only in `REST_FRAMEWORK` in `config/settings.py` (`AllowAny`, marked TODO).
 
@@ -316,8 +318,8 @@ only in `REST_FRAMEWORK` in `config/settings.py` (`AllowAny`, marked TODO).
 
 Compatible #205 contributions are retained: Problems records underlying causes,
 incident references and known errors/workarounds; Incidents handles incidents,
-Knowledge owns articles and Access owns business identities. The patron origin is
-a model value, not an implemented detector. Existing GET routes are /health/live,
+Knowledge owns articles and Access owns business identities. The local #41 tool
+creates candidates with patron origin. Existing GET routes are /health/live,
 /health/ready, /api/schema/ and /api/docs/; schema/Swagger describe partial runtime.
 Pablo confirmed PostgreSQL and process environment even for local/tests; this guide
 supersedes #205 advice about .env/default secrets/SQLite, pending team acceptance.

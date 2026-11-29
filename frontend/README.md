@@ -51,7 +51,7 @@ Al arrancar, la SPA decide qué mostrar según el dominio (`src/config/runtime.t
 - **Lenguaje y runtime:** TypeScript / Node.js 20+
 - **Framework frontend:** React 19 + Vite 6
 - **Estilos y Componentes:** Tailwind CSS + Lucide React (arquitectura orientada a shadcn/ui)
-- **Testing y Calidad:** Vitest + Testing Library + ESLint 9 + Prettier
+- **Testing y Calidad:** Vitest + Testing Library + Playwright (E2E) + ESLint 9 + Prettier
 - **Servidor web de producción:** Nginx unprivileged (imagen Alpine no-root)
 
 ### Contrato mínimo de servicio
@@ -91,6 +91,14 @@ la ruta, igual que el ingress del clúster de testing.
 
 Si un servicio no responde, la pantalla lo dice y ofrece **Reintentar**. Cada petición se corta a
 los 15 s (`TIEMPO_LIMITE_MS` en `src/api/client.ts`).
+
+### Pruebas
+```bash
+npm test              # unitarias y de componentes (Vitest)
+npm run e2e:install   # una sola vez: descarga Chromium para Playwright
+npm run e2e           # extremo a extremo: login → dashboard → incidente → escalar → cerrar
+```
+Las pruebas E2E corren en local sin backends (API simulada) o contra testing con `E2E_BASE_URL`; en Jenkins, la etapa **E2E (testing)** las corre contra el ambiente y guarda capturas, video y traza si algo falla. Guía y configuración pendiente de Plataforma: [`e2e/README.md`](e2e/README.md).
 
 ### Variables de Entorno
 
@@ -165,7 +173,7 @@ On start-up the SPA picks what to show from the domain (`src/config/runtime.ts`)
 - **Language / runtime:** TypeScript / Node.js 20+
 - **Frontend framework:** React 19 + Vite 6
 - **Styling & Components:** Tailwind CSS + Lucide React (shadcn/ui compatible)
-- **Testing & Quality:** Vitest + Testing Library + ESLint 9 + Prettier
+- **Testing & Quality:** Vitest + Testing Library + Playwright (E2E) + ESLint 9 + Prettier
 - **Production web server:** Nginx unprivileged (Alpine non-root image)
 
 ### Minimum service contract
@@ -191,6 +199,9 @@ npm run dev
 There are no mock servers (Prism) or simulated data: every screen calls the real microservices
 through relative paths (`/api/<service>/v1/...`). Start the services you need locally; the Vite
 proxy forwards each prefix without rewriting the path, just like the testing cluster ingress.
+
+### Tests
+`npm test` runs unit and component tests (Vitest). `npm run e2e` runs the Playwright end-to-end happy path, locally against a simulated API or against testing with `E2E_BASE_URL`; Jenkins runs it against the testing environment and keeps screenshots, video and trace on failure. See [`e2e/README.md`](e2e/README.md) (Spanish).
 
 ### Production Deployment
 See [`DEPLOYMENT.md`](DEPLOYMENT.md) for Docker Compose and Kubernetes instructions. Production configuration is a single variable, `BASE_DOMAIN`, read when the container starts.

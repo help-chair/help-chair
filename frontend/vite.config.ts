@@ -1,7 +1,7 @@
 import path from 'node:path'
 import react from '@vitejs/plugin-react'
 import { loadEnv } from 'vite'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       setupFiles: './src/test/setup.ts',
       css: false,
+      // e2e/ son pruebas de Playwright (npm run e2e), no de Vitest.
+      exclude: [...configDefaults.exclude, 'e2e/**'],
       coverage: {
         provider: 'v8',
         reporter: ['text', 'html'],
@@ -54,6 +56,7 @@ export default defineConfig(({ mode }) => {
           '*.config.ts',
           'scripts/**',
           'dist/**',
+          'e2e/**',
         ],
         thresholds: {
           lines: 60,

@@ -1,5 +1,7 @@
 // CI del frontend. Adaptación de platform/templates/README-jenkins.md.
 // Plataforma debe proveer un agente Linux con Node 20+ y crear el job multibranch.
+// La etapa E2E (Playwright) además necesita las librerías de sistema de Chromium, la credencial
+// `e2e-testing-user` y la variable HC_TESTING_URL: ver frontend/e2e/README.md.
 pipeline {
   agent any
 
@@ -15,6 +17,16 @@ pipeline {
       name: 'FORCE_CI',
       defaultValue: false,
       description: 'Ejecuta CI aunque no haya cambios en frontend.'
+    )
+    booleanParam(
+      name: 'RUN_E2E',
+      defaultValue: false,
+      description: 'Corre las pruebas E2E (Playwright) contra el ambiente de testing en esta rama.'
+    )
+    string(
+      name: 'E2E_BASE_URL',
+      defaultValue: '',
+      description: 'URL del Service Desk de la empresa de pruebas en testing (p. ej. http://empresa-demo.<IP>.sslip.io). Vacío: usa la variable global HC_TESTING_URL.'
     )
   }
 
@@ -78,6 +90,51 @@ pipeline {
               sh 'npm run build'
             }
           }
+        }
+      }
+    }
+
+    // Pruebas E2E contra el ambiente de testing (#154). Guía: frontend/e2e/README.md.
+    // En develop corren solas en cuanto Plataforma define HC_TESTING_URL; en otra rama, con RUN_E2E.
+    stage('E2E (testing)') {
+      when {
+        anyOf {
+          expression { return params.RUN_E2E == true }
+          allOf {
+            branch 'develop'
+            expression { return env.HC_TESTING_URL?.trim() as boolean }
+          }
+        }
+      }
+      steps {
+        dir('frontend') {
+          script {
+            env.E2E_BASE_URL = params.E2E_BASE_URL?.trim() ?: (env.HC_TESTING_URL?.trim() ?: '')
+            if (!env.E2E_BASE_URL) {
+              error('Falta la URL de testing: pasa E2E_BASE_URL o define HC_TESTING_URL en Jenkins (ver frontend/e2e/README.md).')
+            }
+            echo "E2E contra ${env.E2E_BASE_URL}"
+          }
+          // Si la etapa de CI no corrió (sin cambios en frontend/), instala las dependencias aquí.
+          sh 'test -d node_modules/@playwright/test || npm ci --no-audit --no-fund'
+          // Descarga Chromium la primera vez; después queda en la caché de Playwright.
+          sh 'npx playwright install chromium'
+          withCredentials([usernamePassword(
+            credentialsId: 'e2e-testing-user',
+            usernameVariable: 'E2E_USER',
+            passwordVariable: 'E2E_PASSWORD'
+          )]) {
+            sh 'npm run e2e'
+          }
+        }
+      }
+      post {
+        always {
+          // Reporte HTML y JUnit siempre; capturas, videos y trazas cuando una prueba falla.
+          archiveArtifacts(
+            artifacts: 'frontend/playwright-report/**, frontend/test-results/**',
+            allowEmptyArchive: true
+          )
         }
       }
     }

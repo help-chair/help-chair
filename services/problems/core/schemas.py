@@ -23,3 +23,8 @@ class ErrorSerializer(serializers.Serializer):
 INVALID_DATA = OpenApiResponse(ErrorSerializer, description="Datos inválidos")
 NOT_FOUND = OpenApiResponse(ErrorSerializer, description="Recurso inexistente")
 PAGE_OUT_OF_RANGE = OpenApiResponse(ErrorSerializer, description="Página fuera de rango")
+IDENTITY_ERRORS = {
+    401: OpenApiResponse(ErrorSerializer, description="Identidad ausente o inválida"),
+    403: OpenApiResponse(ErrorSerializer, description="Operación sin permiso acordado"),
+    503: OpenApiResponse(ErrorSerializer, description="Verificación de identidad no disponible"),
+}

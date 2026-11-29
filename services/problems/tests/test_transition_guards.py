@@ -1,4 +1,4 @@
-"""#257: críticos HTTP/PG. Positivos requieren snapshots canónicos 381/382/389/392."""
+"""#257: críticos HTTP/PG sobre seguridad integrada; solo #389 usa snapshot privado."""
 
 import json
 import time
@@ -23,8 +23,8 @@ URL = "/api/problems/v1/problemas/"
 
 @pytest.fixture
 def signed(settings, monkeypatch):
-    policy = pytest.importorskip("core.permissions", reason="Requiere PR392 en snapshot privado")
     from core import jwks
+    from core import permissions as policy
 
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key()))
@@ -85,16 +85,22 @@ def test_unagreed_mutation_is_closed(method, suffix):
     problem = ProblemFactory()
     before = Problem.objects.values().get()
     response = getattr(APIClient(), method)(f"{URL}{problem.pk}/{suffix}", {}, format="json")
-    assert response.status_code in (401, 403)
+    assert response.status_code == 401
     assert Problem.objects.values().get() == before
 
 
-def test_signed_administrator_has_no_unagreed_privilege(signed):
-    client, _ = signed
+def test_signed_administrator_has_no_unagreed_privilege(signed, monkeypatch):
+    client, policy = signed
+    assert all(value is None for value in policy.OPERATION_PERMISSIONS.values())
     problem = ProblemFactory()
     before = Problem.objects.values().get()
     assert client().post(f"{URL}{problem.pk}/estado/", {"estado": "en_analisis"}).status_code == 403
     assert client().patch(f"{URL}{problem.pk}/", {"causa_raiz": "Causa"}).status_code == 403
+    # Aun con operación positiva SOLO para ensayo, la visibilidad no está acordada.
+    monkeypatch.setitem(
+        policy.OPERATION_PERMISSIONS, "problems.change_state", frozenset({"tickets:ver"})
+    )
+    assert client().post(f"{URL}{problem.pk}/estado/", {"estado": "en_analisis"}).status_code == 403
     assert Problem.objects.values().get() == before
 
 
@@ -267,8 +273,10 @@ def test_patch_transition_race(allowed, transition_first):
 @pytest.mark.parametrize("http_first", [True, False])
 def test_close_registration_race_preserves_observed_boundary(allowed, http_first):
     pytest.importorskip("recurrence.registration", reason="Requiere snapshot PR389")
+    from recurrence.detection import POLICY
     from recurrence.models import ProblemEpisode
-    from tests.test_registration import NOW, counts, execute, population
+    from recurrence.registration import register
+    from tests.test_registration import COMPANY, NOW, counts, execute, population
 
     population()
     execute()
@@ -276,43 +284,54 @@ def test_close_registration_race_preserves_observed_boundary(allowed, http_first
     signal = Event()
     observed = NOW + timedelta(hours=1)
 
-    def registration():
-        close_old_connections()
-        try:
-            with connection.execute_wrapper(
-                lambda run, sql, p, m, c: (
-                    (signal.set() if "FOR UPDATE" in sql else None) or run(sql, p, m, c)
-                )
-            ):
-                return execute(clock=observed)
-        finally:
-            close_old_connections()
+    with patch("django.utils.timezone.now", return_value=observed):
 
-    with ThreadPoolExecutor(1) as pool:
-        with transaction.atomic():
-            Problem.objects.select_for_update().get(pk=problem.pk)
-            future = (
-                pool.submit(registration)
-                if http_first
-                else pool.submit(
-                    in_connection,
-                    allowed,
-                    f"{URL}{problem.pk}/estado/",
-                    {"estado": "cerrado"},
-                    signal,
-                )
+        def run_registration():
+            return register(
+                company_ref=COMPANY, threshold=2, window_days=1, as_of=NOW, policy=POLICY
             )
-            assert signal.wait(5) and not future.done()
-            if http_first:
-                assert (
-                    allowed.post(f"{URL}{problem.pk}/estado/", {"estado": "cerrado"}).status_code
-                    == 200
+
+        def registration():
+            close_old_connections()
+            try:
+                with connection.execute_wrapper(
+                    lambda run, sql, p, m, c: (
+                        (signal.set() if "FOR UPDATE" in sql else None) or run(sql, p, m, c)
+                    )
+                ):
+                    return run_registration()
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(1) as pool:
+            with transaction.atomic():
+                Problem.objects.select_for_update().get(pk=problem.pk)
+                future = (
+                    pool.submit(registration)
+                    if http_first
+                    else pool.submit(
+                        in_connection,
+                        allowed,
+                        f"{URL}{problem.pk}/estado/",
+                        {"estado": "cerrado"},
+                        signal,
+                    )
                 )
-            else:
-                assert execute(clock=observed)["closed"] == 0
-        future.result(15)
-    execute(clock=observed)
-    assert ProblemEpisode.objects.get().closed_at == observed
-    before = counts()
-    assert execute(clock=observed)["created"] == 0 and counts() == before
-    assert allowed.post(f"{URL}{problem.pk}/estado/", {"estado": "en_analisis"}).status_code == 409
+                assert signal.wait(5) and not future.done()
+                if http_first:
+                    assert (
+                        allowed.post(
+                            f"{URL}{problem.pk}/estado/", {"estado": "cerrado"}
+                        ).status_code
+                        == 200
+                    )
+                else:
+                    assert run_registration()["closed"] == 0
+            future.result(15)
+        run_registration()
+        assert ProblemEpisode.objects.get().closed_at == observed
+        before = counts()
+        assert run_registration()["created"] == 0 and counts() == before
+        assert (
+            allowed.post(f"{URL}{problem.pk}/estado/", {"estado": "en_analisis"}).status_code == 409
+        )

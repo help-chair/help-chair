@@ -32,3 +32,6 @@ NOT_EDITABLE = OpenApiResponse(
 UNAVAILABLE = OpenApiResponse(
     ErrorSerializer, description="Servicio temporalmente no disponible; nunca una lista vacía."
 )
+
+UNAUTHENTICATED = OpenApiResponse(ErrorSerializer, description="Credencial ausente o inválida.")
+FORBIDDEN = OpenApiResponse(ErrorSerializer, description="Operación sin autorización de dominio.")

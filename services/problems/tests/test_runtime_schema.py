@@ -21,8 +21,6 @@ OPERATION_IDS = [
     "getErrorConocido",
     "updateErrorConocido",
 ]
-# 401 se documentará cuando se valide el JWT de Accesos (Fase 3).
-PENDING_CODES = {"401"}
 
 
 def _operations(schema):
@@ -47,7 +45,7 @@ def contract():
 
 @pytest.mark.parametrize("operation_id", OPERATION_IDS)
 def test_each_operation_declares_the_contract_status_codes(runtime, contract, operation_id):
-    expected = set(_operations(contract)[operation_id]["responses"]) - PENDING_CODES
+    expected = set(_operations(contract)[operation_id]["responses"]) | {"401", "403", "503"}
     declared = {str(code) for code in _operations(runtime)[operation_id]["responses"]}
     assert declared == expected
 

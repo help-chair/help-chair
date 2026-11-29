@@ -65,7 +65,7 @@ def test_operation_ids_are_unique(openapi):
 def test_openapi_declares_events_v1(openapi):
     assert openapi["info"]["version"] == "1.0.0"
     assert openapi["info"]["title"] == "Help-Chair Events Service API (Contrato v1)"
-    assert "Contrato de Eventos v1 congelado" in openapi["info"]["description"]
+    assert "API de Eventos v1" in openapi["info"]["description"]
     assert openapi["servers"] == [
         {"url": "/api/events/v1", "description": "API Gateway (externo)"},
         {"url": "/api/v1", "description": "Servicio directo (interno)"},
@@ -77,6 +77,8 @@ def test_openapi_declares_events_v1(openapi):
         "/events/{id}",
         "/events/{id}/transitions",
         "/events/{id}/history",
+        "/events/notifications",
+        "/events/notifications/{id}",
     }
     assert {"get", "post"} <= set(paths["/events"])
     assert {"get", "patch"} == set(paths["/events/{id}"])
@@ -95,11 +97,19 @@ def test_openapi_declares_gateway_security(openapi):
         "name": "X-API-Key",
     }
 
-    expected_security = [{"bearerAuth": []}, {"apiKeyAuth": []}]
-    for path in openapi["paths"].values():
-        for operation in path.values():
-            if isinstance(operation, dict) and "operationId" in operation:
-                assert operation["security"] == expected_security
+    expected_security = {
+        ("/events", "get"): [],
+        ("/events", "post"): [{"bearerAuth": []}, {}],
+        ("/events/{id}", "get"): [],
+        ("/events/{id}", "patch"): [{"bearerAuth": []}],
+        ("/events/{id}/history", "get"): [],
+        ("/events/{id}/transitions", "get"): [],
+        ("/events/{id}/transitions", "post"): [{"bearerAuth": []}],
+        ("/events/notifications", "get"): [{"bearerAuth": []}],
+        ("/events/notifications/{id}", "patch"): [{"bearerAuth": []}],
+    }
+    for (path, method), security in expected_security.items():
+        assert openapi["paths"][path][method]["security"] == security
 
 
 def test_openapi_has_no_nullable_combined_with_allof(openapi):

@@ -1,9 +1,12 @@
 """Cambios de gestión sobre un evento: asignación, reclasificación y notas (PATCH)."""
 
 from django.db import transaction
+from django.utils import timezone
 
-from ..models import TERMINAL_STATES, ActorType, ChangeType
+from ..models import TERMINAL_STATES, ActorType, ChangeType, EventState
+from ..outbox.messages import enqueue_state_changed
 from ..priority import resolve_priority
+from .assignment import create_assignment_notification, ensure_assignment_sla
 from .dispatch import schedule_dispatch
 from .lifecycle import EventConflict, assign_event, lock_event, record_history
 from .priority import priority_context, resolve_sla
@@ -82,12 +85,15 @@ def reclassify_event(
 @transaction.atomic
 def update_event(event, data: dict, *, actor_ref=""):
     """Aplica un PATCH validado: asignación, reclasificación y nota (en ese orden)."""
+    from_state = event.state
+    old_assignment = (event.assigned_to_ref, event.assigned_group_ref)
     if "assigned_to_ref" in data or "assigned_group_ref" in data:
         event = assign_event(
             event,
             assigned_to_ref=_clearable(data, "assigned_to_ref"),
             assigned_group_ref=_clearable(data, "assigned_group_ref"),
             actor_ref=actor_ref,
+            enqueue_message=False,
         )
     if any(key in data for key in ("category", "impact", "urgency")):
         event = reclassify_event(
@@ -104,6 +110,24 @@ def update_event(event, data: dict, *, actor_ref=""):
             actor_type=ActorType.USER,
             actor_ref=actor_ref,
             description=data["note"],
+        )
+    assignment_changed = old_assignment != (
+        event.assigned_to_ref,
+        event.assigned_group_ref,
+    )
+    entered_assigned = from_state != event.state and event.state == EventState.ASSIGNED
+    if event.state == EventState.ASSIGNED:
+        event = ensure_assignment_sla(event)
+    if entered_assigned or (from_state == EventState.ASSIGNED and assignment_changed):
+        create_assignment_notification(event)
+    if from_state != event.state:
+        enqueue_state_changed(
+            event,
+            from_state=from_state,
+            to_state=event.state,
+            actor_type=ActorType.USER,
+            actor_ref=actor_ref,
+            changed_at=timezone.now(),
         )
     if any(key in data for key in ("category", "impact", "urgency")):
         schedule_dispatch(event.pk)

@@ -91,14 +91,26 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "events.exceptions.custom_exception_handler",
 }
 
+JWT_PUBLIC_KEY = env("JWT_PUBLIC_KEY", default="").replace("\\n", "\n")
+JWT_JWKS_URL = env("JWT_JWKS_URL", default="").strip()
+if JWT_PUBLIC_KEY and JWT_JWKS_URL:
+    raise ImproperlyConfigured("Configura JWT_PUBLIC_KEY o JWT_JWKS_URL, no ambos.")
+
+SIMPLE_JWT = {
+    "ALGORITHM": "RS256",
+    "VERIFYING_KEY": JWT_PUBLIC_KEY,
+    "JWK_URL": JWT_JWKS_URL or None,
+    "USER_ID_CLAIM": "sub",
+    "ISSUER": env("JWT_ISSUER", default="help-chair-access"),
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "Help-Chair Events Service API (Contrato v1)",
     "DESCRIPTION": (
-        "Contrato de Eventos v1 congelado. Cubre el registro, la deduplicación, el listado, "
-        "el detalle, la actualización, las transiciones de estado y el historial de eventos. "
-        "JWT Bearer o X-API-Key son validados en el gateway; el servicio permite tráfico "
-        "interno directo sin credenciales. Catálogo, SLA, recurrencia y fuentes quedan "
-        "fuera del alcance de v1."
+        "API de Eventos v1 para registro, consulta, clasificación y asignación. Las operaciones "
+        "de gestión y notificaciones validan JWT Bearer RS256; la gestión de eventos requiere "
+        "el permiso tickets:atender. El registro permite acceso anónimo o JWT opcional."
     ),
     "VERSION": "1.0.0",
     "SERVERS": [
@@ -127,6 +139,9 @@ SPECTACULAR_SETTINGS = {
     # El PATCH usa el mismo componente (EventUpdate) que el contrato, no "PatchedEventUpdate".
     "COMPONENT_SPLIT_PATCH": False,
 }
+
+# Prioridad de respaldo para eventos asignados sin una política aplicable.
+EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY = env("EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY", default="P3")
 
 # --- Clasificación y vigilancia de eventos (reglas 1 y 3) ---
 # Clave del payload donde las fuentes mandan su severidad (info, warning, error...).

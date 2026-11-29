@@ -26,7 +26,7 @@ pytestmark = pytest.mark.django_db
 
 # --- transiciones ---------------------------------------------------------------------
 def test_valid_transition_updates_state_and_records_who_and_when():
-    event = make_event()
+    event = make_event(assigned_to_ref="user-1")
     event = transition_event(event, EventState.ASSIGNED, actor_ref="user-1")
 
     assert event.state == EventState.ASSIGNED
@@ -74,12 +74,16 @@ def test_reject_and_cancel_require_a_reason(start, target):
 
 def test_closure_code_only_applies_to_resolved_or_closed():
     with pytest.raises(TransitionValidationError) as exc:
-        transition_event(make_event(), EventState.ASSIGNED, closure_code=ClosureCode.SOLVED)
+        transition_event(
+            make_event(assigned_to_ref="user-1"),
+            EventState.ASSIGNED,
+            closure_code=ClosureCode.SOLVED,
+        )
     assert "closure_code" in exc.value.fields
 
 
 def test_full_lifecycle_sets_dates_and_history():
-    event = make_event()
+    event = make_event(assigned_to_ref="user-1")
     for state in (
         EventState.ASSIGNED,
         EventState.IN_PROGRESS,
@@ -97,7 +101,7 @@ def test_full_lifecycle_sets_dates_and_history():
 
 
 def test_reopening_clears_resolution_and_closing_dates():
-    event = make_event()
+    event = make_event(assigned_to_ref="user-1")
     for state in (
         EventState.ASSIGNED,
         EventState.IN_PROGRESS,

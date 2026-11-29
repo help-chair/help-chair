@@ -94,7 +94,11 @@ def _add_occurrence(
 
 @transaction.atomic
 def register_event(
-    validated_data: dict, actor_ref: str = "", *, security_exception: bool = False
+    validated_data: dict,
+    actor_ref: str = "",
+    *,
+    security_exception: bool = False,
+    reporter_ref: str | None = None,
 ) -> tuple[Event, bool]:
     """Registra un evento. Devuelve (evento, creado). creado=False si fue un duplicado."""
     now = timezone.now()
@@ -210,6 +214,7 @@ def register_event(
                 occurrence_count=1,
                 first_seen_at=event_dt,
                 last_seen_at=event_dt,
+                reporter_ref=reporter_ref or validated_data.get("reporter_ref") or "",
                 sla_policy=sla_policy,
                 response_due_at=response_due_at,
                 resolution_due_at=resolution_due_at,

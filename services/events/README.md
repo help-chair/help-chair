@@ -72,6 +72,11 @@ Work **only inside this folder**. If you must change another one, open a separat
 | `GET /api/v1/events` | `events` | Lista eventos. |
 | `POST /api/v1/events` | `events` | Registra y deduplica eventos. |
 | `GET /api/v1/events/{id}` | `events` | Devuelve el detalle de un evento. |
+| `PATCH /api/v1/events/{id}` | `events` | Reclasifica y asigna; requiere JWT con `tickets:atender`. |
+| `POST /api/v1/events/{id}/transitions` | `events` | Cambia el estado; requiere JWT con `tickets:atender`. |
+| `GET /api/v1/events/{id}/transitions` | `events` | Lista las transiciones permitidas. |
+| `GET /api/v1/events/notifications` | `events` | Lista las notificaciones del usuario autenticado. |
+| `PATCH /api/v1/events/notifications/{id}` | `events` | Marca como leída una notificación propia. |
 | `/api/schema/`, `/api/docs/` | `config` | Esquema OpenAPI y Swagger UI (drf-spectacular). |
 | `/admin/` | `config` | Admin de Django. |
 
@@ -86,6 +91,31 @@ Work **only inside this folder**. If you must change another one, open a separat
 3. Sin `SECRET_KEY` el servicio no arranca (`ImproperlyConfigured`), salvo con `DEBUG=true` o bajo pytest, donde se usa una clave insegura de desarrollo.
 
 No subas tu clave real al repositorio: el `.env` está ignorado por git.
+
+Para validar JWT de Accesos, configura `JWT_PUBLIC_KEY` (PEM con saltos de línea escapados
+como `\n`) o `JWT_JWKS_URL`, pero no ambos. `JWT_ISSUER` debe coincidir con el emisor de
+Accesos. El JWT de creación es opcional; las operaciones de gestión y las notificaciones
+requieren Bearer. `EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY` elige la prioridad global de
+respaldo (por defecto `P3`); debe existir una `SlaPolicy` global para esa prioridad o la
+asignación falla con `422`.
+
+### Triage manual, SLA y notificaciones
+
+El triage manual se hace sobre el evento original: `PATCH /events/{id}` requiere
+`tickets:atender`, y al pasar a `ASSIGNED` debe existir responsable o grupo. La transición
+alternativa `POST /events/{id}/transitions` aplica la misma validación. Ambos flujos calculan
+el SLA desde `first_seen_at` en minutos corridos; por eso una fecha objetivo puede estar
+vencida si el evento permaneció mucho tiempo en triage. Si no hay una política aplicable ni
+la política global de respaldo, toda la operación se revierte.
+
+Al asignar o cambiar responsable estando `ASSIGNED`, se guarda una notificación in-app con
+el estado y las fechas SLA. Solo el `sub` destinatario puede consultarla o marcarla como
+leída. Si el evento no tiene `reporter_ref`, se conserva una notificación de auditoría sin
+destinatario visible.
+
+Para R9, Eventos conserva el mensaje contractual `event.state_changed`. La sincronización
+de clasificación y responsable con el incidente remoto requiere una futura extensión de
+`contracts/messages/` y un consumidor de Incidencias; esta feature no modifica ese contrato.
 
 ### Ejecución local sin `make` (Windows / PowerShell)
 

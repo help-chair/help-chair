@@ -32,6 +32,7 @@ from .choices import (
 )
 from .event import Event, EventOccurrence
 from .history import EventHistory
+from .notification import EventNotification
 from .outbox import OutboxMessage
 from .routing import EventRouting
 
@@ -48,6 +49,7 @@ __all__ = [
     "Event",
     "EventCategory",
     "EventHistory",
+    "EventNotification",
     "EventOccurrence",
     "EventOrigin",
     "EventSource",

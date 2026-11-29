@@ -19,6 +19,21 @@ class EventTransitionSerializer(serializers.Serializer):
     to_state = serializers.ChoiceField(choices=EventState.choices)
     reason = serializers.CharField(required=False, allow_blank=True)
     closure_code = serializers.ChoiceField(choices=ClosureCode.choices, required=False)
+    assigned_to_ref = serializers.CharField(
+        required=False, allow_null=True, allow_blank=True, max_length=64
+    )
+    assigned_group_ref = serializers.CharField(
+        required=False, allow_null=True, allow_blank=True, max_length=64
+    )
+
+    def validate(self, attrs):
+        if attrs["to_state"] != EventState.ASSIGNED and any(
+            name in attrs for name in ("assigned_to_ref", "assigned_group_ref")
+        ):
+            raise serializers.ValidationError(
+                "Solo se puede asignar responsable o grupo al pasar a ASSIGNED."
+            )
+        return attrs
 
 
 class AllowedTransitionsSerializer(serializers.Serializer):
@@ -97,3 +112,29 @@ class EventHistoryPageSerializer(serializers.Serializer):
     next = serializers.URLField(allow_null=True, required=False)
     previous = serializers.URLField(allow_null=True, required=False)
     results = EventHistoryEntrySerializer(many=True)
+
+
+class EventNotificationSerializer(serializers.Serializer):
+    id = serializers.UUIDField(read_only=True)
+    event_id = serializers.UUIDField(read_only=True)
+    state = serializers.ChoiceField(choices=EventState.choices, read_only=True)
+    response_due_at = serializers.DateTimeField(read_only=True)
+    resolution_due_at = serializers.DateTimeField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    read_at = serializers.DateTimeField(read_only=True, allow_null=True)
+
+
+class EventNotificationPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True, required=False)
+    previous = serializers.URLField(allow_null=True, required=False)
+    results = EventNotificationSerializer(many=True)
+
+
+class EventNotificationReadSerializer(serializers.Serializer):
+    read = serializers.BooleanField()
+
+    def validate_read(self, value):
+        if not value:
+            raise serializers.ValidationError("La notificación solo se puede marcar como leída.")
+        return value

@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Q
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -8,6 +9,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..actors import get_actor_ref
+from ..authentication import (
+    MethodScopedJWTMixin,
+    OptionalEventsJWTAuthentication,
+)
 from ..models import (
     TERMINAL_STATES,
     Event,
@@ -42,6 +47,8 @@ ALLOWED_ORDERING = (
 
 
 class EventListCreateView(APIView):
+    authentication_classes = [OptionalEventsJWTAuthentication]
+
     @extend_schema(
         operation_id="listEvents",
         responses={
@@ -147,6 +154,7 @@ class EventListCreateView(APIView):
         responses={
             201: EventReadSerializer,
             200: EventReadSerializer,
+            401: OpenApiResponse(response=ErrorSerializer, description="JWT inválido"),
             422: OpenApiResponse(response=ErrorSerializer, description="Datos inválidos"),
         },
     )
@@ -154,7 +162,15 @@ class EventListCreateView(APIView):
         serializer = EventCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        event, created = register_event(serializer.validated_data, actor_ref=get_actor_ref(request))
+        token = request.auth
+        reporter_ref = None
+        if token is not None and "tickets:atender" not in token.get("permisos", []):
+            reporter_ref = token["sub"]
+        event, created = register_event(
+            serializer.validated_data,
+            actor_ref=get_actor_ref(request),
+            reporter_ref=reporter_ref,
+        )
         data = EventReadSerializer(event).data
         if created:
             return Response(
@@ -172,7 +188,10 @@ class EventListCreateView(APIView):
             raise ValidationError({field_name: "Debe ser una fecha ISO 8601 válida."}) from None
 
 
-class EventDetailView(APIView):
+class EventDetailView(MethodScopedJWTMixin, APIView):
+    jwt_methods = frozenset({"PATCH"})
+    permission_methods = frozenset({"PATCH"})
+
     @extend_schema(
         operation_id="getEvent",
         responses={
@@ -192,15 +211,18 @@ class EventDetailView(APIView):
         request={"application/json": EventUpdateSerializer},
         responses={
             200: EventReadSerializer,
+            401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
+            403: OpenApiResponse(response=ErrorSerializer, description="Permiso insuficiente"),
             404: OpenApiResponse(response=ErrorSerializer, description="Evento no encontrado"),
             409: OpenApiResponse(response=ErrorSerializer, description="Conflicto de estado"),
             422: OpenApiResponse(response=ErrorSerializer, description="Datos inválidos"),
         },
     )
     def patch(self, request, id):
-        event = get_object_or_404(Event.objects.select_related("service", "source"), id=id)
-        serializer = EventUpdateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        event = update_event(event, serializer.validated_data, actor_ref=get_actor_ref(request))
-        event = Event.objects.select_related("service", "source").get(pk=event.pk)
+        with transaction.atomic():
+            event = get_object_or_404(Event.objects.select_related("service", "source"), id=id)
+            serializer = EventUpdateSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            event = update_event(event, serializer.validated_data, actor_ref=get_actor_ref(request))
+            event = Event.objects.select_related("service", "source").get(pk=event.pk)
         return Response(EventReadSerializer(event).data)

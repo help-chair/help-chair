@@ -1,43 +1,61 @@
-"""Único punto de autorización de la API de artículos (provisional hasta el JWT de Accesos, D-29).
+"""Autorización cerrada: las asociaciones de dominio requieren acuerdo revisado.
 
-El contrato distingue al usuario final (solo ``publicado`` + ``empresa``) del soporte autorizado
-(otros estados y audiencia ``soporte``; único que crea y edita borradores) y toma ``autor_id`` del
-``sub`` validado. Validar ese JWT depende de Accesos (D-29, bloqueado), así que hoy:
-
-- no hay autenticación (``DEFAULT_AUTHENTICATION_CLASSES = []``): ni la sesión del admin ni
-  Basic Auth identifican a nadie en la API;
-- toda solicitud se trata como soporte autorizado: ve todos los artículos y puede editar;
-- ``autor_id`` queda en ``null`` en los borradores creados por la API.
-
-Cuando llegue el JWT solo cambia este módulo: la vista ya aplica ``visible_articles`` antes de
-cualquier filtro (ningún filtro amplía la audiencia) y responde 404 a un artículo no visible.
+JWT válido identifica al principal; ninguna pertenencia a rol concede acceso por sí sola.
+Las tablas permanecen None en producción. Solo las pruebas declaran asociaciones explícitas.
 """
 
-from rest_framework.permissions import BasePermission
+from rest_framework.exceptions import NotAuthenticated
+
+from articles.models import Article
+from core.identity import Identity
+from core.permissions import OperationPermission
+
+ARTICLE_SCOPES = dict.fromkeys(
+    ("articles.list", "articles.retrieve", "articles.create", "articles.update")
+)
 
 
-class ArticlePermission(BasePermission):
-    """Permiso de las operaciones de artículos. Provisional: permite todo (sin JWT, D-29).
+def article_scope(request, view):
+    operation = getattr(view, "operation", None)
+    scope = ARTICLE_SCOPES.get(operation) if isinstance(operation, str) else None
+    if not isinstance(scope, frozenset) or not scope or not scope <= {"empresa", "soporte"}:
+        return frozenset()
+    return scope
 
-    Con el JWT: 401 sin credencial válida y 403 (``no_permitido``) si el principal no puede crear
-    o editar borradores.
-    """
 
+class ArticlePermission(OperationPermission):
     def has_permission(self, request, view):
-        return True
+        scope = article_scope(request, view)
+        editorial = getattr(view, "operation", None) in ("articles.create", "articles.update")
+        return bool(
+            super().has_permission(request, view)
+            and scope
+            and (not editorial or "soporte" in scope)
+        )
+
+    def has_object_permission(self, request, view, obj):
+        return (
+            self.has_permission(request, view)
+            and visible_articles(request, type(obj).objects.filter(pk=obj.pk)).exists()
+        )
 
 
 def visible_articles(request, queryset):
-    """Artículos que el principal puede ver. Provisional: todos, como soporte autorizado.
-
-    Con el JWT, un usuario final verá solo ``status=publicado`` y ``visibility=empresa``.
-    """
-    return queryset
+    view = (getattr(request, "parser_context", None) or {}).get("view")
+    if view is None or not ArticlePermission().has_permission(request, view):
+        return queryset.none()
+    scope = article_scope(request, view)
+    if "soporte" in scope:
+        return queryset
+    if "empresa" in scope:
+        return queryset.filter(
+            status=Article.Status.PUBLISHED, visibility=Article.Visibility.COMPANY
+        )
+    return queryset.none()
 
 
 def author_id_for(request):
-    """UUID de Accesos del autor de un borrador nuevo. Provisional: ``None`` hasta tener ``sub``.
-
-    Nunca se toma del cuerpo ni del usuario staff local (``request.user``).
-    """
-    return None
+    user = request.user
+    if not isinstance(user, Identity) or not user.is_authenticated:
+        raise NotAuthenticated()
+    return user.id

@@ -6,7 +6,6 @@ from threading import Event
 
 import pytest
 from django.db import close_old_connections, connection, transaction
-from rest_framework.test import APIClient
 
 from problems.models import Problem, ProblemIncident
 from recurrence.models import (
@@ -96,7 +95,7 @@ def test_missing_link_and_missing_parent_keep_404(api):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_protected_delete_waits_for_real_parent_row_lock():
+def test_protected_delete_waits_for_real_parent_row_lock(api):
     assert connection.vendor == "postgresql"
     link, attempted = evidence(), Event()
     before = snapshot()
@@ -113,7 +112,9 @@ def test_protected_delete_waits_for_real_parent_row_lock():
                 return run(sql, params, many, context)
 
             with connection.execute_wrapper(execute):
-                return APIClient().delete(url(link)).status_code
+                # Política sintética de negocio de #392; no omitirla usando
+                # un cliente anónimo, que producción ahora rechaza antes del SQL.
+                return api.delete(url(link)).status_code
         finally:
             close_old_connections()
 

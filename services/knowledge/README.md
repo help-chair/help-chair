@@ -1,5 +1,7 @@
 # Knowledge
 
+[![CI: Jenkins](https://img.shields.io/badge/CI-Jenkins-D24939?logo=jenkins&logoColor=white)](Jenkinsfile)
+
 [English below](#english)
 
 ## Español

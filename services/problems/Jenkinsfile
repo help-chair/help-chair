@@ -1,0 +1,195 @@
+// CI de problems: lint -> pruebas con PostgreSQL -> imagen -> publicación en GHCR.
+// Base: platform/templates/Jenkinsfile.template (ver platform/templates/README-jenkins.md).
+//
+// - Problems solo acepta PostgreSQL. Si Plataforma define CI_DATABASE_URL (BD de pruebas
+//   exclusiva) se usa esa; si no, se levanta un postgres:16 temporal con el motor del agente.
+// - En PR y ramas de trabajo bastan lint y pruebas. La imagen se construye y se publica solo en
+//   develop y en etiquetas SemVer (vX.Y.Z), con la credencial ghcr-push (política GHCR, #93).
+pipeline {
+  // Plataforma debe asignar nodos Linux con las herramientas documentadas.
+  agent any
+
+  options {
+    skipDefaultCheckout(true)
+    disableConcurrentBuilds()
+    timeout(time: 30, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '15'))
+  }
+
+  parameters {
+    booleanParam(
+      name: 'FORCE_CI',
+      defaultValue: false,
+      description: 'Ejecuta CI aunque no haya cambios en el servicio.'
+    )
+  }
+
+  environment {
+    SERVICE = 'problems'
+    CONTAINER = "${env.CI_CONTAINER ?: 'podman'}"
+    IMAGE = 'ghcr.io/help-chair/hc-problems'
+    UV_LOCKED = 'true'
+    // uv puede obtener Python 3.12 según la política del agente.
+    DEBUG = 'false'
+    // Valor público exclusivo de CI; nunca usarlo para desplegar.
+    SECRET_KEY = 'jenkins-ci-only-not-for-deploy-problems-7f3a9c1e5b2d8f4a6c0e9b7d3f1a5c8e'
+    ALLOWED_HOSTS = 'localhost,127.0.0.1'
+    // Identidad de Accesos solo para CI: el servicio la exige al arrancar. Las pruebas firman sus
+    // propios tokens y simulan el JWKS, así que esta URL (dominio .invalid) nunca se consulta.
+    JWKS_URL = 'https://accesos.ci.invalid/.well-known/jwks.json'
+    JWT_ISSUER = 'accesos-ci'
+    EMPRESA_ID = 'empresa-ci'
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+      }
+    }
+
+    stage('CI del servicio') {
+      when {
+        anyOf {
+          changeset pattern: 'services/problems/**', comparator: 'GLOB', caseSensitive: true
+          // El primer build del job puede no tener changelog.
+          expression { currentBuild.number == 1 }
+          expression { params.FORCE_CI == true }
+        }
+      }
+
+      stages {
+        stage('Lint') {
+          steps {
+            dir('services/problems') {
+              sh 'make lint'
+            }
+          }
+        }
+
+        stage('BD de pruebas') {
+          steps {
+            script {
+              if (env.CI_DATABASE_URL) {
+                env.DATABASE_URL = env.CI_DATABASE_URL
+                echo 'BD de pruebas: la de Plataforma (CI_DATABASE_URL).'
+              } else {
+                env.PG_CONTAINER = "hc-${env.SERVICE}-ci-${env.BUILD_TAG}".toString().replaceAll('[^A-Za-z0-9_.-]', '-')
+                sh '''
+                  if ! command -v "$CONTAINER" >/dev/null 2>&1; then
+                    echo "No hay CI_DATABASE_URL ni motor de contenedores ($CONTAINER) en el agente." >&2
+                    echo "Plataforma debe definir una de las dos (platform/templates/README-jenkins.md)." >&2
+                    exit 1
+                  fi
+                  "$CONTAINER" run -d --name "$PG_CONTAINER" \
+                    -e POSTGRES_USER=ci -e POSTGRES_PASSWORD=ci-only -e POSTGRES_DB="${SERVICE}_ci" \
+                    -p 127.0.0.1::5432 docker.io/library/postgres:16 >/dev/null
+                  for i in $(seq 1 60); do
+                    if "$CONTAINER" exec "$PG_CONTAINER" \
+                      pg_isready -h 127.0.0.1 -U ci -d "${SERVICE}_ci" >/dev/null 2>&1; then
+                      exit 0
+                    fi
+                    sleep 1
+                  done
+                  echo "El PostgreSQL de pruebas no respondió en 60 s." >&2
+                  "$CONTAINER" logs "$PG_CONTAINER" >&2 || true
+                  exit 1
+                '''
+                def port = sh(
+                  returnStdout: true,
+                  script: '"$CONTAINER" port "$PG_CONTAINER" 5432/tcp | head -n 1 | sed "s/.*://"'
+                ).trim()
+                // Credenciales de un contenedor desechable que solo escucha en 127.0.0.1.
+                env.DATABASE_URL = "postgres://ci:ci-only@127.0.0.1:${port}/${env.SERVICE}_ci"
+                echo "BD de pruebas: postgres:16 temporal en 127.0.0.1:${port}."
+              }
+            }
+          }
+        }
+
+        stage('Test') {
+          environment {
+            // Además del resumen en consola, deja el reporte HTML y XML de cobertura.
+            PYTEST_ADDOPTS = '--cov-report=xml:htmlcov/coverage.xml --cov-report=html:htmlcov'
+          }
+          steps {
+            dir('services/problems') {
+              sh 'make test'
+            }
+          }
+          post {
+            always {
+              archiveArtifacts artifacts: 'services/problems/htmlcov/**', allowEmptyArchive: true
+              script {
+                def cobertura = sh(returnStdout: true, script: '''
+                  f=services/problems/htmlcov/coverage.xml
+                  if [ -f "$f" ]; then
+                    grep -o 'line-rate="[0-9][0-9.]*"' "$f" | head -n 1 \
+                      | grep -o '[0-9][0-9.]*' | awk '{ printf "%.1f", $1 * 100 }'
+                  fi
+                ''').trim()
+                if (cobertura) {
+                  currentBuild.description = "Cobertura: ${cobertura} %"
+                }
+              }
+            }
+          }
+        }
+
+        stage('Build') {
+          when {
+            anyOf {
+              branch 'develop'
+              tag pattern: 'v\\d+\\.\\d+\\.\\d+', comparator: 'REGEXP'
+            }
+          }
+          steps {
+            dir('services/problems') {
+              sh 'make build TAG="$GIT_COMMIT"'
+            }
+          }
+        }
+
+        stage('Publicar imagen') {
+          when {
+            anyOf {
+              branch 'develop'
+              tag pattern: 'v\\d+\\.\\d+\\.\\d+', comparator: 'REGEXP'
+            }
+          }
+          steps {
+            withCredentials([usernamePassword(
+              credentialsId: 'ghcr-push',
+              usernameVariable: 'GHCR_USER',
+              passwordVariable: 'GHCR_TOKEN'
+            )]) {
+              sh '''
+                echo "$GHCR_TOKEN" | "$CONTAINER" login ghcr.io --username "$GHCR_USER" --password-stdin
+                "$CONTAINER" push "$IMAGE:$GIT_COMMIT"
+                if [ -n "${TAG_NAME:-}" ]; then
+                  "$CONTAINER" tag "$IMAGE:$GIT_COMMIT" "$IMAGE:$TAG_NAME"
+                  "$CONTAINER" push "$IMAGE:$TAG_NAME"
+                fi
+              '''
+            }
+          }
+          post {
+            always {
+              sh '"$CONTAINER" logout ghcr.io >/dev/null 2>&1 || true'
+            }
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      script {
+        if (env.PG_CONTAINER) {
+          sh '"$CONTAINER" rm -f "$PG_CONTAINER" >/dev/null 2>&1 || true'
+        }
+      }
+    }
+  }
+}

@@ -120,6 +120,9 @@ paths:
       description: |
         Al pasar a `resuelto` el servicio llena `resuelto_en`. Pasar a `causa_identificada` o
         `error_conocido` requiere que el problema tenga `causa_raiz` (en el problema o en esta solicitud).
+        Al reabrir de `resuelto` a `en_analisis`, `resuelto_en` vuelve a null; cerrar conserva la fecha.
+        `cerrado` es terminal. Repetir el estado actual responde 409 sin cambiar fechas ni contenido.
+        Solo se admiten `estado` y `causa_raiz`, ambos cadenas; campos adicionales responden 400.
       requestBody:
         required: true
         content:
@@ -397,7 +400,10 @@ components:
       type: object
       minProperties: 1
       additionalProperties: false
-      description: Todos los campos son opcionales. El estado se cambia con su propio endpoint.
+      description: |
+        Todos los campos son opcionales. El estado se cambia con su propio endpoint.
+        Borrar causa_raiz mientras el estado actual sea causa_identificada o error_conocido
+        responde 400; la validación usa el estado confirmado bajo bloqueo.
       properties:
         titulo: { type: string, minLength: 1, maxLength: 200 }
         descripcion: { type: string, minLength: 1 }
@@ -409,6 +415,7 @@ components:
         asignado_a_id: usr-17
     CambioEstado:
       type: object
+      additionalProperties: false
       required: [estado]
       properties:
         estado: { $ref: '#/components/schemas/EstadoProblema' }

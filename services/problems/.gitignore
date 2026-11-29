@@ -6,6 +6,7 @@ __pycache__/
 !.env.example
 *.pem
 *.key
+*.crt
 secrets/
 db.sqlite3
 staticfiles/

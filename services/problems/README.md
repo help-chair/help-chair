@@ -12,11 +12,14 @@ admin usa autenticación local de Django; no constituye integración JWT de nego
 Los modelos no importan código ni consultan bases de otros servicios. Sus claves
 internas son bigint; las referencias externas son texto de hasta 64 caracteres.
 El CRUD de problemas y su cambio de estado (#271), el vínculo con incidentes (#272)
-y la API de errores conocidos (#273) están implementados; el detector N/T y la
-autorización de negocio siguen pendientes. No se emiten tokens de Accesos.
+y la API de errores conocidos (#273) están implementados; la autorización de negocio
+sigue pendiente. No se emiten tokens de Accesos.
 
-La propuesta parcial [esquema de observaciones #38](docs/recurrence-storage.md)
-añade almacenamiento local; no activa ingesta, deduplicación ni detector.
+La proyección de [observaciones #38](docs/recurrence-storage.md), la ingesta
+deduplicada y el detector de candidatos ya existen. La
+[recepción JetStream](docs/recurrence-operation.md) requiere provisionamiento seguro
+y configuración explícita; no se activa en el arranque de la API. El registro
+automático depende de #41/PR389 y los acuerdos de patrón/N/T siguen pendientes.
 
 Requisitos: Linux/WSL, Python 3.12, uv, Make, PostgreSQL 16 y Podman para la imagen.
 El Dockerfile produce una imagen OCI; no requiere Docker Desktop.

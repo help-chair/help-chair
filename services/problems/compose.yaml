@@ -1,4 +1,4 @@
-# Solo Problems. Los valores privados proceden del entorno del operador/CI.
+# Solo Problems. Lee .env mediante --env-file; environment inyecta solo las variables declaradas.
 x-runtime: &runtime
   build: .
   image: ${PROBLEMS_IMAGE:-ghcr.io/help-chair/hc-problems:dev}
@@ -6,6 +6,9 @@ x-runtime: &runtime
     SECRET_KEY: ${SECRET_KEY:?SECRET_KEY}
     DATABASE_URL: ${DATABASE_URL:?DATABASE_URL}
     ALLOWED_HOSTS: ${ALLOWED_HOSTS:?ALLOWED_HOSTS}
+    JWKS_URL: ${JWKS_URL:?JWKS_URL}
+    JWT_ISSUER: ${JWT_ISSUER:?JWT_ISSUER}
+    EMPRESA_ID: ${EMPRESA_ID:?EMPRESA_ID}
     DEBUG: ${DEBUG:-false}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
     SERVICE_NAME: problems

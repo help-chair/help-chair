@@ -71,7 +71,7 @@ def test_runtime_rejects_non_postgresql_or_invalid_dsn_safely(kind):
     assert failure_is_safe, "Invalid database configuration must not expose its value"
 
 
-def test_dotenv_is_not_loaded_even_when_it_contains_all_required_variables(tmp_path):
+def test_dotenv_loads_required_variables_from_service_directory(tmp_path):
     shutil.copytree(SERVICE / "config", tmp_path / "config")
     private_file = tmp_path / ".env"
     private_file.write_text(
@@ -80,10 +80,8 @@ def test_dotenv_is_not_loaded_even_when_it_contains_all_required_variables(tmp_p
     private_file.chmod(0o600)
     environment = {name: value for name, value in os.environ.items() if name not in CONFIG_VARS}
     result = settings_result(environment, tmp_path)
-    no_automatic_configuration = result.returncode != 0 and result.stderr.rstrip().endswith(
-        "ImproperlyConfigured: SECRET_KEY"
-    )
-    assert no_automatic_configuration, "A local .env must not configure the service"
+    assert result.returncode == 0, "El .env privado debe configurar PostgreSQL"
+    assert result.stdout.strip() == "django.db.backends.postgresql"
 
 
 def test_runtime_selects_postgresql_from_the_process_environment():

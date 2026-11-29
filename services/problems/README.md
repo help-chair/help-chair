@@ -145,17 +145,17 @@ admin es local Django; la identidad de negocio corresponde a Accesos.
 - **Pruebas.** `tests/factories.py` (factory_boy) ofrece `ProblemFactory`, coherente
   con el estado, `ProblemIncidentFactory` y `KnownErrorFactory`.
 
-La política confirmada por Pablo exige PostgreSQL y entorno real incluso en local
-/tests; las indicaciones anteriores de #205 sobre .env/defaults/SQLite se sustituyen
-por las instrucciones de esta guía. La aceptación del equipo sigue pendiente.
+La configuración privada se carga desde `.env` o el entorno inyectado.
+PostgreSQL sigue siendo obligatorio, incluso en local y pruebas.
 
 ### Configuración del entorno del proceso
 
-El sistema/CI suministra las variables antes del arranque. No se crea, copia ni
-carga .env. .env.example contiene únicamente nombres vacíos para documentación;
-no es una configuración ejecutable. Ausencia de secretos obligatorios impide
-arrancar con un error que identifica solo el nombre de la variable. No hay clave
-predeterminada, bypass por DEBUG/pytest ni SQLite implícito.
+Copiar `.env.example` a `.env`, completar sus valores privadamente y restringir
+permisos. Django y Gunicorn cargan el archivo del servicio; el entorno ya inyectado
+tiene prioridad. Solo la plantilla vacía se versiona. Seguir la
+[guía de configuración privada](docs/dotenv.md), incluidos formato y Compose.
+Los secretos obligatorios ausentes impiden arrancar sin revelar valores;
+no hay clave predeterminada, bypass DEBUG/pytest ni SQLite implícito.
 
 | Variable | Obligatoria | Finalidad / formato |
 |---|---|---|
@@ -175,7 +175,7 @@ coherentes con DATABASE_URL. PROBLEMS_IMAGE selecciona imagen local;
 PROBLEMS_API_PORT y PROBLEMS_DB_PORT permiten puertos de ensayo aislados.
 PROBLEMS_STOP_GRACE_PERIOD debe superar GRACEFUL_TIMEOUT con margen para apagar.
 No escribir secretos en YAML, argumentos, builds, historial, evidencia o imágenes.
-Se suministran mediante entorno privado/gestor de secretos; nunca en el chat.
+Se suministran mediante `.env` privado o entorno inyectado; nunca en el chat.
 
 ### Ejecución y puertos
 
@@ -183,7 +183,7 @@ API: 8005. PostgreSQL: host 5445 → contenedor 5432. En host/WSL Django usa
 localhost:5445; en la red Compose usa problems-db:5432. Son conexiones distintas.
 No reutilizar la BD de Knowledge ni el volumen de otro servicio.
 
-Desde services/problems, con el entorno privado ya suministrado y PostgreSQL propio
+Desde services/problems, con el .env privado completado y PostgreSQL propio
 accesible, sin imprimir los valores:
 
 ```bash
@@ -238,21 +238,21 @@ puntual de migración previa. El volumen problems-data pertenece al proyecto Com
 
 ```bash
 : "${COMPOSE_PROVIDER:?COMPOSE_PROVIDER}" "${DOCKER_HOST:?DOCKER_HOST}"
-"$COMPOSE_PROVIDER" --env-file /dev/null -f compose.yaml up --build -d
-"$COMPOSE_PROVIDER" --env-file /dev/null -f compose.yaml stop problems
-"$COMPOSE_PROVIDER" --env-file /dev/null -f compose.yaml start problems
+"$COMPOSE_PROVIDER" --env-file .env -f compose.yaml up --build -d
+"$COMPOSE_PROVIDER" --env-file .env -f compose.yaml stop problems
+"$COMPOSE_PROVIDER" --env-file .env -f compose.yaml start problems
 ```
 
 COMPOSE_PROVIDER debe ser la ruta explícita al binario Docker Compose oficial
 verificado por el operador; DOCKER_HOST apunta al socket privado de Podman.
 No seleccionar podman-compose ni delegar al proveedor predeterminado. Algunos
 proveedores expanden valores privados a argumentos de Podman. No volcar config,
-inspect completo o entorno. --env-file /dev/null evita cargar .env implícitamente.
+inspect completo o entorno. --env-file .env selecciona el archivo privado del servicio.
 Docker Compose puede utilizar el socket privado de Podman sin Docker Desktop.
 La API recibe DATABASE_URL de la red interna y el proveedor recibe entorno privado;
 no colocar credenciales en opciones -e con valores literales. El Compose global de
-Plataforma requiere un cambio independiente de configuración privada, no incluido
-aquí; tampoco debe sustituir silenciosamente esta configuración de gunicorn.
+Plataforma usa sus propias variables prefijadas; este flujo utiliza el Compose
+del servicio y no modifica otros módulos.
 
 ### Salud, logs y recuperación
 
@@ -324,14 +324,15 @@ incident references and known errors/workarounds; Incidents handles incidents,
 Knowledge owns articles and Access owns business identities. The patron origin is
 a model value, not an implemented detector. Existing GET routes are /health/live,
 /health/ready, /api/schema/ and /api/docs/; schema/Swagger describe partial runtime.
-Pablo confirmed PostgreSQL and process environment even for local/tests; this guide
-supersedes #205 advice about .env/default secrets/SQLite, pending team acceptance.
+Private configuration is loaded from the service's `.env` or injected environment.
+PostgreSQL remains mandatory, including local development and tests.
 
 ### Process configuration
 
-Supply configuration through the real process/container/CI environment before
-startup. No .env file is created, copied or loaded. The empty .env.example only
-lists names. Required SECRET_KEY, DATABASE_URL and ALLOWED_HOSTS must be nonempty;
+Copy `.env.example` to a private `.env`, complete it and restrict permissions.
+Django and Gunicorn read that file; already injected variables take precedence.
+Only the empty template is versioned. See [configuration instructions](docs/dotenv.md).
+Required SECRET_KEY, DATABASE_URL and ALLOWED_HOSTS must be nonempty;
 DATABASE_URL must explicitly select PostgreSQL with user/password/host/database.
 Failures report variable names only, with no default secret, DEBUG/pytest bypass
 or implicit SQLite. Never supply secret values in Git, command history, chat,
@@ -377,12 +378,12 @@ COMPOSE_PROVIDER must explicitly name the verified official Docker Compose binar
 with DOCKER_HOST pointing at a private Podman socket. Do not use podman-compose
 or an implicit provider. The service-local Compose contains Problems, its DB and a one-shot migration
 before the API. Its project owns problems-data. Use the up/stop/start commands
-above, retaining --env-file /dev/null to suppress implicit .env loading. Use a
+above, retaining --env-file .env to select the private service file. Use a
 provider sending secrets through the engine's private API, not expanded process
 arguments; Docker Compose can communicate with Podman without Docker Desktop.
 Never print expanded config, full inspect, environments or DSNs. The global
-Platform Compose needs a separate privacy/configuration contribution and is not
-modified by this service change.
+Platform Compose uses its own prefixed variables and is not modified by this
+service change.
 
 GET /health/live and /health/ready are operational endpoints. After startup,
 stopping only the test DB must yield live200/ready503; restoring it must recover

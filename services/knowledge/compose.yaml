@@ -1,4 +1,4 @@
-# Solo Knowledge. Los valores privados proceden del entorno del operador/CI.
+# Solo Knowledge. Lee .env mediante --env-file; environment inyecta solo las variables declaradas.
 x-runtime: &runtime
   build: .
   image: ${KNOWLEDGE_IMAGE:-ghcr.io/help-chair/hc-knowledge:dev}

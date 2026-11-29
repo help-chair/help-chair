@@ -89,11 +89,12 @@ renombres está en [el esquema](docs/article-schema.md#identificadores-en-inglé
 
 ### Configuración del proceso
 
-El sistema, contenedor o CI suministra el entorno antes de iniciar el proceso.
-El servicio no crea, copia ni carga `.env`. `.env.example` es solo un inventario
-con asignaciones vacías; no se usa para ejecutar. Secretos obligatorios ausentes
-impiden el arranque indicando únicamente el nombre de la variable. No hay clave
-predeterminada ni fallback a SQLite, tampoco al ejecutar pytest.
+Copiar `.env.example` a `.env`, completar sus valores privadamente y restringir
+permisos. Django y Gunicorn cargan el archivo del servicio; el entorno ya inyectado
+tiene prioridad. Solo la plantilla vacía se versiona. Seguir la
+[guía de configuración privada](docs/dotenv.md), incluidos formato y Compose.
+Los secretos obligatorios ausentes impiden arrancar sin revelar valores;
+no hay clave predeterminada ni fallback SQLite, tampoco con pytest.
 
 | Variable | Obligatoria | Finalidad y formato |
 |---|---|---|
@@ -119,7 +120,7 @@ KNOWLEDGE_STOP_GRACE_PERIOD es una duración Compose; si se aumenta GRACEFUL_TIM
 ajustarla para que el presupuesto del motor siga siendo mayor.
 
 No publicar valores en comandos, historial, logs, capturas, PR o imágenes.
-Usar el entorno privado del sistema/CI o un gestor de secretos; nunca ARG de build.
+Usar `.env` privado o entorno inyectado por CI; nunca ARG de build.
 `.gitignore` y `.dockerignore` excluyen variantes `.env`, claves privadas y `secrets/`.
 Antes de publicar, revisar archivos, commits y artefactos con salida saneada.
 
@@ -130,7 +131,7 @@ por `localhost:5446`; dentro de la red Compose conecta por `knowledge-db:5432`.
 Son conexiones diferentes. PostgreSQL debe estar provisionado con su volumen y
 credenciales privadas antes de migrar; no reutilizar una BD de otro servicio.
 
-Desde `services/knowledge`, con el entorno ya suministrado:
+Desde `services/knowledge`, con el .env privado completado:
 
 ```bash
 make setup
@@ -172,13 +173,12 @@ generan/inyectan privadamente. No ejecutar `make lock` para estas comprobaciones
 La imagen local es `ghcr.io/help-chair/hc-knowledge:dev`. El build reúne estáticos
 con settings exclusivos sin clave ni BD. La imagen conserva UID/GID 10001 y arranca
 gunicorn directamente como proceso principal. El operador inyecta las variables
-en ejecución; las siguientes opciones reenvían el entorno sin escribir valores:
+en ejecución; las siguientes opciones leen el .env privado sin incluir valores en argumentos:
 
 ```bash
-podman run --rm --env SECRET_KEY --env DATABASE_URL --env ALLOWED_HOSTS --env JWKS_URL --env JWT_ISSUER --env EMPRESA_ID \
+podman run --rm --env-file .env \
   ghcr.io/help-chair/hc-knowledge:dev python manage.py migrate --noinput
-podman run -d --name hc-knowledge --env SECRET_KEY --env DATABASE_URL \
-  --env ALLOWED_HOSTS --env JWKS_URL --env JWT_ISSUER --env EMPRESA_ID -p 8006:8006 ghcr.io/help-chair/hc-knowledge:dev
+podman run -d --name hc-knowledge --env-file .env -p 8006:8006 ghcr.io/help-chair/hc-knowledge:dev
 podman stop --time 40 hc-knowledge
 podman start hc-knowledge
 ```
@@ -186,26 +186,27 @@ podman start hc-knowledge
 La BD debe ser alcanzable desde la red de esos contenedores; el operador añade
 la red provisionada si corresponde. No pasar la URI del host suponiendo que
 `localhost` dentro del contenedor representa al host. Variables opcionales se
-reenvían igualmente por nombre cuando se necesiten.
+incluyen en el archivo privado cuando se necesiten.
 
 `compose.yaml` de esta carpeta ejecuta exclusivamente Knowledge y su PostgreSQL.
 `knowledge-migrate` es una tarea previa única; el servidor usa después su CMD
 directo, con 40 segundos para parar. El volumen `knowledge-data` pertenece al
-proyecto Compose. Desde esta carpeta, con variables reales ya suministradas:
+proyecto Compose. Desde esta carpeta, con el .env privado completado:
 
 ```bash
-podman compose --env-file /dev/null -f compose.yaml up --build -d
-podman compose --env-file /dev/null -f compose.yaml stop knowledge
-podman compose --env-file /dev/null -f compose.yaml start knowledge
+"$COMPOSE_PROVIDER" --env-file .env -f compose.yaml up --build -d
+"$COMPOSE_PROVIDER" --env-file .env -f compose.yaml stop knowledge
+"$COMPOSE_PROVIDER" --env-file .env -f compose.yaml start knowledge
 ```
 
-`--env-file /dev/null` evita la carga implícita de `.env` por Compose. Usar un
+`--env-file .env` selecciona el archivo privado del servicio para Compose. Usar un
 proveedor que comunique los secretos por la API privada del motor, no mediante
 argumentos `-e NOMBRE=valor` ni salida verbose/config expandida. El ensayo usa
 Docker Compose sobre el socket privado de Podman; no necesita Docker Desktop.
-El Compose global `platform/deploy/local/compose.yaml` aún requiere que Plataforma
-sustituya sus valores incrustados por referencias de entorno. Ese cambio global
-no está incluido en este incremento del servicio.
+COMPOSE_PROVIDER debe identificar el binario oficial Docker Compose verificado,
+con DOCKER_HOST apuntando al socket privado de Podman. El Compose global de
+Plataforma usa sus propias variables prefijadas; este flujo utiliza el Compose
+del servicio y no modifica otros módulos.
 
 ### Comprobaciones y recuperación
 
@@ -276,8 +277,9 @@ values (`borrador`, `empresa`...) and the contract's public names are unchanged.
 
 ### Process configuration
 
-The system/container/CI supplies the environment before startup. The service does
-not create, copy or load `.env`. `.env.example` is an empty documentary inventory.
+Copy `.env.example` to a private `.env`, complete it and restrict permissions.
+Django and Gunicorn read that file; already injected variables take precedence.
+Only the empty template is versioned. See [configuration instructions](docs/dotenv.md).
 Missing required configuration prevents startup with the variable name only.
 There is no default secret or implicit SQLite backend, including under pytest.
 
@@ -305,7 +307,7 @@ KNOWLEDGE_STOP_GRACE_PERIOD is a Compose duration; increase it when raising
 GRACEFUL_TIMEOUT so the engine always allows a longer shutdown budget.
 
 Keep values out of command history, logs, screenshots, PRs and images. Supply
-them privately through the system/CI environment or a secrets manager, never
+them privately through `.env` or the injected CI environment, never
 build ARGs. Ignore rules exclude private `.env` variants, keys and `secrets/`.
 Review files, commits and artifacts with sanitized output before publication.
 
@@ -352,21 +354,19 @@ Do not regenerate the lock for these checks.
 
 Image: `ghcr.io/help-chair/hc-knowledge:dev`. Static assets are built with separate
 settings requiring no key or database. UID/GID 10001 runs gunicorn directly as the
-main process. The Podman commands in the Spanish section forward variables by
-name, migrate once, run, stop with an explicit budget and restart. Optional
-variables are also forwarded by name. Supply a reachable database and the
+main process. The Podman commands in the Spanish section read the private .env, migrate once, run, stop with an explicit budget and restart. Optional variables may also be included in the private file. Supply a reachable database and the
 provisioned container network as needed: container localhost is not the host.
 
 This directory's `compose.yaml` runs only Knowledge and its PostgreSQL. The
 `knowledge-migrate` one-shot task precedes the server, which uses the direct CMD
 and a 40-second stop budget. The Compose project owns `knowledge-data`. Run the
 Compose up/stop/start commands in the Spanish section from this directory.
-`--env-file /dev/null` disables implicit `.env` loading. Use a provider communicating
+`--env-file .env` selects the private service configuration. Use a provider communicating
 secrets through the private engine API, excluding expanded secrets from command
 arguments or verbose/config output. The verification uses Docker Compose with a
-private Podman socket, without Docker Desktop. The shared global Compose still
-needs Platform to replace embedded values with environment references; that
-global change is outside this service increment.
+private Podman socket, without Docker Desktop. COMPOSE_PROVIDER must name the
+verified official Docker Compose binary. The shared global Compose uses its own
+prefixed variables; this flow uses the service-local Compose only.
 
 Check `/health/live` and `/health/ready` on API port 8006. After startup, stopping
 only the test database must preserve live 200 and return ready 503 with

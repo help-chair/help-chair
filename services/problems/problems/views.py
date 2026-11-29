@@ -101,7 +101,7 @@ class ProblemViewSet(
         queryset = Problem.objects.order_by("-created_at", "-id")
         if self.action == "list":
             return filter_by_choices(queryset, self.request.query_params, LIST_FILTERS)
-        if self.action == "change_state":
+        if self.action in {"change_state", "partial_update"}:
             # Bloquea la fila para que dos cambios simultáneos no partan del mismo estado.
             return queryset.select_for_update()
         return queryset
@@ -113,10 +113,11 @@ class ProblemViewSet(
         return Response(ProblemReadSerializer(problem).data, status=status.HTTP_201_CREATED)
 
     def partial_update(self, request, *args, **kwargs):
-        problem = self.get_object()
-        serializer = ProblemUpdateSerializer(problem, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        problem = serializer.save()
+        with transaction.atomic():
+            problem = self.get_object()
+            serializer = ProblemUpdateSerializer(problem, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            problem = serializer.save()
         return Response(ProblemReadSerializer(problem).data)
 
     @action(detail=True, methods=["post"], url_path="estado")

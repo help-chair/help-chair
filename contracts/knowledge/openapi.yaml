@@ -174,6 +174,84 @@ paths:
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { $ref: '#/components/responses/Conflicto' }
         '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/publicar/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+    post:
+      tags: [articulos]
+      operationId: publicarArticulo
+      summary: Publicar un borrador válido (propuesta editorial)
+      x-implementation-status: prevista
+      description: |
+        Propuesta #261, no acuerdo de consumidores. Cuerpo ausente o JSON vacío;
+        no admite parámetros de consulta ni propiedades. UUID mal formado da400.
+        Requiere identidad verificada y operación más alcance editorial soporte;
+        no basta un rol, permiso de lectura, UUID o contexto enviado en el cuerpo.
+        Depende de integrar PR315 y acordar ambas asociaciones; sigue denegado
+        mientras falten, incluso si el CRUD conserva su política provisional.
+        Borrador pasa a publicado si título/contenido no blancos, categoría activa
+        y autor existente satisfacen el modelo. Fechas en servidor; no se inventa
+        autor ni cambia identidad/contenido/visibilidad. Reintento publicado da200
+        sin escritura ni fechas nuevas, incluso con categoría desactivada después.
+        Archivado da409. Transacción y bloqueos artículo→categoría; PATCH y acciones
+        se serializan. Fallo posterior a save también revierte. No se publica por PATCH.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccionEditorial' }
+            example: {}
+      responses:
+        '200':
+          description: Publicado o reintento sin cambios; ejemplo sintético.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArticuloPublicado' }
+              examples:
+                publicado: { $ref: '#/components/examples/PublicadoEmpresa' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/ConflictoEditorial' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/archivar/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+    post:
+      tags: [articulos]
+      operationId: archivarArticulo
+      summary: Archivar conservando identidad (propuesta editorial)
+      x-implementation-status: prevista
+      description: |
+        Propuesta #261 pendiente de consumidores y matriz. Misma identidad,
+        dependencia315 y alcance editorial soporte que publicar. Cuerpo ausente o
+        vacío, sin propiedades ni parámetros de consulta; UUID inválido da400.
+        Borrador o publicado pasa a archivado con fecha del servidor, preservando
+        UUID, autor, contenido y última publicación. Borrador incompleto puede
+        archivarse sin inventar autor/publicación. Reintento archivado da200 sin
+        escritura ni fechas nuevas. Bloqueo de artículo y transacción; si archivar
+        gana frente a publicar, publicar da409; si publicar gana, ambos completan.
+        Sin restauración, aprobación multinivel o cambio de estado mediante PATCH.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccionEditorial' }
+            example: {}
+      responses:
+        '200':
+          description: Archivado o reintento sin cambios; ejemplo sintético.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArticuloArchivado' }
+              examples:
+                archivado: { $ref: '#/components/examples/Archivado' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
   /api/knowledge/v1/soluciones/:
     get:
       tags: [soluciones]
@@ -378,6 +456,11 @@ components:
         interaccion_id: { type: string, format: uuid }
         articulo_id: { type: string, format: uuid }
         registrado_en: { type: string, format: date-time }
+    AccionEditorial:
+      type: object
+      additionalProperties: false
+      properties: {}
+      description: Cuerpo ausente u objeto vacío; ningún campo controlado por cliente.
     TextoConsulta:
       type: string
       minLength: 1
@@ -519,6 +602,12 @@ components:
           additionalProperties: { type: string }
       description: No incluye DSN, tokens, cabeceras, excepciones internas o secretos.
   responses:
+    ConflictoEditorial:
+      description: No se permite publicar un artículo archivado.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: transicion_no_permitida, detalle: Un artículo archivado no puede publicarse. }
     Invalida:
       description: Formato/campo/filtro inválido; no se ignoran campos desconocidos del cuerpo.
       content:

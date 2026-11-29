@@ -121,6 +121,7 @@ def validate(document):
                     )
     require(
         operations == 8, "Expected six business operations and two health operations"
+        operations == 9, "Expected seven business operations and two health operations"
     )
     return expanded, count, operations
 
@@ -151,6 +152,9 @@ def negative_cases(document):
         ("actor_id", "x"),
     ):
         cases.append(("UsoRegistrado", {**usage, field: value}, False))
+    for value in (None, [], 1, True, {"estado": "publicado"}, {"autor_id": "x"}):
+        cases.append(("AccionEditorial", value, True))
+    require(valid(schemas["AccionEditorial"], {}, write=True), "Empty action rejected")
     for key, value in (
         ("id", "KB-028"),
         ("titulo", "x" * 201),

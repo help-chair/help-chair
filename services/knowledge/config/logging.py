@@ -60,6 +60,9 @@ class JsonFormatter(logging.Formatter):
                 "WEB_CONCURRENCY",
                 "GRACEFUL_TIMEOUT",
                 "DATABASE_CONNECT_TIMEOUT",
+                "JWKS_URL",
+                "JWT_ISSUER",
+                "EMPRESA_ID",
             }:
                 payload["configuration"] = str(error)
         return json.dumps(payload, ensure_ascii=False)

@@ -19,6 +19,7 @@ servers:
     description: Entorno local
 security:
   - bearerAuth: []
+x-identity-errors-status: propuesta-pendiente-revision
 tags:
   - name: problemas
     description: Problemas y sus incidentes vinculados
@@ -53,6 +54,8 @@ paths:
               schema: { $ref: '#/components/schemas/ProblemaPaginado' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404':
           description: Página fuera de rango
           content:
@@ -76,6 +79,8 @@ paths:
               schema: { $ref: '#/components/schemas/Problema' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
   /api/problems/v1/problemas/{id}/:
     parameters:
       - $ref: '#/components/parameters/ProblemaId'
@@ -90,6 +95,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Problema' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
     patch:
       tags: [problemas]
@@ -109,6 +116,8 @@ paths:
               schema: { $ref: '#/components/schemas/Problema' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
   /api/problems/v1/problemas/{id}/estado/:
     parameters:
@@ -120,6 +129,9 @@ paths:
       description: |
         Al pasar a `resuelto` el servicio llena `resuelto_en`. Pasar a `causa_identificada` o
         `error_conocido` requiere que el problema tenga `causa_raiz` (en el problema o en esta solicitud).
+        Al reabrir de `resuelto` a `en_analisis`, `resuelto_en` vuelve a null; cerrar conserva la fecha.
+        `cerrado` es terminal. Repetir el estado actual responde 409 sin cambiar fechas ni contenido.
+        Solo se admiten `estado` y `causa_raiz`, ambos cadenas; campos adicionales responden 400.
       requestBody:
         required: true
         content:
@@ -133,6 +145,8 @@ paths:
               schema: { $ref: '#/components/schemas/Problema' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409':
           description: Transición no permitida desde el estado actual (p. ej. reabrir un problema cerrado)
@@ -156,6 +170,8 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/ProblemaIncidente' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
     post:
       tags: [problemas]
@@ -174,6 +190,8 @@ paths:
               schema: { $ref: '#/components/schemas/ProblemaIncidente' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409':
           description: El incidente ya está vinculado a este problema
@@ -197,11 +215,19 @@ paths:
         '204':
           description: Incidente desvinculado
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404':
           description: El problema no existe o el incidente no está vinculado a él
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: El vínculo conserva evidencia de un episodio y no puede eliminarse.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { codigo: vinculo_protegido, detalle: El vínculo conserva evidencia de un episodio y no puede eliminarse. }
   /api/problems/v1/errores-conocidos/:
     get:
       tags: [errores-conocidos]
@@ -227,6 +253,8 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorConocidoPaginado' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404':
           description: Página fuera de rango
           content:
@@ -253,6 +281,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
   /api/problems/v1/errores-conocidos/{id}/:
     parameters:
       - name: id
@@ -270,6 +300,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorConocido' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
     patch:
       tags: [errores-conocidos]
@@ -288,6 +320,8 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorConocido' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
 components:
   securitySchemes:
@@ -327,10 +361,31 @@ components:
             campos: { titulo: Este campo es obligatorio. }
     NoAutenticado:
       description: Falta el token JWT o es inválido / expiró
+      headers:
+        WWW-Authenticate:
+          description: Desafío de autenticación, sin credenciales ni tokens.
+          schema: { type: string, enum: [Bearer] }
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
-          example: { codigo: no_autenticado, detalle: 'Token ausente, inválido o expirado.' }
+          example: { codigo: no_autenticado, detalle: 'Identidad de Accesos no válida.' }
+    SinPermiso:
+      description: |
+        Identidad válida sin autorización para la operación. Las asociaciones de
+        permisos y visibilidad siguen pendientes; no hay bypass de administrador.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: sin_permiso, detalle: 'Operación sin permisos de dominio acordados.' }
+    IdentidadNoDisponible:
+      description: |
+        Verificación de identidad no disponible por ausencia del validador o su
+        configuración, o por fallo de JWKS sin clave vigente utilizable. No revela
+        detalles de red, contexto del stack, claves, cabeceras o tokens.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: identidad_no_disponible, detalle: 'La verificación de identidad no está disponible.' }
     NoEncontrado:
       description: Recurso inexistente
       content:
@@ -397,7 +452,10 @@ components:
       type: object
       minProperties: 1
       additionalProperties: false
-      description: Todos los campos son opcionales. El estado se cambia con su propio endpoint.
+      description: |
+        Todos los campos son opcionales. El estado se cambia con su propio endpoint.
+        Borrar causa_raiz mientras el estado actual sea causa_identificada o error_conocido
+        responde 400; la validación usa el estado confirmado bajo bloqueo.
       properties:
         titulo: { type: string, minLength: 1, maxLength: 200 }
         descripcion: { type: string, minLength: 1 }
@@ -409,6 +467,7 @@ components:
         asignado_a_id: usr-17
     CambioEstado:
       type: object
+      additionalProperties: false
       required: [estado]
       properties:
         estado: { $ref: '#/components/schemas/EstadoProblema' }

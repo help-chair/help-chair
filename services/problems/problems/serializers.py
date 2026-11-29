@@ -56,8 +56,23 @@ class ProblemReadSerializer(serializers.ModelSerializer):
         extra_kwargs = json_sources(*PROBLEM_JSON_FIELDS)
 
 
+class StringProblemInput:
+    """Rechaza coerciones de propiedades conocidas, conservando el manejo de extras."""
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping):
+            errors = {
+                name: "Debe ser una cadena de texto."
+                for name, value in data.items()
+                if name in self.fields and not isinstance(value, str)
+            }
+            if errors:
+                raise serializers.ValidationError(errors)
+        return super().to_internal_value(data)
+
+
 @extend_schema_serializer(component_name="ProblemaCrear")
-class ProblemCreateSerializer(serializers.ModelSerializer):
+class ProblemCreateSerializer(StringProblemInput, serializers.ModelSerializer):
     class Meta:
         model = Problem
         fields = ("titulo", "descripcion", "prioridad", "origen", "causa_raiz", "asignado_a_id")
@@ -68,7 +83,7 @@ class ProblemCreateSerializer(serializers.ModelSerializer):
 
 
 @extend_schema_serializer(component_name="ProblemaActualizar")
-class ProblemUpdateSerializer(serializers.ModelSerializer):
+class ProblemUpdateSerializer(StringProblemInput, serializers.ModelSerializer):
     # Las claves son nombres del JSON: son las que ve el cliente en ``campos``.
     FORBIDDEN_FIELD_MESSAGES = {
         "estado": "El estado solo se cambia con POST /api/problems/v1/problemas/{id}/estado/.",
@@ -94,6 +109,12 @@ class ProblemUpdateSerializer(serializers.ModelSerializer):
             if not_allowed:
                 raise serializers.ValidationError(not_allowed)
         return super().to_internal_value(data)
+
+    def update(self, instance, validated_data):
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        instance.save(update_fields=[*validated_data, "updated_at"])
+        return instance
 
 
 @extend_schema_serializer(component_name="CambioEstado")

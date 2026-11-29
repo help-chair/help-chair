@@ -16,6 +16,7 @@
 
 from collections.abc import Mapping
 
+from django.db import connection
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
@@ -95,11 +96,40 @@ class ProblemUpdateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(not_allowed)
         return super().to_internal_value(data)
 
+    def validate(self, attrs):
+        # PR382 conserva el atomic hasta save; sin él no abrir una edición insegura.
+        if not connection.in_atomic_block:
+            raise serializers.ValidationError(
+                {"causa_raiz": "La edición requiere una transacción de escritura."}
+            )
+        self.instance.refresh_from_db(from_queryset=Problem.objects.select_for_update())
+        if (
+            self.instance.status in states.ROOT_CAUSE_REQUIRED_STATES
+            and "root_cause" in attrs
+            and not attrs["root_cause"].strip()
+        ):
+            raise serializers.ValidationError(
+                {"causa_raiz": "El estado actual requiere una causa raíz."}
+            )
+        return attrs
+
 
 @extend_schema_serializer(component_name="CambioEstado")
 class StateChangeSerializer(serializers.Serializer):
     estado = serializers.ChoiceField(source="status", choices=Problem.Status.choices)
     causa_raiz = serializers.CharField(source="root_cause", required=False, allow_blank=True)
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping):
+            errors = {}
+            for name, value in data.items():
+                if name not in self.fields:
+                    errors[name] = "Este campo no está permitido."
+                elif not isinstance(value, str):
+                    errors[name] = "Debe ser una cadena de texto."
+            if errors:
+                raise serializers.ValidationError(errors)
+        return super().to_internal_value(data)
 
     def validate(self, attrs):
         current, target = self.instance.status, attrs["status"]

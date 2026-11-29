@@ -11,7 +11,7 @@ from drf_spectacular.utils import (
 )
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.response import Response
 
 from core.errors import Conflict
@@ -96,6 +96,21 @@ class ProblemViewSet(
 
     queryset = Problem.objects.all()
     serializer_class = ProblemReadSerializer
+
+    def get_permissions(self):
+        permissions = super().get_permissions()
+        if self.action in {"partial_update", "change_state"}:
+            # Reutilizar PR392; no importar su dependencia al arrancar ni abrir
+            # estas mutaciones sobre un develop que todavía conserva AllowAny.
+            try:
+                from core.permissions import OperationPermission
+            except ImportError:
+                raise PermissionDenied(
+                    "Operación no disponible sin política de permisos."
+                ) from None
+            self.permission_resource = "problems"
+            permissions.append(OperationPermission())
+        return permissions
 
     def get_queryset(self):
         queryset = Problem.objects.order_by("-created_at", "-id")

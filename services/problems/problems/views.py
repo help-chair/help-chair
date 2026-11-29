@@ -16,7 +16,13 @@ from rest_framework.response import Response
 
 from core.errors import Conflict
 from core.filters import filter_by_boolean, filter_by_choices, search_text
-from core.schemas import INVALID_DATA, NOT_FOUND, PAGE_OUT_OF_RANGE, ErrorSerializer
+from core.schemas import (
+    IDENTITY_ERRORS,
+    INVALID_DATA,
+    NOT_FOUND,
+    PAGE_OUT_OF_RANGE,
+    ErrorSerializer,
+)
 from problems.models import KnownError, Problem, ProblemIncident
 from problems.serializers import (
     IncidentLinkSerializer,
@@ -38,7 +44,6 @@ LIST_FILTERS = {
 }
 
 
-# 401 se declarará cuando se valide el JWT de Accesos (Fase 3).
 @extend_schema_view(
     list=extend_schema(
         operation_id="listProblemas",
@@ -46,26 +51,37 @@ LIST_FILTERS = {
             OpenApiParameter(param, enum=choices.values)
             for param, (_, choices) in LIST_FILTERS.items()
         ],
-        responses={200: ProblemReadSerializer, 400: INVALID_DATA, 404: PAGE_OUT_OF_RANGE},
+        responses={
+            **IDENTITY_ERRORS,
+            200: ProblemReadSerializer,
+            400: INVALID_DATA,
+            404: PAGE_OUT_OF_RANGE,
+        },
     ),
     create=extend_schema(
         operation_id="createProblema",
         request=ProblemCreateSerializer,
-        responses={201: ProblemReadSerializer, 400: INVALID_DATA},
+        responses={**IDENTITY_ERRORS, 201: ProblemReadSerializer, 400: INVALID_DATA},
     ),
     retrieve=extend_schema(
         operation_id="getProblema",
-        responses={200: ProblemReadSerializer, 404: NOT_FOUND},
+        responses={**IDENTITY_ERRORS, 200: ProblemReadSerializer, 404: NOT_FOUND},
     ),
     partial_update=extend_schema(
         operation_id="updateProblema",
         request=ProblemUpdateSerializer,
-        responses={200: ProblemReadSerializer, 400: INVALID_DATA, 404: NOT_FOUND},
+        responses={
+            **IDENTITY_ERRORS,
+            200: ProblemReadSerializer,
+            400: INVALID_DATA,
+            404: NOT_FOUND,
+        },
     ),
     change_state=extend_schema(
         operation_id="changeProblemaEstado",
         request=StateChangeSerializer,
         responses={
+            **IDENTITY_ERRORS,
             200: ProblemReadSerializer,
             400: INVALID_DATA,
             404: NOT_FOUND,
@@ -95,6 +111,7 @@ class ProblemViewSet(
     """Sin PUT ni DELETE: el router no los enruta y DRF responde 405."""
 
     queryset = Problem.objects.all()
+    permission_resource = "problems"
     serializer_class = ProblemReadSerializer
 
     def get_queryset(self):
@@ -132,7 +149,11 @@ class ProblemViewSet(
 
     @extend_schema(
         operation_id="listProblemaIncidentes",
-        responses={200: ProblemIncidentReadSerializer(many=True), 404: NOT_FOUND},
+        responses={
+            **IDENTITY_ERRORS,
+            200: ProblemIncidentReadSerializer(many=True),
+            404: NOT_FOUND,
+        },
     )
     @action(detail=True, methods=["get"], url_path="incidentes", pagination_class=None)
     def incidents(self, request, *args, **kwargs):
@@ -145,6 +166,7 @@ class ProblemViewSet(
         operation_id="linkProblemaIncidente",
         request=IncidentLinkSerializer,
         responses={
+            **IDENTITY_ERRORS,
             201: ProblemIncidentReadSerializer,
             400: INVALID_DATA,
             404: NOT_FOUND,
@@ -196,6 +218,7 @@ class ProblemViewSet(
         ],
         request=None,
         responses={
+            **IDENTITY_ERRORS,
             204: None,
             404: OpenApiResponse(
                 ErrorSerializer,
@@ -228,7 +251,6 @@ KNOWN_ERROR_BOOLEAN_FILTERS = {"activo": "is_active"}
 KNOWN_ERROR_SEARCH_FIELDS = ("title", "description", "root_cause", "workaround")
 
 
-# 401 se declarará cuando se valide el JWT de Accesos (Fase 3).
 @extend_schema_view(
     list=extend_schema(
         operation_id="listErroresConocidos",
@@ -240,12 +262,18 @@ KNOWN_ERROR_SEARCH_FIELDS = ("title", "description", "root_cause", "workaround")
                 description="Búsqueda por texto en título, descripción, causa raíz y workaround",
             ),
         ],
-        responses={200: KnownErrorReadSerializer, 400: INVALID_DATA, 404: PAGE_OUT_OF_RANGE},
+        responses={
+            **IDENTITY_ERRORS,
+            200: KnownErrorReadSerializer,
+            400: INVALID_DATA,
+            404: PAGE_OUT_OF_RANGE,
+        },
     ),
     create=extend_schema(
         operation_id="createErrorConocido",
         request=KnownErrorCreateSerializer,
         responses={
+            **IDENTITY_ERRORS,
             201: KnownErrorReadSerializer,
             400: OpenApiResponse(
                 ErrorSerializer, description="Datos inválidos o `problema_id` inexistente"
@@ -254,12 +282,17 @@ KNOWN_ERROR_SEARCH_FIELDS = ("title", "description", "root_cause", "workaround")
     ),
     retrieve=extend_schema(
         operation_id="getErrorConocido",
-        responses={200: KnownErrorReadSerializer, 404: NOT_FOUND},
+        responses={**IDENTITY_ERRORS, 200: KnownErrorReadSerializer, 404: NOT_FOUND},
     ),
     partial_update=extend_schema(
         operation_id="updateErrorConocido",
         request=KnownErrorUpdateSerializer,
-        responses={200: KnownErrorReadSerializer, 400: INVALID_DATA, 404: NOT_FOUND},
+        responses={
+            **IDENTITY_ERRORS,
+            200: KnownErrorReadSerializer,
+            400: INVALID_DATA,
+            404: NOT_FOUND,
+        },
     ),
 )
 class KnownErrorViewSet(
@@ -270,6 +303,7 @@ class KnownErrorViewSet(
     """Sin PUT ni DELETE: el router no los enruta y DRF responde 405."""
 
     queryset = KnownError.objects.all()
+    permission_resource = "known_errors"
     serializer_class = KnownErrorReadSerializer
 
     def get_queryset(self):

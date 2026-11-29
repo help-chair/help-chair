@@ -202,6 +202,12 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: El vínculo conserva evidencia de un episodio y no puede eliminarse.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { codigo: vinculo_protegido, detalle: El vínculo conserva evidencia de un episodio y no puede eliminarse. }
   /api/problems/v1/errores-conocidos/:
     get:
       tags: [errores-conocidos]

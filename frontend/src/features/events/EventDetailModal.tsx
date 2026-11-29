@@ -1,0 +1,256 @@
+import { useCallback, useEffect, useState } from 'react'
+import { X } from 'lucide-react'
+import { mensajeDeError } from '@/api/client'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { cargarDetalleEvento } from './api'
+import {
+  CATEGORIA_LABEL,
+  CIERRE_LABEL,
+  DESTINO_LABEL,
+  ESTADO_LABEL,
+  IMPACTO_URGENCIA_LABEL,
+  IMPORTANCIA_SERVICIO_LABEL,
+  TIPO_BADGE,
+  TIPO_LABEL,
+  fechaHora,
+} from './data'
+import type { EventDetail } from './types'
+
+interface EventDetailModalProps {
+  eventId: string
+  onClose: () => void
+}
+
+export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
+  const [detalle, setDetalle] = useState<EventDetail | null>(null)
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState('')
+
+  const cargar = useCallback(() => {
+    setCargando(true)
+    setError('')
+    cargarDetalleEvento(eventId).then(
+      (data) => {
+        setDetalle(data)
+        setCargando(false)
+      },
+      (err: unknown) => {
+        setError(mensajeDeError(err, 'No se pudo cargar el detalle del evento.'))
+        setCargando(false)
+      },
+    )
+  }, [eventId])
+
+  useEffect(() => {
+    cargar()
+  }, [cargar])
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  const tienePayload = detalle && Object.keys(detalle.payload ?? {}).length > 0
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="event-detail-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div className="bg-white border border-border rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="px-6 py-4 border-b border-border flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="font-mono text-xs text-slate-500">{eventId}</p>
+            <h4 id="event-detail-title" className="text-lg font-bold text-slate-900 mt-0.5">
+              {detalle ? detalle.title : 'Detalle del evento'}
+            </h4>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label="Cerrar detalle"
+            onClick={onClose}
+          >
+            <X size={18} />
+          </Button>
+        </div>
+
+        <div className="p-6 overflow-y-auto space-y-5 text-sm">
+          {cargando && <p className="text-slate-500 text-center py-6">Cargando detalle…</p>}
+
+          {!cargando && error && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700"
+            >
+              <p className="font-semibold">No se pudo obtener el detalle del evento.</p>
+              <p className="text-xs mt-1">{error}</p>
+              <Button size="sm" variant="outline" className="mt-3" onClick={cargar}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+
+          {!cargando && !error && detalle && (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={TIPO_BADGE[detalle.event_type]}>
+                  {TIPO_LABEL[detalle.event_type]}
+                </Badge>
+                <Badge variant="outline">{ESTADO_LABEL[detalle.state]}</Badge>
+                <Badge variant="default">{CATEGORIA_LABEL[detalle.category]}</Badge>
+                {detalle.priority && <Badge variant="warning">Prioridad {detalle.priority}</Badge>}
+              </div>
+
+              <div className="rounded-lg bg-slate-50 border border-border p-4">
+                <p className="text-xs font-semibold uppercase text-slate-500 mb-1">Mensaje</p>
+                <p className="text-slate-800 whitespace-pre-wrap">{detalle.message}</p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-lg border border-border p-3 space-y-1">
+                  <p className="font-semibold text-slate-500 uppercase">Origen y Servicio</p>
+                  <p>
+                    <span className="text-slate-500">Origen:</span>{' '}
+                    {detalle.origin === 'SYSTEM' ? 'Sistema' : 'Usuario'}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Fuente:</span> {detalle.source_name ?? '—'}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Servicio:</span>{' '}
+                    {detalle.service
+                      ? `${detalle.service.name} (${detalle.service.code} · ${IMPORTANCIA_SERVICIO_LABEL[detalle.service.importance]})`
+                      : (detalle.service_code ?? '—')}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Ocurrencias:</span> {detalle.occurrence_count}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-border p-3 space-y-1">
+                  <p className="font-semibold text-slate-500 uppercase">Clasificación y Asignación</p>
+                  <p>
+                    <span className="text-slate-500">Impacto / Urgencia:</span>{' '}
+                    {detalle.impact ? IMPACTO_URGENCIA_LABEL[detalle.impact] : '—'} /{' '}
+                    {detalle.urgency ? IMPACTO_URGENCIA_LABEL[detalle.urgency] : '—'}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Asignado a:</span>{' '}
+                    {detalle.assigned_to_ref ?? 'Sin asignar'}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Grupo:</span>{' '}
+                    {detalle.assigned_group_ref ?? '—'}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Requiere acción:</span>{' '}
+                    {detalle.action_required ? 'Sí' : 'No'}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-border p-3 space-y-1">
+                  <p className="font-semibold text-slate-500 uppercase">Tiempos y SLA</p>
+                  <p>
+                    <span className="text-slate-500">Primera detección:</span>{' '}
+                    {fechaHora(detalle.first_seen_at)}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Última detección:</span>{' '}
+                    {fechaHora(detalle.last_seen_at)}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Vencimiento respuesta:</span>{' '}
+                    {fechaHora(detalle.response_due_at)}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Vencimiento resolución:</span>{' '}
+                    {fechaHora(detalle.resolution_due_at)}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-border p-3 space-y-1">
+                  <p className="font-semibold text-slate-500 uppercase">Cierre y Huella</p>
+                  <p>
+                    <span className="text-slate-500">Resuelto:</span>{' '}
+                    {fechaHora(detalle.resolved_at)}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Cerrado:</span> {fechaHora(detalle.closed_at)}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Código de cierre:</span>{' '}
+                    {detalle.closure_code ? CIERRE_LABEL[detalle.closure_code] : '—'}
+                  </p>
+                  <p className="truncate" title={detalle.fingerprint}>
+                    <span className="text-slate-500">Fingerprint:</span>{' '}
+                    <span className="font-mono">{detalle.fingerprint.slice(0, 16)}…</span>
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold uppercase text-slate-500 mb-2">
+                  Historial de Enrutamiento ({detalle.routing.length})
+                </p>
+                {detalle.routing.length === 0 ? (
+                  <p className="text-xs text-slate-500">Sin registros de enrutamiento.</p>
+                ) : (
+                  <div className="border border-border rounded-lg overflow-hidden">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-500 uppercase border-b border-border">
+                        <tr>
+                          <th className="px-3 py-2">Destino</th>
+                          <th className="px-3 py-2">Regla</th>
+                          <th className="px-3 py-2">Estado</th>
+                          <th className="px-3 py-2">Ref. remota</th>
+                          <th className="px-3 py-2">Intentos</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {detalle.routing.map((r, idx) => (
+                          <tr key={`${r.rule_code}-${idx}`}>
+                            <td className="px-3 py-2">{DESTINO_LABEL[r.destination]}</td>
+                            <td className="px-3 py-2 font-mono">{r.rule_code}</td>
+                            <td className="px-3 py-2">{r.status}</td>
+                            <td className="px-3 py-2 font-mono">{r.remote_id ?? '—'}</td>
+                            <td className="px-3 py-2">{r.attempts}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {tienePayload && (
+                <div>
+                  <p className="text-xs font-semibold uppercase text-slate-500 mb-1">Payload</p>
+                  <pre className="rounded-lg bg-slate-900 text-slate-100 p-3 text-xs overflow-x-auto">
+                    {JSON.stringify(detalle.payload, null, 2)}
+                  </pre>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="px-6 py-3 border-t border-border flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Cerrar
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}

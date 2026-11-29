@@ -49,7 +49,7 @@ La pantalla [`EventsPage`](../../src/features/events/EventsPage.tsx) funciona co
 | [`frontend/src/features/events/api.ts`](../../src/features/events/api.ts) | Adaptadores de la feature (`cargarPaginaEventos`, `cargarEventos`, `cargarDetalleEvento`) con validación de esquema. |
 | [`frontend/src/features/events/data.ts`](../../src/features/events/data.ts) | Catálogos de presentación (`TIPO_BADGE`, `TIPO_LABEL`, `CATEGORIA_LABEL`, `DESTINO_LABEL`, `ESTADO_LABEL`, `IMPACTO_URGENCIA_LABEL`, `CIERRE_LABEL`, `IMPORTANCIA_SERVICIO_LABEL`) y formateadores (`hora`, `fechaHora`). |
 | [`frontend/src/features/events/types.ts`](../../src/features/events/types.ts) | Re-exporta los tipos del contrato definidos en `src/api/events.ts`. |
-| [`frontend/src/api/events.ts`](../../src/api/events.ts) | Cliente HTTP tipado según `contracts/events/openapi.yaml` v1.0.0 (`listarEventos`, `obtenerEvento`). |
+| [`frontend/src/api/events.ts`](../../src/api/events.ts) | Cliente HTTP tipado según `contracts/events/openapi.yaml` v1.1 (`listarEventos`, `obtenerEvento`, `actualizarEvento`, `listarNotificaciones`, `marcarNotificacionLeida`). |
 | [`frontend/src/api/events.test.ts`](../../src/api/events.test.ts) | Pruebas unitarias (Vitest) del cliente HTTP de Eventos. |
 | [`frontend/src/features/events/EventsPage.test.tsx`](../../src/features/events/EventsPage.test.tsx) | Pruebas de componente para paginación, filtros al backend, modal de detalle y estado de error. |
 | [`frontend/src/features/access/navegacion.ts`](../../src/features/access/navegacion.ts) | Control de acceso en navegación: la pestaña `events` requiere el permiso `tickets:atender`. |
@@ -59,18 +59,26 @@ La pantalla [`EventsPage`](../../src/features/events/EventsPage.tsx) funciona co
 
 ## 3. Conexión con el Backend (`services/events`)
 
-- **Contrato OpenAPI:** [`contracts/events/openapi.yaml`](../../../contracts/events/openapi.yaml) (v1.0.0 congelado)
+- **Contrato OpenAPI:** [`contracts/events/openapi.yaml`](../../../contracts/events/openapi.yaml) (v1.1 — mergeado en PR #362)
 - **Ruta base en el gateway:** `/api/events/v1` (el gateway resuelve la empresa/tenant a partir del encabezado `Host`).
-- **Endpoints consumidos actualmente:**
+- **Autenticación:** los endpoints de gestión y notificaciones exigen `Authorization: Bearer <JWT>` RS256 con el permiso funcional `tickets:atender` en el claim `permisos`. El cliente los añade automáticamente desde la sesión de Accesos (`cabeceraDeSesion`).
+
+### Endpoints disponibles (v1.1)
 
 ```http
-GET /api/events/v1/events?ordering=-last_seen_at&limit=20&offset=0
-GET /api/events/v1/events/{id}
+# Públicos (sin JWT)
+GET  /api/events/v1/events?ordering=-last_seen_at&limit=20&offset=0
+GET  /api/events/v1/events/{id}
+
+# Autenticados (requieren JWT + tickets:atender)
+PATCH /api/events/v1/events/{id}
+GET   /api/events/v1/events/notifications
+PATCH /api/events/v1/events/notifications/{id}
 ```
 
 ### Parámetros soportados por el cliente (`EventosFiltros`)
 
-La función [`listarEventos`](../../src/api/events.ts#L121-L137) serializa como *query string* los filtros del contrato:
+La función [`listarEventos`](../../src/api/events.ts) serializa como *query string* los filtros del contrato:
 
 - `event_type`, `state`, `category`, `priority`, `origin`
 - `service_code`, `assigned_to_ref`, `open`
@@ -78,8 +86,15 @@ La función [`listarEventos`](../../src/api/events.ts#L121-L137) serializa como 
 
 ### Estado de integración
 
-- **Conectado (v1.0.0):** listado paginado (`GET /events`), filtros server-side (`event_type`, `state`, `category`, `search`) y detalle completo (`GET /events/{id}`).
-- **Pendiente para contrato v1.1.0 (issue `#336`):** acciones de ciclo de vida (`PATCH /events/{id}`, `POST /events/{id}/transitions`), historial de cambios (`GET /events/{id}/history`) y catálogos de configuración.
+| Endpoint | Función cliente | Integrado en UI |
+|---|---|---|
+| `GET /events` | `listarEventos()` | ✅ `EventsPage` — paginación + filtros |
+| `GET /events/{id}` | `obtenerEvento()` | ✅ `EventDetailModal` |
+| `PATCH /events/{id}` | `actualizarEvento()` | 🔧 Disponible en API; pendiente de exponer en UI (formulario de asignación/clasificación) |
+| `GET /events/notifications` | `listarNotificaciones()` | 🔧 Disponible en API; pendiente de exponer en UI (campana de notificaciones) |
+| `PATCH /events/notifications/{id}` | `marcarNotificacionLeida()` | 🔧 Disponible en API; pendiente de exponer en UI |
+
+> **Pendiente:** acciones de ciclo de vida (`POST /events/{id}/transitions`), historial de cambios (`GET /events/{id}/history`) y catálogos de configuración — cubiertos por issue `#336`.
 
 ---
 

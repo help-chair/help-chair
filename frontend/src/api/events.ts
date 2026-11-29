@@ -1,6 +1,8 @@
-// API de Eventos. Contrato: contracts/events/openapi.yaml (v1.0.0, Equipo 1).
+// API de Eventos. Contrato: contracts/events/openapi.yaml (v1.1, Equipo 1 — PR #362).
 // Las rutas completas viven en `/api/events/v1` (el gateway resuelve la empresa por el `Host`).
-import { apiGet } from './client'
+// Endpoints autenticados (PATCH /events/{id}, /events/notifications) exigen Bearer JWT RS256
+// con permiso `tickets:atender`; el cliente los añade automáticamente desde la sesión de Accesos.
+import { apiGet, apiPatch } from './client'
 
 const BASE = '/api/events/v1'
 
@@ -152,4 +154,72 @@ export function listarEventos(filtros: EventosFiltros = {}) {
 
 export function obtenerEvento(id: string) {
   return apiGet<EventDetail>(`${BASE}/events/${encodeURIComponent(id)}`)
+}
+
+// ─── Gestión de eventos (requiere JWT con permiso tickets:atender) ───────────
+
+/** Campos editables de un evento. Al menos uno debe estar presente. */
+export interface EventUpdate {
+  assigned_to_ref?: string | null
+  assigned_group_ref?: string | null
+  impact?: Impact | null
+  urgency?: Urgency | null
+  category?: EventCategory | null
+  note?: string | null
+}
+
+/**
+ * Actualiza campos de gestión de un evento (`PATCH /events/{id}`).
+ * Si se asigna usuario/grupo desde `NEW` o `REOPENED`, el evento pasa a `ASSIGNED`.
+ * Requiere Bearer JWT con permiso `tickets:atender`.
+ */
+export function actualizarEvento(id: string, cambios: EventUpdate) {
+  return apiPatch<EventDetail>(`${BASE}/events/${encodeURIComponent(id)}`, cambios)
+}
+
+// ─── Notificaciones in-app (requiere JWT — solo ve las propias) ──────────────
+
+/** Estados posibles de una notificación. */
+export type NotificationEventState = Extract<EventState, 'NEW' | 'ASSIGNED'>
+
+/** Notificación in-app disparada al asignar o reasignar un evento. */
+export interface EventNotification {
+  id: string
+  event_id: string
+  state: NotificationEventState
+  /** Referencia al responsable asignado (sub del JWT del destinatario). */
+  recipient_ref: string
+  read: boolean
+  created_at: string
+}
+
+/** Respuesta paginada de `GET /events/notifications`. */
+export interface EventNotificationPage {
+  count: number
+  next: string | null
+  previous: string | null
+  results: EventNotification[]
+}
+
+/** Cuerpo de `PATCH /events/notifications/{id}`. */
+export interface EventNotificationRead {
+  read: boolean
+}
+
+/**
+ * Lista las notificaciones del agente autenticado (`GET /events/notifications`).
+ * El backend filtra automáticamente por `sub` del JWT; solo devuelve las propias.
+ */
+export function listarNotificaciones() {
+  return apiGet<EventNotificationPage>(`${BASE}/events/notifications`)
+}
+
+/**
+ * Marca una notificación como leída o no leída (`PATCH /events/notifications/{id}`).
+ * Las notificaciones de otros agentes devuelven 404.
+ */
+export function marcarNotificacionLeida(id: string, leida: boolean) {
+  return apiPatch<EventNotification>(`${BASE}/events/notifications/${encodeURIComponent(id)}`, {
+    read: leida,
+  } satisfies EventNotificationRead)
 }

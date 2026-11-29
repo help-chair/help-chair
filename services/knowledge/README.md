@@ -15,11 +15,10 @@ La [matriz de evidencia y conciliación](docs/foundations-evidence.md) distingue
 pruebas locales, cobertura KB de #111/#135/#136 y revisiones pendientes.
 El [contrato v0 propuesto de #230](https://github.com/help-chair/help-chair/blob/8666c03416c7862e470efaf5c7a273ec32c30087/contracts/knowledge/openapi.yaml)
 ya está integrado en develop por #230. El CRUD de artículos (#274) está implementado; la
-búsqueda `q` y `/soluciones/` llegan en #275 y los permisos de negocio dependen del JWT de
-Accesos (D-29). Las referencias de Accesos son externas; no se consultan otras bases de datos.
+búsqueda `q` y `/soluciones/` llegan en #275 y las asociaciones de permisos de negocio siguen pendientes de acuerdo. Las referencias de Accesos son externas; no se consultan otras bases de datos.
 Clientes previstos: Eventos, Incidencias, Problemas y Service Desk. KB no
 registra problemas o errores conocidos ni decide la aplicabilidad de una
-solución. Accesos emite identidades; la API futura deberá validar su contexto.
+solución. Accesos emite identidades; la API valida su contexto antes de autorizar.
 Contrato: `contracts/knowledge/`; la exportación de las rutas actuales no sustituye
 el diseño v0 revisado en #112/#134. `make openapi` exige OPENAPI_OUTPUT con una ruta
 explícita fuera de `contracts/`; rechaza el destino canónico. El resultado describe
@@ -65,12 +64,13 @@ la referencia y las pruebas comparan ambos.
   `no_encontrado` (404), `estado_no_editable` (409), `servicio_no_disponible` (503 si la BD
   no responde; nunca una lista vacía) y, para estados que el contrato no define, los códigos de
   Problemas (`metodo_no_permitido`, `tipo_no_soportado`...). Solo se acepta y devuelve JSON.
-- **Autorización (pendiente de D-29):** vive únicamente en `articles/access.py`
-  (`ArticlePermission`, `visible_articles`, `author_id_for`). Hasta validar el JWT de Accesos
-  no hay autenticación (ni la sesión del admin ni Basic Auth cuentan en la API), toda solicitud
-  se trata como soporte autorizado y `autor_id` queda en `null`. Cuando llegue el JWT solo
-  cambia ese módulo: la vista ya aplica la audiencia antes de los filtros (ningún filtro la
-  amplía) y responde 404 a lo no visible. 401 y 403 aún no se declaran en el esquema runtime.
+- **Identidad y autorización:** JWT RS256 validado contra JWKS de Accesos; sesión del
+  admin y Basic Auth no identifican a nadie en la API. `articles/access.py` restringe
+  operaciones y audiencia antes de contar o paginar y toma el autor del `sub` validado.
+  Sin matriz de dominio acordada todas las operaciones quedan denegadas (403 con JWT
+  válido; 401 sin credencial válida). Ningún rol concede privilegios implícitos.
+  Las asociaciones positivas de pruebas no son política de producción. El esquema
+  runtime declara Bearer y los errores 401/403; ver [activación](docs/identity-activation.md).
 - **Código:** `articles/serializers.py` mapea los nombres del contrato a los campos en inglés
   con `source=`; `articles/views.py` y `articles/urls.py` definen las rutas; `core/` contiene
   errores, paginación, filtros y piezas de esquema (adaptados de Problems, sin importarlos).
@@ -100,6 +100,9 @@ predeterminada ni fallback a SQLite, tampoco al ejecutar pytest.
 | SECRET_KEY | Sí | Clave Django privada, no vacía, gestionada fuera del repositorio |
 | DATABASE_URL | Sí | URI PostgreSQL con usuario, contraseña, host y nombre de BD |
 | ALLOWED_HOSTS | Sí | Hosts permitidos separados por comas, sin protocolo ni puerto |
+| JWKS_URL | Sí | URL HTTP/HTTPS confiable terminada en /.well-known/jwks.json, sin credenciales, query o fragmento |
+| JWT_ISSUER | Sí | Emisor esperado no vacío, comparación exacta |
+| EMPRESA_ID | Sí | Empresa del stack no vacía, comparación exacta |
 | DEBUG | No | Booleano; el comportamiento normal es sin depuración |
 | SERVICE_NAME | No | Nombre del servicio usado en logs |
 | LOG_LEVEL | No | Nivel de logging admitido por Python |
@@ -172,10 +175,10 @@ gunicorn directamente como proceso principal. El operador inyecta las variables
 en ejecución; las siguientes opciones reenvían el entorno sin escribir valores:
 
 ```bash
-podman run --rm --env SECRET_KEY --env DATABASE_URL --env ALLOWED_HOSTS \
+podman run --rm --env SECRET_KEY --env DATABASE_URL --env ALLOWED_HOSTS --env JWKS_URL --env JWT_ISSUER --env EMPRESA_ID \
   ghcr.io/help-chair/hc-knowledge:dev python manage.py migrate --noinput
 podman run -d --name hc-knowledge --env SECRET_KEY --env DATABASE_URL \
-  --env ALLOWED_HOSTS -p 8006:8006 ghcr.io/help-chair/hc-knowledge:dev
+  --env ALLOWED_HOSTS --env JWKS_URL --env JWT_ISSUER --env EMPRESA_ID -p 8006:8006 ghcr.io/help-chair/hc-knowledge:dev
 podman stop --time 40 hc-knowledge
 podman start hc-knowledge
 ```
@@ -239,7 +242,7 @@ The [evidence and reconciliation](docs/foundations-evidence.md) separates local
 verification, the Knowledge portion of #111/#135/#136 and pending reviews.
 The [proposed contract in #230](https://github.com/help-chair/help-chair/blob/8666c03416c7862e470efaf5c7a273ec32c30087/contracts/knowledge/openapi.yaml)
 is integrated in develop through #230. Article CRUD (#274) is implemented; `q` search and
-`/soluciones/` arrive in #275, and business authorization depends on the Access JWT (D-29).
+`/soluciones/` arrive in #275, and business permission mappings still require agreement.
 Access identities remain external references; no other service database is read.
 Planned clients are Events, Incidents, Problems and Service Desk. KB does not
 record problems/known errors or decide applicability. Access issues identities;
@@ -261,8 +264,9 @@ a 400. PATCH edits drafts only (409 `estado_no_editable` otherwise); an empty bo
 (20 by default, max 100), and filtered by `estado` and `categoria` code (an unknown code returns
 an empty list). Sending `q` returns 400 until #275. Errors always use `{codigo, detalle,
 campos?}`; an unreachable database is a 503. Authorization lives only in `articles/access.py`:
-until the Access JWT is validated (D-29) there is no authentication, every request is treated as
-authorized support staff and `autor_id` stays `null`.
+Access RS256 JWT verification is active. All production operation mappings remain closed
+until reviewed domain authorization is agreed; a role alone never grants access. Tests use
+explicit test-only mappings with real signed JWTs. The author comes from the validated sub.
 
 Naming: code identifiers are in English (`Category`, `Article`, `Article.Status`,
 `Article.Visibility`, `code`, `title`, `status`...) since migration
@@ -282,6 +286,9 @@ There is no default secret or implicit SQLite backend, including under pytest.
 | SECRET_KEY | Yes | Nonempty private Django key managed outside the repository |
 | DATABASE_URL | Yes | PostgreSQL URI containing user, password, host and database |
 | ALLOWED_HOSTS | Yes | Comma-separated allowed hostnames, without scheme or port |
+| JWKS_URL | Yes | Trusted HTTP/HTTPS URL ending in /.well-known/jwks.json, without credentials/query/fragment |
+| JWT_ISSUER | Yes | Nonempty expected issuer, exact match |
+| EMPRESA_ID | Yes | Nonempty stack company identifier, exact match |
 | DEBUG | No | Boolean; normal operation disables debugging |
 | SERVICE_NAME | No | Service name included in logs |
 | LOG_LEVEL | No | Supported Python logging level |

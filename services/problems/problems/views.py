@@ -275,6 +275,8 @@ class KnownErrorViewSet(
 
     def get_queryset(self):
         queryset = KnownError.objects.order_by("-created_at", "-id")
+        if self.action == "partial_update":
+            return queryset.select_for_update()
         if self.action == "list":
             params = self.request.query_params
             queryset = filter_by_boolean(queryset, params, KNOWN_ERROR_BOOLEAN_FILTERS)
@@ -288,8 +290,9 @@ class KnownErrorViewSet(
         return Response(KnownErrorReadSerializer(known_error).data, status=status.HTTP_201_CREATED)
 
     def partial_update(self, request, *args, **kwargs):
-        known_error = self.get_object()
-        serializer = KnownErrorUpdateSerializer(known_error, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        known_error = serializer.save()
+        with transaction.atomic():
+            known_error = self.get_object()
+            serializer = KnownErrorUpdateSerializer(known_error, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            known_error = serializer.save()
         return Response(KnownErrorReadSerializer(known_error).data)

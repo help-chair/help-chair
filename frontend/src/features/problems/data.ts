@@ -99,23 +99,6 @@ export const ANALISTAS: Record<string, string> = {
   'usr-006': 'Sofía Marín',
 }
 
-/**
- * Descripción de algunas incidencias para mostrarlas en el detalle. El contrato de Problemas
- * solo guarda el ID; la descripción la dará services/incidents.
- */
-export const INCIDENCIAS: Record<string, string> = {
-  'TCK-1045': 'Wi-Fi caído en el edificio B',
-  'TCK-1039': 'Sin internet en el salón B-12',
-  'TCK-1031': 'Wi-Fi lento en el laboratorio B-4',
-  'TCK-1027': 'Desconexión durante un examen en línea',
-  'TCK-1022': 'Proyector inalámbrico sin red en B-8',
-  'TCK-1018': 'Wi-Fi caído en el edificio B',
-  'TCK-1012': 'Equipos del salón B-3 sin conexión',
-  'TCK-1046': 'Servidor de base de datos caído',
-  'TCK-1044': 'Correo institucional no envía mensajes',
-  'TCK-1048': 'Impresora del laboratorio no responde',
-}
-
 const formatoFecha = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' })
 
 /** «14 nov» */

@@ -35,13 +35,21 @@ export interface ArticuloCrearInput {
 }
 
 export function listarArticulos(
-  filtros: { q?: string; categoria?: string; estado?: EstadoArticuloContrato; pagina?: number } = {},
+  filtros: {
+    q?: string
+    categoria?: string
+    estado?: EstadoArticuloContrato
+    pagina?: number
+    tamanoPagina?: number
+  } = {},
 ) {
   const query = new URLSearchParams()
   if (filtros.q) query.set('q', filtros.q)
   if (filtros.categoria) query.set('categoria', filtros.categoria)
   if (filtros.estado) query.set('estado', filtros.estado)
-  if (filtros.pagina) query.set('pagina', String(filtros.pagina))
+  // El contrato llama a la paginación `page` y `page_size`.
+  if (filtros.pagina) query.set('page', String(filtros.pagina))
+  if (filtros.tamanoPagina) query.set('page_size', String(filtros.tamanoPagina))
   const sufijo = query.toString()
   return apiGet<PaginaArticulos>(`${BASE}/articulos/${sufijo ? `?${sufijo}` : ''}`)
 }

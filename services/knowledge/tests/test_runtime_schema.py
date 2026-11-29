@@ -8,7 +8,6 @@ OPERATION_IDS = ["listarArticulos", "crearArticulo", "consultarArticulo", "actua
 # 401 y 403 se documentarán cuando se valide el JWT de Accesos (D-29, articles/access.py).
 PENDING_CODES = {"401", "403"}
 # q llega con la búsqueda full-text (#275).
-PENDING_PARAMETERS = {"q"}
 
 
 def _operations(schema):
@@ -88,10 +87,10 @@ def test_error_schema_matches_the_contract(runtime, contract):
     assert error["properties"]["campos"]["additionalProperties"]["type"] == "string"
 
 
-def test_list_parameters_match_the_contract_except_pending_search(runtime, contract):
+def test_list_parameters_match_the_contract(runtime, contract):
     declared = _parameters(runtime, _operations(runtime)["listarArticulos"])
     expected = _parameters(contract, _operations(contract)["listarArticulos"])
-    assert set(declared) == set(expected) - PENDING_PARAMETERS
+    assert set(declared) == set(expected)
     assert set(declared["estado"]["schema"]["enum"]) == set(expected["estado"]["schema"]["enum"])
     for name in ("page", "page_size"):
         contract_schema = expected[name]["schema"]

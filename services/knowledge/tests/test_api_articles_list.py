@@ -8,7 +8,6 @@ from django.utils import timezone
 from jsonschema.exceptions import ValidationError as SchemaError
 
 from articles.models import Article
-from articles.views import ArticleViewSet
 from tests.conftest import ARTICLES_URL
 from tests.factories import ArticleFactory, CategoryFactory
 
@@ -91,7 +90,8 @@ def test_paginates_with_page_and_page_size(api):
 def test_default_page_size_is_20_and_maximum_is_100(api):
     ArticleFactory.create_batch(101, category=CategoryFactory(code="red"))
     assert len(api.get(ARTICLES_URL).json()["results"]) == 20
-    assert len(api.get(ARTICLES_URL, {"page_size": 500}).json()["results"]) == 100
+    assert len(api.get(ARTICLES_URL, {"page_size": 100}).json()["results"]) == 100
+    assert api.get(ARTICLES_URL, {"page_size": 500}).status_code == 400
 
 
 def test_page_out_of_range_is_404(api):
@@ -160,19 +160,18 @@ def test_combines_status_and_category(api):
 
 
 @pytest.mark.parametrize("value", ["conexión", "", " "])
-def test_text_search_is_rejected_until_275(api, value):
+def test_text_search_and_invalid_queries(api, value):
     ArticleFactory()
     response = api.get(ARTICLES_URL, {"q": value})
-    assert response.status_code == 400
-    assert "#275" in response.json()["campos"]["q"]
+    assert response.status_code == (200 if value.strip() else 400)
 
 
 def test_database_unavailable_is_503_without_internal_details(api, monkeypatch, caplog):
-    def fail(self):
+    def fail(*args, **kwargs):
         raise OperationalError('connection to server at "db-secreta" failed for user "kb"')
 
-    monkeypatch.setattr(ArticleViewSet, "get_queryset", fail)
-    response = api.get(ARTICLES_URL)
+    monkeypatch.setattr("articles.search_api.search_articles", fail)
+    response = api.get(ARTICLES_URL, {"q": "red"})
     assert response.status_code == 503
     assert response.json() == {
         "codigo": "servicio_no_disponible",

@@ -152,7 +152,15 @@ class ProblemIncidentReadSerializer(serializers.ModelSerializer):
 class IncidentLinkSerializer(serializers.Serializer):
     """El ID se guarda tal cual: no se consulta ni valida contra el servicio de Incidencias."""
 
-    incidente_id = serializers.CharField(source="incident_id", min_length=1, max_length=64)
+    incidente_id = serializers.CharField(
+        source="incident_id", min_length=1, max_length=64, trim_whitespace=False
+    )
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping) and "incidente_id" in data:
+            if not isinstance(data["incidente_id"], str):
+                raise serializers.ValidationError({"incidente_id": "Debe ser una cadena de texto."})
+        return super().to_internal_value(data)
 
 
 # --- Errores conocidos (#273) --------------------------------------------------------------------

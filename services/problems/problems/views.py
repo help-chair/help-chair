@@ -1,6 +1,7 @@
 """API REST de problemas (contrato: contracts/problems/openapi.yaml, prefijo /api/problems/v1)."""
 
 from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiExample,
@@ -101,7 +102,7 @@ class ProblemViewSet(
         queryset = Problem.objects.order_by("-created_at", "-id")
         if self.action == "list":
             return filter_by_choices(queryset, self.request.query_params, LIST_FILTERS)
-        if self.action == "change_state":
+        if self.action in {"change_state", "unlink_incident"}:
             # Bloquea la fila para que dos cambios simultáneos no partan del mismo estado.
             return queryset.select_for_update()
         return queryset
@@ -197,6 +198,10 @@ class ProblemViewSet(
         request=None,
         responses={
             204: None,
+            409: OpenApiResponse(
+                ErrorSerializer,
+                description="Propuesta #258: el vínculo conserva evidencia de un episodio",
+            ),
             404: OpenApiResponse(
                 ErrorSerializer,
                 description="El problema no existe o el incidente no está vinculado a él",
@@ -213,10 +218,17 @@ class ProblemViewSet(
     )
     def unlink_incident(self, request, *args, **kwargs):
         incident_id = kwargs["incidente_id"]
-        problem = self.get_object()
-        deleted, _ = problem.incidents.filter(incident_id=incident_id).delete()
-        if not deleted:
-            raise NotFound(f"{incident_id} no está vinculado a PRB-{problem.pk}.")
+        try:
+            with transaction.atomic():
+                problem = self.get_object()
+                deleted, _ = problem.incidents.filter(incident_id=incident_id).delete()
+                if not deleted:
+                    raise NotFound(f"{incident_id} no está vinculado a PRB-{problem.pk}.")
+        except ProtectedError:
+            raise Conflict(
+                "El vínculo conserva evidencia de un episodio y no puede eliminarse.",
+                error_code="vinculo_protegido",
+            ) from None
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

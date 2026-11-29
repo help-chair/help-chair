@@ -48,6 +48,9 @@ def contract():
 @pytest.mark.parametrize("operation_id", OPERATION_IDS)
 def test_each_operation_declares_the_contract_status_codes(runtime, contract, operation_id):
     expected = set(_operations(contract)[operation_id]["responses"]) - PENDING_CODES
+    if operation_id == "unlinkProblemaIncidente":
+        # Propuesta #258: extensión aditiva solo para DELETE; resto del contrato exacto.
+        expected |= {"409"}
     declared = {str(code) for code in _operations(runtime)[operation_id]["responses"]}
     assert declared == expected
 
@@ -112,3 +115,12 @@ def test_known_error_response_matches_the_contract(runtime, contract):
     expected = contract["components"]["schemas"]["ErrorConocido"]
     assert set(declared["properties"]) == set(expected["properties"])
     assert set(declared["required"]) == set(expected["required"])
+
+
+def test_proposed_unlink_conflict_keeps_current_error_shape(runtime, contract):
+    response = _operations(runtime)["unlinkProblemaIncidente"]["responses"]["409"]
+    assert "Propuesta #258" in response["description"]
+    assert response["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/Error"
+    }
+    assert contract["components"]["schemas"]["Error"]["properties"]["codigo"]["type"] == "string"

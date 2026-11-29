@@ -19,6 +19,7 @@ from rest_framework.exceptions import (
 from rest_framework.response import Response
 
 from articles.access import ArticlePermission, author_id_for, visible_articles
+from articles.editorial_api import EditorialActions
 from articles.models import Article
 from articles.serializers import (
     CATEGORY_CODE,
@@ -123,6 +124,7 @@ ARTICLE_ID = OpenApiParameter("id", OpenApiTypes.UUID, location=OpenApiParameter
     ),
 )
 class ArticleViewSet(
+    EditorialActions,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,

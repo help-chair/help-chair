@@ -60,3 +60,31 @@ def jwt_tokens(settings):
 
     create_token.invalid_private_key = invalid_private_key
     return create_token
+
+
+@pytest.fixture
+def user_token(jwt_tokens):
+    """JWT de un usuario final (sin tickets:atender): Eventos lo reenvía a la KB."""
+    return jwt_tokens(subject="end-user-1", role="usuario_final", permissions=())
+
+
+@pytest.fixture
+def fake_kb(settings, monkeypatch):
+    """Activa la regla 2 contra la KB simulada de tests/fake_kb.py."""
+    from events.services import kb_response
+    from tests.fake_kb import FakeKnowledgeBase
+
+    kb = FakeKnowledgeBase()
+    settings.USE_REAL_KB = True
+    settings.KNOWLEDGE_URL = "http://kb.test"
+    settings.KB_TIMEOUT_SECONDS = 2.0
+    real_factory = kb_response.get_knowledge_client
+
+    def factory():
+        client = real_factory()
+        if client is not None:
+            client.transport = kb.transport
+        return client
+
+    monkeypatch.setattr(kb_response, "get_knowledge_client", factory)
+    return kb

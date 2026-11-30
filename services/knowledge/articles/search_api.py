@@ -9,6 +9,7 @@ from drf_spectacular.utils import (
     extend_schema_serializer,
 )
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import BasePermission
 from rest_framework.views import APIView
 
@@ -82,9 +83,14 @@ def query_results(request, operation, solutions=False):
     for name in ("page", "page_size"):
         if name in request.query_params:
             value = request.query_params[name]
-            if not value.isascii() or not value.isdigit() or len(value) > 9 or int(value) < 1:
+            digits = value.lstrip("0")
+            if not value.isascii() or not value.isdigit() or not digits:
                 raise serializers.ValidationError({name: "Debe ser un entero positivo."})
-            if name == "page_size" and int(value) > 100:
+            # Más de 9 cifras no se convierte (int() de un texto enorme fallaría): una página
+            # así está fuera de rango (404, como cualquier otra) y un tamaño, por encima de 100.
+            if name == "page" and len(digits) > 9:
+                raise NotFound(StandardPagination.invalid_page_message)
+            if name == "page_size" and (len(digits) > 9 or int(digits) > 100):
                 raise serializers.ValidationError({name: "El máximo es 100."})
     from articles.access import visible_articles
 

@@ -1,4 +1,4 @@
-"""Registro de eventos: clasificación, huella, deduplicación, prioridad, SLA y reglas 1 y 3."""
+"""Registro de eventos: clasificación, huella, deduplicación, prioridad, SLA y reglas 1, 2 y 3."""
 
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -23,6 +23,7 @@ from .deduplication import (
 )
 from .dispatch import schedule_dispatch
 from .fingerprint import compute_fingerprint
+from .kb_response import try_auto_response
 from .lifecycle import auto_close_informational, record_history
 from .priority import priority_context, resolve_sla
 from .routing import RULE_TO_MODEL_TYPE, dispatch_security_event, security_rule_decision
@@ -99,8 +100,12 @@ def register_event(
     *,
     security_exception: bool = False,
     reporter_ref: str | None = None,
+    kb_token: str | None = None,
 ) -> tuple[Event, bool]:
-    """Registra un evento. Devuelve (evento, creado). creado=False si fue un duplicado."""
+    """Registra un evento. Devuelve (evento, creado). creado=False si fue un duplicado.
+
+    kb_token es el JWT del usuario que reporta; sin él no se consulta la KB (regla 2).
+    """
     now = timezone.now()
     event_dt = validated_data.get("occurred_at") or now
     clean_payload = dict(validated_data.get("payload") or {})
@@ -259,5 +264,6 @@ def register_event(
     count = similar_event_count(event)
     watch_warning(event, previous_count=count - 1, current_count=count)  # regla 3
     dispatch_security_event(event, security_exception=security_exception)
-    schedule_dispatch(event.pk)  # reglas 4 a 9: no hace nada si el evento ya se cerró (R1)
+    if not try_auto_response(event, user_token=kb_token):
+        schedule_dispatch(event.pk)  # reglas 4 a 9: no hace nada si el evento ya se cerró (R1)
     return event, True

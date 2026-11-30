@@ -12,6 +12,7 @@ from ..actors import get_actor_ref
 from ..authentication import (
     MethodScopedJWTMixin,
     OptionalEventsJWTAuthentication,
+    raw_bearer_token,
 )
 from ..models import (
     TERMINAL_STATES,
@@ -164,12 +165,15 @@ class EventListCreateView(APIView):
 
         token = request.auth
         reporter_ref = None
+        kb_token = None
         if token is not None and "tickets:atender" not in token.get("permisos", []):
             reporter_ref = token["sub"]
+            kb_token = raw_bearer_token(request)
         event, created = register_event(
             serializer.validated_data,
             actor_ref=get_actor_ref(request),
             reporter_ref=reporter_ref,
+            kb_token=kb_token,
         )
         data = EventReadSerializer(event).data
         if created:

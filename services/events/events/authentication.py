@@ -2,6 +2,7 @@ from functools import lru_cache
 
 from django.conf import settings
 from jwt.exceptions import InvalidKeyError
+from rest_framework.authentication import get_authorization_header
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import BasePermission
 from rest_framework_simplejwt.authentication import JWTStatelessUserAuthentication
@@ -17,6 +18,17 @@ def _token_backend(public_key, jwks_url, issuer):
         issuer=issuer,
         jwk_url=jwks_url or None,
     )
+
+
+def raw_bearer_token(request) -> str | None:
+    """JWT tal como llegó, para reenviarlo a la KB con la identidad del usuario."""
+    parts = get_authorization_header(request).split()
+    if len(parts) != 2 or parts[0].lower() != b"bearer":
+        return None
+    try:
+        return parts[1].decode("ascii")
+    except UnicodeDecodeError:
+        return None
 
 
 class MethodScopedJWTMixin:

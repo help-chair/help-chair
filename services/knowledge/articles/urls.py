@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
+from articles.feedback_api import FeedbackView
 from articles.search_api import SearchArticleViewSet, SolutionsView
 from articles.usage_api import UsageView
 
@@ -12,5 +13,10 @@ router.register("articulos", SearchArticleViewSet, basename="article")
 urlpatterns = [
     path("soluciones/", SolutionsView.as_view(), name="solutions"),
     path("articulos/<str:id>/usos/", UsageView.as_view(), name="article-usage"),
+    path(
+        "articulos/<str:id>/usos/<str:interaccion_id>/valoracion/",
+        FeedbackView.as_view(),
+        name="article-feedback",
+    ),
     *router.urls,
 ]

@@ -208,3 +208,25 @@ class ArticleUsage(models.Model):
 
     def __str__(self):
         return f"Uso {self.pk}"
+
+
+class ArticleFeedback(models.Model):
+    """Un valor vigente por uso; no duplica identidad ni contadores."""
+
+    usage = models.OneToOneField(
+        ArticleUsage, primary_key=True, on_delete=models.PROTECT, related_name="feedback"
+    )
+    is_helpful = models.BooleanField()
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    updated_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(updated_at__gte=F("created_at")),
+                name="kb_feedback_dates_valid",
+            )
+        ]
+
+    def __str__(self):
+        return f"Valoración {self.pk}"

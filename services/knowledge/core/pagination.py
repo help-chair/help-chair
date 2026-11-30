@@ -32,6 +32,19 @@ class StandardPagination(PageNumberPagination):
         paginated = super().get_paginated_response_schema(schema)
         paginated["required"] = ["count", "next", "previous", "results"]
         return paginated
+    def get_page_number(self, request, paginator):
+        number = super().get_page_number(request, paginator)
+        # int() cuenta también los ceros iniciales para su límite de dígitos.
+        return number.lstrip("0") if isinstance(number, str) else number
+
+    def get_page_size(self, request):
+        value = request.query_params.get(self.page_size_query_param)
+        if value is None or not _is_positive_integer(value):
+            return self.page_size
+        digits = value.lstrip("0")
+        if len(digits) > len(str(self.max_page_size)):
+            return self.max_page_size
+        return min(int(digits), self.max_page_size)
 
     def get_schema_operation_parameters(self, view):
         parameters = super().get_schema_operation_parameters(view)
@@ -49,4 +62,4 @@ class StandardPagination(PageNumberPagination):
 
 
 def _is_positive_integer(value: str) -> bool:
-    return value.isascii() and value.isdigit() and int(value) >= 1
+    return value.isascii() and value.isdigit() and bool(value.lstrip("0"))

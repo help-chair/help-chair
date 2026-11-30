@@ -122,7 +122,7 @@ def validate(document):
                         valid(schema, schema["default"]), "Invalid parameter default"
                     )
     require(
-        operations == 10, "Expected eight business operations and two health operations"
+        operations == 11, "Expected nine business operations and two health operations"
     )
     return expanded, count, operations
 
@@ -132,6 +132,34 @@ def negative_cases(document):
     examples = document["components"]["examples"]
     article = examples["PublicadoEmpresa"]["value"]
     cases = []
+    for value in (
+        None,
+        [],
+        "",
+        0,
+        True,
+        {},
+        {"util": None},
+        {"util": 0},
+        {"util": 1},
+        {"util": "true"},
+        {"util": "false"},
+    ):
+        cases.append(("ValoracionEscribir", value, True))
+    for field in (
+        "actor_id",
+        "empresa",
+        "creado_en",
+        "actualizado_en",
+        "texto",
+        "interaccion_id",
+    ):
+        cases.append(("ValoracionEscribir", {"util": True, field: "x"}, True))
+    for value in (True, False):
+        require(
+            valid(schemas["ValoracionEscribir"], {"util": value}, write=True),
+            "Valid feedback rejected",
+        )
     interaction = {"interaccion_id": "fa6d3556-826f-44cf-af8f-bb4c8c0e4908"}
     for value in (None, [], "", 1, True, {}, {"interaccion_id": "bad"}):
         cases.append(("UsoConfirmar", value, True))

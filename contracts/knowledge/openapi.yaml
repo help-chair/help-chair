@@ -254,6 +254,74 @@ paths:
         '403': { $ref: '#/components/responses/NoPermitido' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/usos/{interaccion_id}/valoracion/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+      - name: interaccion_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [articulos]
+      operationId: registrarValoracionArticulo
+      summary: Crear o sustituir la valoración vigente de un uso propio
+      x-implementation-status: prevista
+      description: |
+        Propuesta #264, sin acuerdo de consumidores o matriz de autorización.
+        Solo util booleano JSON estricto, sin query o campos adicionales.
+        JWT validado aporta actor/empresa; uso existente de ese actor/empresa y
+        artículo obligatorio. Ausente/ajeno404 indistinguible. Artículo publicado
+        y audiencia autorizada en cada llamada, incluso reintentos y cambios.
+        Primera fila201; repetición idéntica200 sin escritura/fechas; cambio
+        permitido200 sustituye valor en la misma fila. Archivo/pérdida de acceso
+        prohíben cambios y repeticiones. No crea usos ni incrementa contadores.
+        Locks artículo→uso→valoración, unicidad SQL y transacción con rollback.
+        PUT opuestos concurrentes se serializan; último procesado vence, sin
+        garantía causal o control de versiones. Clientes deben serializar cambios.
+        Varias interacciones del actor permiten varias valoraciones por artículo;
+        métrica de interacciones, no personas únicas ni protección antiabuso.
+        Sin texto libre o identidad duplicada. Retención junto con uso propuesta,
+        sin purga automática; plazo/eliminación pendientes. Producción denegada.
+        No implementa botón Frontend ni retorno al flujo de Eventos #78.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ValoracionEscribir' }
+            examples:
+              util: { value: { util: true } }
+              noUtil: { value: { util: false } }
+      responses:
+        '201':
+          description: Primera valoración del uso propio; datos sintéticos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValoracionRegistrada' }
+              example: &valoracionRegistrada
+                articulo_id: '00000000-0000-4000-8000-000000000001'
+                interaccion_id: 'fa6d3556-826f-44cf-af8f-bb4c8c0e4908'
+                util: true
+                creado_en: '2026-11-26T18:00:00Z'
+                actualizado_en: '2026-11-26T18:00:00Z'
+        '200':
+          description: Valor vigente, repetición sin escritura o sustitución autorizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValoracionRegistrada' }
+              examples:
+                repeticion: { value: *valoracionRegistrada }
+                cambio:
+                  value:
+                    articulo_id: '00000000-0000-4000-8000-000000000001'
+                    interaccion_id: 'fa6d3556-826f-44cf-af8f-bb4c8c0e4908'
+                    util: false
+                    creado_en: '2026-11-26T18:00:00Z'
+                    actualizado_en: '2026-11-26T18:01:00Z'
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
   /api/knowledge/v1/soluciones/:
     get:
       tags: [soluciones]
@@ -458,6 +526,22 @@ components:
         interaccion_id: { type: string, format: uuid }
         articulo_id: { type: string, format: uuid }
         registrado_en: { type: string, format: date-time }
+    ValoracionEscribir:
+      type: object
+      additionalProperties: false
+      required: [util]
+      properties:
+        util: { type: boolean }
+    ValoracionRegistrada:
+      type: object
+      additionalProperties: false
+      required: [articulo_id, interaccion_id, util, creado_en, actualizado_en]
+      properties:
+        articulo_id: { type: string, format: uuid }
+        interaccion_id: { type: string, format: uuid }
+        util: { type: boolean }
+        creado_en: { type: string, format: date-time }
+        actualizado_en: { type: string, format: date-time }
     AccionEditorial:
       type: object
       additionalProperties: false

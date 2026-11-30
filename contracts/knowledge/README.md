@@ -27,6 +27,19 @@
   (9 de concurrencia editorial por tiempos de bloqueo en Windows y `test_missing_schema`,
   que espera que no exista `ArticleUsage`).
 
+## Propuesta de valoración #264
+
+[Política y límites](feedback-proposal.md): PUT por artículo e interacción propia
+del actor/empresa autenticados, booleano JSON estricto `util`. Primera fila201,
+idéntico200sin escritura/fecha, cambio autorizado200misma fila. Requiere uso
+existente y artículo publicado/accesible en cada llamada; no duplica usos o votos.
+Once operaciones en el YAML, incluidas dos de salud; conservar `prevista` aquí
+no habilita producción ni acredita integración de toda operación.
+La API/modelo en inglés y migración0005 se entregan en PR de servicio separado
+hacia develop. Retención, delegación y aceptación de consumidores pendientes;
+no representa personas únicas ni evita abuso con nuevas interacciones. No modifica
+Frontend o Eventos ni su retorno a clasificación. No se cierran issues por propuesta.
+
 ## Propuesta editorial #261 — pendiente de aceptación
 
 Se proponen POST `/api/knowledge/v1/articulos/{id}/publicar/` y `/archivar/`,

@@ -191,3 +191,39 @@ def test_runtime_schema_envelope():
     )
     params = schema["paths"][URLS[0]]["get"]["parameters"]
     assert {"q", "categoria", "estado", "page", "page_size"} <= {p["name"] for p in params}
+
+
+@pytest.mark.parametrize(
+    "query,status,size",
+    [
+        ({"page": "0" * 5000 + "1", "page_size": "1"}, 200, 1),
+        ({"page": "0" * 5000 + "2", "page_size": "1"}, 200, 1),
+        ({"page_size": "0" * 5000 + "1"}, 200, 1),
+        ({"page_size": "0" * 5000 + "100"}, 200, 2),
+        ({"page": "0" * 5000}, 400, None),
+        ({"page_size": "0" * 5000}, 400, None),
+        ({"page": "9" * 5000}, 404, None),
+        ({"page_size": "9" * 5000}, 400, None),
+    ],
+    ids=[
+        "page-one",
+        "page-two",
+        "size-one",
+        "size-max",
+        "zero-page",
+        "zero-size",
+        "huge-page",
+        "huge-size",
+    ],
+)
+def test_pagination_handles_long_decimal_input(reader, query, status, size):
+    published(title="Red local primera")
+    published(title="Red local segunda")
+    for url in URLS:
+        response = reader.get(url, {"q": "red", **query})
+        assert response.status_code == status
+        body = response.json()
+        if status == 200:
+            assert body["count"] == 2 and len(body["results"]) == size
+        else:
+            assert body["codigo"] == ("datos_invalidos" if status == 400 else "no_encontrado")

@@ -7,6 +7,8 @@ import logging
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from nats.js.api import StreamConfig
+from nats.js.errors import NotFoundError
 
 from events.services.access_ingestion import InvalidAccessMessage, process_access_message
 
@@ -35,7 +37,19 @@ class Command(BaseCommand):
 
         connection = await nats.connect(servers=[settings.BROKER_URL])
         try:
-            subscription = await connection.jetstream().pull_subscribe(
+            js = connection.jetstream()
+            try:
+                await js.stream_info(settings.ACCESS_EVENTS_STREAM)
+            except NotFoundError:
+                await js.add_stream(
+                    StreamConfig(
+                        name=settings.ACCESS_EVENTS_STREAM,
+                        subjects=[settings.ACCESS_EVENTS_SUBJECT],
+                        max_age=7 * 24 * 3600,
+                    )
+                )
+
+            subscription = await js.pull_subscribe(
                 settings.ACCESS_EVENTS_SUBJECT,
                 durable=settings.ACCESS_EVENTS_DURABLE,
                 stream=settings.ACCESS_EVENTS_STREAM,
@@ -69,6 +83,10 @@ class Command(BaseCommand):
                             extra={"error": str(error)},
                         )
                         await message.term()
+                        continue
+                    except Exception:
+                        logger.exception("access_message_failed")
+                        await message.nak(delay=30)
                         continue
                     await message.ack()
                     logger.debug(

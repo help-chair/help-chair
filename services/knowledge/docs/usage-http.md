@@ -29,9 +29,9 @@ explícitamente; las regresiones usan el URLconf real, preservando búsqueda,
 editorial, soluciones y usos. Producción conserva denegación sin acuerdo. Estos
 ensayos no son suite global, CI, Accesos real, habilitación o despliegue.
 
-La composición de rutas se conserva en el [PR #402](https://github.com/help-chair/help-chair/pull/402).
+La composición de rutas ya se integró en el [PR #402](https://github.com/help-chair/help-chair/pull/402).
 El complemento #404 mantiene estas regresiones sin duplicar esa corrección ni
-el validador contractual. Debe probarse e integrarse después de #402.
+el validador contractual. Este complemento incorpora #402 antes de validarse.
 La paginación común normaliza ceros iniciales antes de convertir números:
 una página o tamaño pequeño con miles de ceros no genera500 ni cambia el tamaño
 solicitado por el valor predeterminado. Búsqueda conserva400 para tamaños inválidos

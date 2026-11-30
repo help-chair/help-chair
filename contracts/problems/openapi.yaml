@@ -1,13 +1,14 @@
 openapi: 3.0.3
 info:
   title: Help Chair - Problemas (Gestión de Problemas y Errores Conocidos)
-  version: 0.2.0
+  version: 1.0.0
   description: |
-    Contrato v0 (borrador, Fase 1). Dueño: Equipo 5 (Problemas + KB). Consumidores: Incidencias, Eventos, Frontend y Knowledge.
+    Contrato v1 (1.0.0). Dueño: Equipo 5 (Problemas + KB). Consumidores: Incidencias, Eventos, Frontend y Knowledge.
 
     Práctica ITIL v4 de Gestión de Problemas: causa raíz, incidentes vinculados y errores conocidos.
 
-    - Todas las rutas requieren un token JWT emitido por el servicio de Accesos (`Authorization: Bearer ...`).
+    - Todas las rutas de negocio requieren un token JWT emitido por el servicio de Accesos (`Authorization: Bearer ...`);
+      `/health/live` y `/health/ready` son públicas, con la misma definición que en el contrato de Knowledge.
     - Los IDs de otros servicios (`asignado_a_id`, `incidente_id`, `articulo_kb_id`) son texto y no
       se validan contra su servicio dueño: cada servicio tiene su propia base de datos (sin llaves foráneas).
     - Estados del problema: registrado -> en_analisis -> causa_identificada -> error_conocido -> resuelto -> cerrado.
@@ -25,6 +26,8 @@ tags:
     description: Problemas y sus incidentes vinculados
   - name: errores-conocidos
     description: Errores conocidos (causa raíz documentada + workaround)
+  - name: salud
+    description: Rutas existentes; no acredita una ejecución ni migraciones aplicadas.
 paths:
   /api/problems/v1/problemas/:
     get:
@@ -198,7 +201,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-              example: { codigo: incidente_ya_vinculado, detalle: 'INC-1 ya está vinculado a PRB-42.' }
+              example: { codigo: incidente_ya_vinculado, detalle: '1045 ya está vinculado a PRB-42.' }
   /api/problems/v1/problemas/{id}/incidentes/{incidente_id}/:
     parameters:
       - $ref: '#/components/parameters/ProblemaId'
@@ -206,7 +209,7 @@ paths:
         in: path
         required: true
         description: ID del incidente en el servicio de Incidencias
-        schema: { type: string, maxLength: 64, example: INC-1 }
+        schema: { type: string, maxLength: 64, example: '42' }
     delete:
       tags: [problemas]
       operationId: unlinkProblemaIncidente
@@ -323,6 +326,58 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
+  /health/live:
+    get:
+      tags: [salud]
+      operationId: saludProceso
+      summary: Comprobar respuesta del proceso
+      x-implementation-status: existente-en-codigo
+      security: []
+      responses:
+        '200':
+          description: El proceso responde; no comprueba la BD.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+              example: { status: ok }
+  /health/ready:
+    get:
+      tags: [salud]
+      operationId: saludBaseDatos
+      summary: Comprobar conexión a la BD propia
+      x-implementation-status: existente-en-codigo
+      security: []
+      description: SELECT 1; no demuestra migraciones ni API de negocio operativa.
+      responses:
+        '200':
+          description: Conexión a BD disponible.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, database]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  database: { type: string, enum: [up] }
+              example: { status: ok, database: up }
+        '503':
+          description: BD no disponible; respuesta real distinta del error de negocio.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, database]
+                properties:
+                  status: { type: string, enum: [unavailable] }
+                  database: { type: string, enum: [down] }
+              example: { status: unavailable, database: down }
 components:
   securitySchemes:
     bearerAuth:
@@ -486,7 +541,7 @@ components:
       example:
         id: 7
         problema_id: 42
-        incidente_id: INC-1
+        incidente_id: '42'
         vinculado_en: '2026-11-10T14:06:00Z'
     VincularIncidente:
       type: object
@@ -494,7 +549,7 @@ components:
       properties:
         incidente_id: { type: string, minLength: 1, maxLength: 64, description: ID del incidente en Incidencias }
       example:
-        incidente_id: INC-1
+        incidente_id: '42'
     ErrorConocido:
       type: object
       required: [id, problema_id, titulo, descripcion, causa_raiz, workaround, articulo_kb_id, activo, creado_en, actualizado_en]
@@ -516,7 +571,7 @@ components:
         descripcion: El servidor SMTP rechaza conexiones TLS.
         causa_raiz: El certificado TLS no se renueva automáticamente.
         workaround: Renovar el certificado a mano y reiniciar el servicio de correo.
-        articulo_kb_id: KB-128
+        articulo_kb_id: 10900000-0000-4000-8000-000000000002
         activo: true
         creado_en: '2026-11-12T09:30:00Z'
         actualizado_en: '2026-11-12T09:30:00Z'
@@ -549,7 +604,7 @@ components:
         articulo_kb_id: { type: string, maxLength: 64 }
         activo: { type: boolean }
       example:
-        articulo_kb_id: KB-128
+        articulo_kb_id: 10900000-0000-4000-8000-000000000002
         activo: false
     Paginado:
       type: object
@@ -604,7 +659,7 @@ components:
             descripcion: El servidor SMTP rechaza conexiones TLS.
             causa_raiz: El certificado TLS no se renueva automáticamente.
             workaround: Renovar el certificado a mano y reiniciar el servicio de correo.
-            articulo_kb_id: KB-128
+            articulo_kb_id: 10900000-0000-4000-8000-000000000002
             activo: true
             creado_en: '2026-11-12T09:30:00Z'
             actualizado_en: '2026-11-12T09:30:00Z'

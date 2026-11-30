@@ -23,6 +23,7 @@ from rest_framework import serializers
 from rest_framework.settings import api_settings
 
 from core.errors import Conflict
+from core.schemas import BigIntegerIdField, BigIntegerPrimaryKeyField
 from problems import states
 from problems.models import KnownError, Problem, ProblemIncident
 
@@ -49,6 +50,8 @@ def json_sources(*names):
 @extend_schema_serializer(component_name="Problema")
 class ProblemReadSerializer(serializers.ModelSerializer):
     """Solo lectura: estado, resuelto_en y las fechas los controla el servicio."""
+
+    id = BigIntegerIdField(read_only=True)
 
     class Meta:
         model = Problem
@@ -187,7 +190,8 @@ class StateChangeSerializer(serializers.Serializer):
 class ProblemIncidentReadSerializer(serializers.ModelSerializer):
     """Solo lectura: id, problema_id y vinculado_en los asigna el servicio."""
 
-    problema_id = serializers.IntegerField(source="problem_id", read_only=True)
+    id = BigIntegerIdField(read_only=True)
+    problema_id = BigIntegerIdField(source="problem_id", read_only=True)
 
     class Meta:
         model = ProblemIncident
@@ -233,7 +237,8 @@ KNOWN_ERROR_SOURCES = {
 class KnownErrorReadSerializer(serializers.ModelSerializer):
     """Solo lectura; ``articulo_kb_id`` es texto: no se consulta el servicio de Knowledge."""
 
-    problema_id = serializers.IntegerField(source="problem_id", read_only=True)
+    id = BigIntegerIdField(read_only=True)
+    problema_id = BigIntegerIdField(source="problem_id", read_only=True)
 
     class Meta:
         model = KnownError
@@ -266,7 +271,7 @@ class KnownErrorInputTypes:
 @extend_schema_serializer(component_name="ErrorConocidoCrear")
 class KnownErrorCreateSerializer(KnownErrorInputTypes, serializers.ModelSerializer):
     # El contrato pide 400 (no 404) si el problema no existe: es un dato inválido del cuerpo.
-    problema_id = serializers.PrimaryKeyRelatedField(
+    problema_id = BigIntegerPrimaryKeyField(
         source="problem",
         queryset=Problem.objects.all(),
         error_messages={

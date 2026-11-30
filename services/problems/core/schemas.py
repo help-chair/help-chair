@@ -3,8 +3,45 @@
 Solo describen el esquema: el cuerpo real de los errores lo produce ``core.errors``.
 """
 
-from drf_spectacular.utils import OpenApiResponse
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema_field
 from rest_framework import serializers
+
+# Desafío que DRF envía en todo 401 (``authenticate_header`` de la autenticación del servicio).
+AUTHENTICATION_CHALLENGE = {
+    "description": "Desafío de autenticación, sin credenciales ni tokens.",
+    "schema": {"type": "string", "enum": ["Bearer"]},
+}
+
+
+@extend_schema_field(OpenApiTypes.INT64)
+class BigIntegerIdField(serializers.IntegerField):
+    """ID de un ``BigAutoField``: el esquema lo documenta como ``int64``, como el contrato.
+
+    drf-spectacular solo emite ``int64`` si el campo tiene un ``max_value`` fuera de int32, y
+    ``ModelSerializer`` no se lo pone a los ``AutoField``.
+    """
+
+
+@extend_schema_field(OpenApiTypes.INT64)
+class BigIntegerPrimaryKeyField(serializers.PrimaryKeyRelatedField):
+    """``PrimaryKeyRelatedField`` hacia un modelo con ``BigAutoField``, documentado como int64."""
+
+
+# Parámetro {id} de las rutas de detalle: el router lo deduce del modelo sin formato.
+BIGINT_PATH_ID = OpenApiParameter(
+    "id", OpenApiTypes.INT64, OpenApiParameter.PATH, description="ID del recurso."
+)
+
+
+def document_authentication_challenge(result, generator, request, public):
+    """Postprocesado: cada 401 documenta la cabecera ``WWW-Authenticate`` que se envía."""
+    for path_item in result.get("paths", {}).values():
+        for operation in path_item.values():
+            response = isinstance(operation, dict) and operation.get("responses", {}).get("401")
+            if response:
+                response.setdefault("headers", {})["WWW-Authenticate"] = AUTHENTICATION_CHALLENGE
+    return result
 
 
 class ErrorSerializer(serializers.Serializer):

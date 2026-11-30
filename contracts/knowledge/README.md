@@ -1,4 +1,31 @@
-# Contrato v0 de KB — #112 / #134
+# Contrato de KB — v1 (#277) sobre #112 / #134
+
+## Contrato v1 — #277
+
+- `info.version` es **1.0.0**, igual que `SPECTACULAR_SETTINGS["VERSION"]` del servicio.
+- Rutas, métodos, campos, enums, códigos de respuesta y cabeceras coinciden con el
+  esquema runtime exportado (`OPENAPI_OUTPUT=/tmp/knowledge.yaml uv run python
+  scripts/export_schema.py`); los nombres de los schemas pueden diferir. La única
+  diferencia esperada es `/health/live` y `/health/ready`: se declaran aquí, pero son
+  vistas Django fuera de DRF y no aparecen en la exportación.
+- Las ocho operaciones de negocio están implementadas con acceso cerrado hasta acordar
+  la matriz de permisos con Accesos (`x-implementation-status:
+  implementada-acceso-denegado-sin-matriz`); las dos de salud siguen como
+  `existente-en-codigo`. `x-contract-status` no cambia: congelar la versión no acredita
+  la aceptación de los consumidores.
+- `/health/live` y `/health/ready` tienen la misma definición en los contratos de
+  Knowledge y de Problemas.
+- `scripts/validate_contract.py` espera esas diez operaciones (8 + 2) y el nuevo
+  `x-implementation-status`.
+- Verificación local (29-11-2026, Windows, PostgreSQL de cada servicio): comparación
+  contrato/exportación sin diferencias salvo health; `openapi-spec-validator` OK en ambos
+  contratos; `ruff check` y `ruff format --check` limpios; Prism 5.16.0 sirve
+  `/api/problems/v1` y `/api/knowledge/v1` (16/16 comprobaciones cada uno).
+- `validate_contract.py --repo`: `PASS OpenAPI 3.0.3; operations=10; examples=66;
+  negative_cases=65; pinned_fixture_articles=4`. `pytest`: 475 pasan, incluido
+  `tests/test_contract.py` (schemathesis); 10 fallan igual en develop sin estos cambios
+  (9 de concurrencia editorial por tiempos de bloqueo en Windows y `test_missing_schema`,
+  que espera que no exista `ArticleUsage`).
 
 ## Propuesta de valoración #264
 
@@ -48,12 +75,11 @@ criterios de #112 sin presentar decisiones pendientes como acuerdos.
   todavía abierto al elaborar el borrador. No duplica ni modifica su esquema.
 - Archivo: `contracts/knowledge/openapi.yaml`; esta carpeta contiene
   también los verificadores en `contracts/knowledge/scripts/`.
-- OpenAPI 3.0.3, versión documental 0.1.0. El v1 de la ruta no afirma que ya exista
-  un contrato de servicio v1 congelado o una API operativa.
-- Las cinco operaciones de negocio son **previstas**; las dos de salud existen
-  en código. `x-implementation-status` distingue ambos estados.
-- No se implementan CRUD, búsqueda PostgreSQL, JWT, permisos, transiciones o motor
-  de matching. Uso/feedback/métricas quedan en sus fases posteriores.
+- OpenAPI 3.0.3, versión 1.0.0 (#277). El v1 de la ruta coincide con la versión del
+  contrato; no acredita despliegue ni aceptación de consumidores.
+- Las ocho operaciones de negocio están implementadas con acceso cerrado sin matriz
+  de permisos; las dos de salud existen en código. `x-implementation-status`
+  distingue ambos estados (ver la sección v1 arriba).
 
 ## Propuestas que necesitan revisión
 
@@ -68,7 +94,7 @@ criterios de #112 sin presentar decisiones pendientes como acuerdos.
 | Identidad | JWT Accesos, validación de sub/empresa/emisor/expiración; permisos KB sin inventar | Accesos |
 | Soluciones | Candidatos accesibles; selección/aplicabilidad, timeout y reintentos pendientes | Eventos |
 
-El contrato de Problemas v0.2.0, actualizado por el [PR #223 integrado](https://github.com/help-chair/help-chair/pull/223),
+El contrato de Problemas (1.0.0 desde #277; antes v0.2.0, actualizado por el [PR #223 integrado](https://github.com/help-chair/help-chair/pull/223)),
 usa origen `http://localhost:8005` y rutas completas `/api/problems/v1/...`.
 Referencia fijada: [OpenAPI de Problemas en el merge de #223](https://github.com/help-chair/help-chair/blob/fa8d58a5c256e1095ad030f413ac901c19d56d7c/contracts/problems/openapi.yaml).
 Conserva page/page_size y codigo/detalle/campos; Eventos usa
@@ -134,7 +160,7 @@ un cambio concreto si lo requiere. Estos puntos permanecen abiertos hasta su OK:
   prefijo en servers/paths y sin imponer que toda API tenga idénticas convenciones.
 - [ ] Problemas/consumidores aceptan el UUID canónico de KB como referencia textual
   externa de hasta 64 caracteres. Los IDs internos int64 de Problemas no cambian;
-  los ejemplos históricos KB-128 no crean un alias implementado en KB.
+  sus ejemplos usan desde #277 el UUID canónico de la fixture en lugar del histórico KB-128.
 - [ ] Los estados de Problemas y de artículo conservan sus dominios separados;
   audiencia empresa/soporte no es un estado. Confirmar campos de lectura,
   escritura, nulabilidad de borrador y autor/fechas gestionados por servidor.

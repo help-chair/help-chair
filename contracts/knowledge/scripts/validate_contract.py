@@ -97,7 +97,9 @@ def validate(document):
                 continue
             operations += 1
             health = path.startswith("/health/")
-            expected = "existente-en-codigo" if health else "prevista"
+            expected = (
+                "existente-en-codigo" if health else "implementada-acceso-denegado-sin-matriz"
+            )
             require(
                 operation["x-implementation-status"] == expected,
                 "Implementation status",

@@ -147,3 +147,10 @@ class RoutingStatus(models.TextChoices):
     SENT = "SENT", "Enviado"
     PENDING = "PENDING", "Pendiente"
     TRIAGE = "TRIAGE", "Triage manual"
+
+
+class KbResponseStatus(models.TextChoices):
+    AWAITING_FEEDBACK = "AWAITING_FEEDBACK", "Esperando la encuesta"
+    RESOLVED = "RESOLVED", "Me sirvió"
+    NOT_RESOLVED = "NOT_RESOLVED", "No me sirvió"
+    EXPIRED = "EXPIRED", "Encuesta vencida"

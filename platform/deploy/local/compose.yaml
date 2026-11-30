@@ -68,8 +68,10 @@ services:
       REQUESTS_URL: http://requests:8003
       INCIDENTS_URL: http://incidents:8004
       PROBLEMS_URL: http://problems:8005
+      JWT_JWKS_URL: http://access:8002/api/access/v1/.well-known/jwks.json
       SERVICE_ACCOUNT_EMAIL: events-service@local.test   # solo desarrollo
       SERVICE_ACCOUNT_PASSWORD: "solo-desarrollo-local"
+      ROUTING_RETRY_DELAY: "5"
     ports: ["127.0.0.1:8001:8001"]
     depends_on:
       events-db:
@@ -84,6 +86,34 @@ services:
       disable: true
     depends_on:
       events:
+        condition: service_healthy
+      access:
+        condition: service_healthy
+
+  events-publisher:
+    <<: *django
+    image: ghcr.io/help-chair/hc-events:dev
+    environment: *events-env
+    command: ["python", "manage.py", "publish_outbox", "--loop"]
+    healthcheck:
+      disable: true
+    depends_on:
+      events:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+
+  events-access-consumer:
+    <<: *django
+    image: ghcr.io/help-chair/hc-events:dev
+    environment: *events-env
+    command: ["python", "manage.py", "consume_access_events"]
+    healthcheck:
+      disable: true
+    depends_on:
+      events:
+        condition: service_healthy
+      broker:
         condition: service_healthy
 
   events-db:
@@ -103,18 +133,34 @@ services:
 
   access:
     <<: *django
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed && exec gunicorn config.wsgi:application --bind 0.0.0.0:$${PORT} --workers $${WEB_CONCURRENCY:-2} --graceful-timeout 30"]
     build: ../../../services/access
     image: ghcr.io/help-chair/hc-access:dev
-    environment:
+    environment: &access-env
       <<: *django-env
       SERVICE_NAME: access
       PORT: "8002"
       DATABASE_URL: postgresql://access:access@access-db:5432/access
       EMPRESA_ID: "empresa-demo"   # claim "empresa" del token (un stack = una empresa)
+      SERVICE_ACCOUNT_EMAIL: events-service@local.test   # solo desarrollo
+      SERVICE_ACCOUNT_PASSWORD: "solo-desarrollo-local"
     ports: ["127.0.0.1:8002:8002"]
     depends_on:
       access-db:
         condition: service_healthy
+
+  access-publisher:
+    <<: *django
+    image: ghcr.io/help-chair/hc-access:dev
+    environment: *access-env
+    command: ["sh", "-c", "while true; do python manage.py publicar_eventos || true; sleep 5; done"]
+    healthcheck:
+      disable: true
+    depends_on:
+      access:
+        condition: service_healthy
+      events-access-consumer:
+        condition: service_started
 
   access-db:
     <<: *postgres

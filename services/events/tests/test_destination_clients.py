@@ -119,3 +119,27 @@ def test_expired_token_is_refreshed_once_on_401():
     assert client.create(make_event(), rule_code="R6").remote_id == "5"
     assert auths == ["Bearer viejo", "Bearer nuevo"]
     assert len(logins) == 2
+
+
+def test_login_denied_enters_cooldown_and_does_not_hammer_access():
+    calls, now = [], [0.0]
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(401)
+
+    provider = ServiceTokenProvider(
+        access_url="http://access",
+        email="e@x.test",
+        password="p",
+        transport=httpx.MockTransport(handler),
+        clock=lambda: now[0],
+    )
+    for _ in range(3):
+        with pytest.raises(DestinationError):
+            provider.get_token()
+    assert len(calls) == 1
+    now[0] = 301
+    with pytest.raises(DestinationError):
+        provider.get_token()
+    assert len(calls) == 2

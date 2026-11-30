@@ -31,6 +31,9 @@ RULE_TO_MODEL_TYPE = {
 }
 
 
+MODEL_TO_RULE_TYPE = {model: rule for rule, model in RULE_TO_MODEL_TYPE.items()}
+
+
 def security_rule_decision(
     *, origin, event_type, category, action_required, security_exception=False
 ):
@@ -38,7 +41,7 @@ def security_rule_decision(
     if category != EventCategory.SECURITY or event_type == ModelEventType.INFORMATION:
         return None
     rule_origin = Origin.SYSTEM if origin == EventOrigin.SYSTEM else Origin.USER
-    rule_type = EventType[event_type]
+    rule_type = MODEL_TO_RULE_TYPE[event_type]
     return evaluate(
         RuleEvent(
             origin=rule_origin,

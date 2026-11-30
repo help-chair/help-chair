@@ -1,10 +1,33 @@
 """Configuración del proceso: los errores identifican nombres, nunca valores."""
 
 import os
+import re
+from io import StringIO
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import environ
 from django.core.exceptions import ImproperlyConfigured
+
+
+def load_dotenv():
+    """Carga solo el .env del servicio sin sobrescribir el entorno ya inyectado."""
+    path = Path(__file__).resolve().parent.parent / ".env"
+    try:
+        content = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return
+    except (OSError, UnicodeError):
+        raise ImproperlyConfigured(".env") from None
+    # read_env registra las líneas inválidas: validarlas antes evita filtrar secretos.
+    if any(
+        line
+        and not line.startswith("#")
+        and not re.fullmatch(r"(?:export )?[A-Za-z_][A-Za-z_0-9]*=.*", line)
+        for line in content.splitlines()
+    ):
+        raise ImproperlyConfigured(".env")
+    environ.Env.read_env(StringIO(content), overwrite=False)
 
 
 def required(name):

@@ -1,14 +1,15 @@
-"""Ajustes del servicio knowledge. Todo se configura por variables de entorno."""
+"""Ajustes del servicio knowledge. Configuración privada desde .env o entorno inyectado."""
 
 from pathlib import Path
 
 import environ
 
-from config.environment import database_config, identity_config, read_value, required
+from config.environment import database_config, identity_config, load_dotenv, read_value, required
 from config.logging import logging_config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+load_dotenv()
 env = environ.Env()
 SERVICE_NAME = env("SERVICE_NAME", default="knowledge")
 DEBUG = read_value("DEBUG", lambda: env.bool("DEBUG", default=False))
@@ -60,7 +61,7 @@ TEMPLATES = [
     }
 ]
 
-# PostgreSQL explícito; ni archivos .env ni un motor alternativo implícito.
+# PostgreSQL explícito; sin un motor alternativo implícito.
 DATABASES = {"default": database_config()}
 ACCESS_IDENTITY = identity_config()
 

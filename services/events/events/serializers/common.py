@@ -78,6 +78,23 @@ REQUIRED_BY_COMPONENT = {
     ],
     "EventNotificationPage": ["count", "results"],
     "KbSurveyAnswer": ["resolved"],
+    "BusinessServiceConfig": [
+        "id",
+        "code",
+        "name",
+        "description",
+        "importance",
+        "owner_department_ref",
+        "is_active",
+        "created_at",
+        "updated_at",
+    ],
+    "BusinessServiceConfigCreate": ["code", "name", "importance"],
+    "BusinessServiceConfigPage": ["count", "results"],
+    "BusinessServiceConfigPatch": [],
+    "BusinessServiceConfigPut": ["name", "importance", "is_active"],
+    "PriorityMatrixCell": ["impact", "urgency", "priority"],
+    "PriorityMatrixPage": ["items"],
 }
 
 
@@ -86,7 +103,14 @@ def contract_required_postprocessing(result, generator, request, public):
     schemas = result.get("components", {}).get("schemas", {})
     for name, required in REQUIRED_BY_COMPONENT.items():
         if name in schemas:
-            schemas[name]["required"] = required
+            if required:
+                schemas[name]["required"] = required
+            else:
+                schemas[name].pop("required", None)
+    matrix_items = schemas.get("PriorityMatrixPage", {}).get("properties", {}).get("items")
+    if matrix_items is not None:
+        matrix_items["minItems"] = 9
+        matrix_items["maxItems"] = 9
 
     security_by_operation = {
         ("/events", "get"): [],
@@ -99,6 +123,14 @@ def contract_required_postprocessing(result, generator, request, public):
         ("/events/{id}/transitions", "post"): [{"bearerAuth": []}],
         ("/events/notifications", "get"): [{"bearerAuth": []}],
         ("/events/notifications/{id}", "patch"): [{"bearerAuth": []}],
+        ("/services", "get"): [{"bearerAuth": []}, {}],
+        ("/services", "post"): [{"bearerAuth": []}],
+        ("/services/{id}", "get"): [{"bearerAuth": []}, {}],
+        ("/services/{id}", "put"): [{"bearerAuth": []}],
+        ("/services/{id}", "patch"): [{"bearerAuth": []}],
+        ("/services/{id}", "delete"): [{"bearerAuth": []}],
+        ("/priority-matrix", "get"): [{"bearerAuth": []}, {}],
+        ("/priority-matrix/{impact}/{urgency}", "put"): [{"bearerAuth": []}],
     }
     for (path, method), security in security_by_operation.items():
         operation = result.get("paths", {}).get(path, {}).get(method)

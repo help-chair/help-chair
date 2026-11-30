@@ -1,6 +1,7 @@
 from functools import lru_cache
 
 from django.conf import settings
+from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from jwt.exceptions import InvalidKeyError
 from rest_framework.authentication import get_authorization_header
 from rest_framework.exceptions import AuthenticationFailed
@@ -8,6 +9,14 @@ from rest_framework.permissions import BasePermission
 from rest_framework_simplejwt.authentication import JWTStatelessUserAuthentication
 from rest_framework_simplejwt.backends import TokenBackend
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenBackendError
+
+
+class EventsJWTAuthenticationScheme(OpenApiAuthenticationExtension):
+    target_class = "events.authentication.EventsJWTAuthentication"
+    name = "bearerAuth"
+
+    def get_security_definition(self, auto_schema):
+        return {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}
 
 
 @lru_cache(maxsize=4)

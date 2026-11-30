@@ -1,5 +1,11 @@
 """Vistas de la API de Eventos (se reexportan para `events.urls`)."""
 
+from .configuration import (
+    BusinessServiceDetailView,
+    BusinessServiceListCreateView,
+    PriorityMatrixCellView,
+    PriorityMatrixView,
+)
 from .events import EventDetailView, EventListCreateView
 from .knowledge import EventKbSurveyView
 from .lifecycle import EventHistoryView, EventTransitionsView
@@ -13,4 +19,8 @@ __all__ = [
     "EventNotificationDetailView",
     "EventNotificationListView",
     "EventTransitionsView",
+    "BusinessServiceDetailView",
+    "BusinessServiceListCreateView",
+    "PriorityMatrixCellView",
+    "PriorityMatrixView",
 ]

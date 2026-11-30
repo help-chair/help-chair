@@ -56,6 +56,10 @@ class Event(AuditModel):
 
     priority = models.CharField(max_length=10, choices=Priority.choices, blank=True, default="")
 
+    base_priority = models.CharField(  # noqa: DJ001
+        max_length=10, choices=Priority.choices, null=True, blank=True, default=None
+    )
+
     state = models.CharField(max_length=12, choices=EventState.choices, default=EventState.NEW)
 
     action_required = models.BooleanField(default=True)

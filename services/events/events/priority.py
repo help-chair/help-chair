@@ -87,5 +87,10 @@ def resolve_priority(impact: str, urgency: str, context: PriorityContext) -> Pri
         .values_list("priority", flat=True)
         .first()
     )
+    return resolve_priority_from_base(base, context)
+
+
+def resolve_priority_from_base(base: str | None, context: PriorityContext) -> PriorityResult:
+    """Calcula los modificadores sobre una base guardada, sin consultar la matriz vigente."""
     modifiers = PriorityModifier.objects.filter(is_active=True).order_by("code")
     return compute_priority(base, modifiers, context)

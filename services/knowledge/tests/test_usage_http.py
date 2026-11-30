@@ -1,4 +1,4 @@
-"""QA crítica: JWT real y PostgreSQL; positivos en snapshot canónico315/383."""
+"""Regresiones de integración: URLconf real, JWT y PostgreSQL propios de KB."""
 
 import json
 import time
@@ -12,6 +12,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from django.apps import apps
 from django.db import close_old_connections, connection
+from django.test import override_settings
+from django.urls import resolve
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -98,15 +100,43 @@ def test_closed(signed, django_assert_num_queries, method):
         )
 
 
-def test_missing_schema(reader):
-    with pytest.raises(LookupError):
-        apps.get_model("articles", "ArticleUsage")
-    result = reader.post(url(published()), data(), format="json")
+def test_missing_schema_returns_503(reader):
+    # El modelo ya está integrado: simular su ausencia sin asumirla como vigente.
+    assert apps.get_model("articles", "ArticleUsage") is not None
+    target = url(published())
+    with patch("articles.usage_api.apps.get_model", side_effect=LookupError):
+        result = reader.post(target, data(), format="json")
     assert result.status_code == 503
     assert result.json() == {
         "codigo": "servicio_no_disponible",
         "detalle": "Servicio temporalmente no disponible.",
     }
+
+
+@override_settings(ROOT_URLCONF="config.urls")
+@pytest.mark.parametrize(
+    "relative,name,view,method",
+    [
+        ("articulos/", "article-list", "SearchArticleViewSet", "get"),
+        ("articulos/{id}/", "article-detail", "SearchArticleViewSet", "get"),
+        ("articulos/{id}/publicar/", "article-publish", "SearchArticleViewSet", "post"),
+        ("articulos/{id}/archivar/", "article-archive", "SearchArticleViewSet", "post"),
+        ("articulos/{id}/usos/", "article-usage", "UsageView", "post"),
+        ("soluciones/", "solutions", "SolutionsView", "get"),
+    ],
+)
+def test_config_urls_preserves_routes_and_closed_access(
+    signed, django_assert_num_queries, relative, name, view, method
+):
+    target = "/api/knowledge/v1/" + relative.format(id=uuid4())
+    match = resolve(target, urlconf="config.urls")
+    assert match.url_name == name and match.func.cls.__name__ == view
+    with django_assert_num_queries(0):
+        assert getattr(APIClient(), method)(target, {}, format="json").status_code == 401
+        assert (
+            getattr(signed(rol="administrador"), method)(target, {}, format="json").status_code
+            == 403
+        )
 
 
 def test_retry_identity_and_conflict(reader, signed):

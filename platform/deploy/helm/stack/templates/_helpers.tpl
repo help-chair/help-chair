@@ -89,4 +89,11 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
 - name: DATABASE_URL
   value: {{ printf "postgresql://%s:$(POSTGRES_PASSWORD)@%s-db:5432/%s" (include "stack.dbUser" .) .name (include "stack.dbName" .) | quote }}
 {{- end }}
+{{- if .svc.serviceAccount }}
+- name: SERVICE_ACCOUNT_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: service-account
+      key: PASSWORD
+{{- end }}
 {{- end -}}

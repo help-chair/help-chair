@@ -28,3 +28,12 @@ PostgreSQL privado y configuración aislada. La ausencia de esquema se simula
 explícitamente; las regresiones usan el URLconf real, preservando búsqueda,
 editorial, soluciones y usos. Producción conserva denegación sin acuerdo. Estos
 ensayos no son suite global, CI, Accesos real, habilitación o despliegue.
+
+La composición de rutas se conserva en el [PR #402](https://github.com/help-chair/help-chair/pull/402).
+El complemento #404 mantiene estas regresiones sin duplicar esa corrección ni
+el validador contractual. Debe probarse e integrarse después de #402.
+La paginación común normaliza ceros iniciales antes de convertir números:
+una página o tamaño pequeño con miles de ceros no genera500 ni cambia el tamaño
+solicitado por el valor predeterminado. Búsqueda conserva400 para tamaños inválidos
+y404 para páginas fuera de rango. Las regresiones están en
+`tests/test_search_http.py`, con JWT y asociaciones solo de ensayo.

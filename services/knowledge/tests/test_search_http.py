@@ -115,6 +115,27 @@ def test_invalid(reader, query):
         assert reader.get(url + "?" + query).status_code == 400
 
 
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        # Válido según el contrato (integer, minimum 1, sin máximo): fuera de rango es 404.
+        ("q=x&page=9223372036854775808", 404),
+        ("q=x&page=1000000000", 404),
+        ("q=x&page=0001", 200),
+        ("q=x&page=000", 400),
+        ("q=x&page_size=0100", 200),
+        ("q=x&page_size=9223372036854775808", 400),
+    ],
+)
+def test_page_numbers_beyond_nine_digits(reader, query, expected):
+    published(title="x")
+    for url in URLS:
+        response = reader.get(url + "?" + query)
+        assert response.status_code == expected
+        if expected == 404:
+            assert response.json()["codigo"] == "no_encontrado"
+
+
 def test_order_and_solutions_constraints(reader):
     rows = [published(title="Conexiones", content="Guía") for _ in range(3)]
     expected = sorted(str(row.pk) for row in rows)

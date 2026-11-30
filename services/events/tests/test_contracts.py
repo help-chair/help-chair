@@ -77,6 +77,7 @@ def test_openapi_declares_events_v1(openapi):
         "/events/{id}",
         "/events/{id}/transitions",
         "/events/{id}/history",
+        "/events/{id}/kb-survey",
         "/events/notifications",
         "/events/notifications/{id}",
     }
@@ -103,6 +104,7 @@ def test_openapi_declares_gateway_security(openapi):
         ("/events/{id}", "get"): [],
         ("/events/{id}", "patch"): [{"bearerAuth": []}],
         ("/events/{id}/history", "get"): [],
+        ("/events/{id}/kb-survey", "post"): [{"bearerAuth": []}],
         ("/events/{id}/transitions", "get"): [],
         ("/events/{id}/transitions", "post"): [{"bearerAuth": []}],
         ("/events/notifications", "get"): [{"bearerAuth": []}],

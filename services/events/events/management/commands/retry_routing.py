@@ -6,12 +6,16 @@ from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
 from events.services.dispatch import requeue_triage, retry_pending
+from events.services.kb_response import expire_surveys
 
 logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
-    help = "Entrega las salidas pendientes a los servicios destino (una vez o en bucle)."
+    help = (
+        "Entrega las salidas pendientes a los servicios destino y cierra las encuestas "
+        "vencidas de la regla 2 (una vez o en bucle)."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument("--limit", type=int, default=50)
@@ -25,6 +29,7 @@ class Command(BaseCommand):
             return
         if not options["loop"]:
             self.stdout.write(f"Reintentadas: {retry_pending(options['limit'])}")
+            self.stdout.write(f"Encuestas vencidas: {expire_surveys(limit=options['limit'])}")
             return
         stop = False
 
@@ -38,6 +43,7 @@ class Command(BaseCommand):
             close_old_connections()
             try:
                 handled = retry_pending(options["limit"])
+                handled += expire_surveys(limit=options["limit"])
             except Exception:  # BD aún sin migrar, caída temporal, etc.: se vuelve a intentar
                 logger.exception("retry_routing_failed")
                 handled = 0

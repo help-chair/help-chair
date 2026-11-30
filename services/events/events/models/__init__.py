@@ -20,6 +20,7 @@ from .choices import (
     EventState,
     EventType,
     Impact,
+    KbResponseStatus,
     MatchKind,
     ModifierField,
     OutboxStatus,
@@ -32,6 +33,7 @@ from .choices import (
 )
 from .event import Event, EventOccurrence
 from .history import EventHistory
+from .knowledge import KbAutoResponse
 from .notification import EventNotification
 from .outbox import OutboxMessage
 from .routing import EventRouting
@@ -57,6 +59,8 @@ __all__ = [
     "EventType",
     "EventRouting",
     "Impact",
+    "KbAutoResponse",
+    "KbResponseStatus",
     "MatchKind",
     "ModifierField",
     "OutboxMessage",

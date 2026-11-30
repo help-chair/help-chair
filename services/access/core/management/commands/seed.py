@@ -5,9 +5,11 @@ Los identificadores y los permisos son los que declara
 `contracts/access/openapi.yaml`.
 """
 
+import os
+
 from django.core.management.base import BaseCommand
 
-from core.models import Permiso, Rol
+from core.models import Permiso, Rol, Usuario
 
 ROLES = [
     {
@@ -67,3 +69,23 @@ class Command(BaseCommand):
             verbo = "creado" if creado else "actualizado"
             self.stdout.write(f"  rol {rol.id}: {verbo}")
         self.stdout.write(self.style.SUCCESS(f"{len(ROLES)} roles listos."))
+        self._cuenta_de_servicio()
+
+    def _cuenta_de_servicio(self):
+        correo = os.environ.get("SERVICE_ACCOUNT_EMAIL", "").strip()
+        password = os.environ.get("SERVICE_ACCOUNT_PASSWORD", "")
+        if not (correo and password):
+            self.stdout.write("  cuenta de servicio: omitida (sin variables)")
+            return
+        usuario = Usuario.objects.filter(correo=correo).first()
+        if usuario is None:
+            Usuario.objects.create_user(
+                correo, password, nombre="Servicio Eventos", rol_id=Rol.AGENTE_N1
+            )
+            self.stdout.write("  cuenta de servicio: creada")
+            return
+        usuario.set_password(password)
+        usuario.rol_id = Rol.AGENTE_N1
+        usuario.save(update_fields=["password", "rol"])
+        usuario.desbloquear()  # repara bloqueos por intentos fallidos
+        self.stdout.write("  cuenta de servicio: actualizada")

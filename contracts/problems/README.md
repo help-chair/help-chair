@@ -1,5 +1,28 @@
 # Errores de identidad de Problems — propuesta #255
 
+## Contrato v1 — #277
+
+- `info.version` es **1.0.0**, igual que `SPECTACULAR_SETTINGS["VERSION"]` del servicio.
+- Rutas, métodos, campos, enums, códigos de respuesta y cabeceras coinciden con el
+  esquema runtime exportado (`OPENAPI_OUTPUT=/tmp/problems.yaml uv run python
+  scripts/export_schema.py`); los nombres de los schemas pueden diferir. La única
+  diferencia esperada es `/health/live` y `/health/ready`: se declaran aquí con la misma
+  definición que en el contrato de Knowledge, pero son vistas Django fuera de DRF y no
+  aparecen en la exportación.
+- Para alinear el runtime con el contrato, el servicio documenta los IDs como `int64`
+  (son `BigAutoField`), las cuatro claves de la paginación como requeridas y la cabecera
+  `WWW-Authenticate: Bearer` de cada 401. El 409 `vinculo_protegido` de
+  `unlinkProblemaIncidente` lo implementa el PR #388.
+- Ejemplos: el incidente es `'42'` (`'1045'` en el 409 `incidente_ya_vinculado`, para no
+  confundirlo con `PRB-42`) y `articulo_kb_id` usa el UUID canónico de la fixture de KB
+  (`10900000-0000-4000-8000-000000000002`), en lugar de `INC-1` y `KB-128`.
+- Verificación local (29-11-2026, Windows, PostgreSQL de cada servicio): comparación
+  contrato/exportación sin diferencias salvo health; `openapi-spec-validator` OK en ambos
+  contratos; `ruff check` y `ruff format --check` limpios; Prism 5.16.0 sirve
+  `/api/problems/v1` y `/api/knowledge/v1` (16/16 comprobaciones cada uno).
+- `pytest`: 776 pasan, incluido `tests/test_contract.py` (schemathesis); 9 fallan igual
+  en develop sin estos cambios (permisos POSIX `0600` y tiempos de bloqueo en Windows).
+
 Las respuestas de identidad se proponen para revisión de consumidores; no son
 un acuerdo de permisos ni habilitan operaciones. El YAML conserva rutas, DTO,
 parámetros y respuestas de dominio. A las doce operaciones existentes se añaden

@@ -13,9 +13,9 @@ con PostgreSQL 16 propio. Python 3.12, Django/DRF, uv, Make y Podman en Linux/WS
 El [esquema y sus límites](docs/article-schema.md) incluyen migración y admin.
 La [matriz de evidencia y conciliación](docs/foundations-evidence.md) distingue
 pruebas locales, cobertura KB de #111/#135/#136 y revisiones pendientes.
-El [contrato v0 propuesto de #230](https://github.com/help-chair/help-chair/blob/8666c03416c7862e470efaf5c7a273ec32c30087/contracts/knowledge/openapi.yaml)
-ya está integrado en develop por #230. El CRUD de artículos (#274) está implementado; la
-búsqueda `q` y `/soluciones/` llegan en #275 y las asociaciones de permisos de negocio siguen pendientes de acuerdo. Las referencias de Accesos son externas; no se consultan otras bases de datos.
+El [contrato](../../contracts/knowledge/openapi.yaml) está congelado como v1 (1.0.0, #277)
+sobre el v0 de #230; `SPECTACULAR_SETTINGS["VERSION"]` es la misma. Sus ocho operaciones de
+negocio están implementadas y las asociaciones de permisos de negocio siguen pendientes de acuerdo. Las referencias de Accesos son externas; no se consultan otras bases de datos.
 Clientes previstos: Eventos, Incidencias, Problemas y Service Desk. KB no
 registra problemas o errores conocidos ni decide la aplicabilidad de una
 solución. Accesos emite identidades; la API valida su contexto antes de autorizar.
@@ -28,16 +28,21 @@ Rutas actuales:
 
 | Método y ruta | operationId | Estado |
 |---|---|---|
-| GET `/api/knowledge/v1/articulos/` | `listarArticulos` | #274 (sin `q`, que llega en #275) |
-| POST `/api/knowledge/v1/articulos/` | `crearArticulo` | #274 |
-| GET `/api/knowledge/v1/articulos/{id}/` | `consultarArticulo` | #274 |
-| PATCH `/api/knowledge/v1/articulos/{id}/` | `actualizarArticulo` | #274 |
-| GET `/api/knowledge/v1/soluciones/` | `consultarSoluciones` | Pendiente (#275) |
-| GET `/health/live`, `/health/ready` | `saludProceso`, `saludBaseDatos` | Existente |
+| GET `/api/knowledge/v1/articulos/` | `listarArticulos` | Implementada (#274, `q` de #275) |
+| POST `/api/knowledge/v1/articulos/` | `crearArticulo` | Implementada (#274) |
+| GET `/api/knowledge/v1/articulos/{id}/` | `consultarArticulo` | Implementada (#274) |
+| PATCH `/api/knowledge/v1/articulos/{id}/` | `actualizarArticulo` | Implementada (#274) |
+| POST `/api/knowledge/v1/articulos/{id}/publicar/` | `publicarArticulo` | Implementada |
+| POST `/api/knowledge/v1/articulos/{id}/archivar/` | `archivarArticulo` | Implementada |
+| POST `/api/knowledge/v1/articulos/{id}/usos/` | `registrarUsoArticulo` | Implementada |
+| GET `/api/knowledge/v1/soluciones/` | `consultarSoluciones` | Implementada (#275) |
+| GET `/health/live`, `/health/ready` | `saludProceso`, `saludBaseDatos` | Existente; fuera de DRF |
 | GET `/api/schema/`, `/api/docs/` | — | Esquema runtime y Swagger UI |
 
-El esquema generado documenta el runtime; el contrato de `contracts/knowledge/` sigue siendo
-la referencia y las pruebas comparan ambos.
+Las operaciones de negocio responden 401 sin JWT válido y 403 con él mientras no exista la
+matriz de permisos. El esquema generado documenta el runtime y coincide con el contrato en
+rutas, métodos, campos, enums y códigos; health no aparece en él porque son vistas Django
+fuera de DRF, aunque el contrato las declara (igual que el de Problemas).
 
 ### API de artículos (#274)
 
@@ -53,13 +58,12 @@ la referencia y las pruebas comparan ambos.
   lo omitido se conserva, `categoria: null` quita la categoría y un cuerpo vacío es un 400.
   Publicar, retirar y archivar no se hacen por PATCH. La fila se bloquea durante la edición.
 - **Listado (GET):** orden `actualizado_en` descendente e `id` ascendente; `page` (desde 1) y
-  `page_size` (20 por defecto, máximo 100; un valor mayor se recorta). Página fuera de rango:
+  `page_size` (20 por defecto, máximo 100; un valor mayor es un 400). Página fuera de rango:
   404, salvo la primera página vacía (200). Filtros: `estado` (borrador, publicado, archivado)
   y `categoria` por código local; un código con formato válido pero desconocido devuelve lista
-  vacía y uno con formato inválido es un 400.
-- **Búsqueda `q`:** el contrato la define en el listado, pero llega con la búsqueda full-text
-  en **#275**. Hasta entonces, enviar `q` responde 400 (`campos.q`) en lugar de devolver la
-  lista sin filtrar, que parecería un resultado de búsqueda. `/soluciones/` también es #275.
+  vacía y uno con formato inválido es un 400. Un parámetro desconocido o repetido es un 400.
+- **Búsqueda `q` (#275):** busca en título y contenido; con `q` presente exige texto no
+  blanco de hasta 200 caracteres. `/soluciones/` exige `q` y solo devuelve publicados.
 - **Errores:** siempre `{codigo, detalle, campos?}` (`core/errors.py`): `datos_invalidos` (400),
   `no_encontrado` (404), `estado_no_editable` (409), `servicio_no_disponible` (503 si la BD
   no responde; nunca una lista vacía) y, para estados que el contrato no define, los códigos de
@@ -241,9 +245,9 @@ Team 5 owns this independent knowledge article/category service and its PostgreS
 The [schema and limitations](docs/article-schema.md) cover migration and admin.
 The [evidence and reconciliation](docs/foundations-evidence.md) separates local
 verification, the Knowledge portion of #111/#135/#136 and pending reviews.
-The [proposed contract in #230](https://github.com/help-chair/help-chair/blob/8666c03416c7862e470efaf5c7a273ec32c30087/contracts/knowledge/openapi.yaml)
-is integrated in develop through #230. Article CRUD (#274) is implemented; `q` search and
-`/soluciones/` arrive in #275, and business permission mappings still require agreement.
+The [contract](../../contracts/knowledge/openapi.yaml) is frozen as v1 (1.0.0, #277) on top
+of the #230 v0, matching `SPECTACULAR_SETTINGS["VERSION"]`. Its eight business operations are
+implemented, and business permission mappings still require agreement.
 Access identities remain external references; no other service database is read.
 Planned clients are Events, Incidents, Problems and Service Desk. KB does not
 record problems/known errors or decide applicability. Access issues identities;
@@ -255,7 +259,9 @@ overwrites. Its result describes only the runtime, separately from business desi
 
 Current routes: GET/POST `/api/knowledge/v1/articulos/` and GET/PATCH
 `/api/knowledge/v1/articulos/{id}/` (#274), plus `/health/live`, `/health/ready`,
-`/api/schema/` and `/api/docs/`. `/soluciones/` and the list's `q` search arrive in #275.
+`/api/schema/` and `/api/docs/`, plus POST `.../{id}/publicar/`, `.../{id}/archivar/`,
+`.../{id}/usos/` and GET `/api/knowledge/v1/soluciones/` (which requires `q`). Health is
+declared in both contracts but stays outside DRF, so the runtime export omits it.
 
 Article API (#274): new articles are always drafts (`soporte` audience by default); request
 bodies accept only `titulo`, `contenido`, `categoria` and `visibilidad`, and any other field is
@@ -263,7 +269,7 @@ a 400. PATCH edits drafts only (409 `estado_no_editable` otherwise); an empty bo
 `categoria: null` clears the category. A non-UUID id is a 400, a missing or inaccessible one a
 404. The list is ordered by `actualizado_en` desc and `id` asc, paginated with `page`/`page_size`
 (20 by default, max 100), and filtered by `estado` and `categoria` code (an unknown code returns
-an empty list). Sending `q` returns 400 until #275. Errors always use `{codigo, detalle,
+an empty list); `q` searches title and content (#275). Errors always use `{codigo, detalle,
 campos?}`; an unreachable database is a 503. Authorization lives only in `articles/access.py`:
 Access RS256 JWT verification is active. All production operation mappings remain closed
 until reviewed domain authorization is agreed; a role alone never grants access. Tests use

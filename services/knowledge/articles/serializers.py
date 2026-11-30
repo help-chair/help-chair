@@ -87,6 +87,28 @@ class ArticleReadSerializer(serializers.ModelSerializer):
         extra_kwargs = json_sources(ARTICLE_JSON_FIELDS)
 
 
+# Variantes por estado del contrato (ArticuloBorrador/Publicado/Archivado). Producen el mismo JSON
+# que ArticleReadSerializer; solo precisan en el esquema el estado y los campos no nulos que
+# garantiza cada operación (alta/edición -> borrador, publicar -> publicado, archivar -> archivado).
+@extend_schema_serializer(component_name="ArticuloBorrador")
+class DraftReadSerializer(ArticleReadSerializer):
+    estado = serializers.ChoiceField(choices=["borrador"], source="status", read_only=True)
+
+
+@extend_schema_serializer(component_name="ArticuloPublicado")
+class PublishedReadSerializer(ArticleReadSerializer):
+    estado = serializers.ChoiceField(choices=["publicado"], source="status", read_only=True)
+    categoria = serializers.CharField(source="category_id", read_only=True)
+    autor_id = serializers.UUIDField(source="author_id", read_only=True)
+    publicado_en = serializers.DateTimeField(source="published_at", read_only=True)
+
+
+@extend_schema_serializer(component_name="ArticuloArchivado")
+class ArchivedReadSerializer(ArticleReadSerializer):
+    estado = serializers.ChoiceField(choices=["archivado"], source="status", read_only=True)
+    archivado_en = serializers.DateTimeField(source="archived_at", read_only=True)
+
+
 class ArticleWriteSerializer(serializers.ModelSerializer):
     """Campos editables comunes a alta y edición; rechaza cualquier otro campo del cuerpo."""
 

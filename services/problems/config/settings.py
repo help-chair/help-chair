@@ -93,8 +93,13 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "Help Chair - problems",
     "DESCRIPTION": "API del servicio problems (contrato en contracts/problems/).",
-    "VERSION": "0.1.0",
+    "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # El hook de enums es el predeterminado; el segundo documenta WWW-Authenticate en los 401.
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "core.schemas.document_authentication_challenge",
+    ],
 }
 
 LOGGING = logging_config()

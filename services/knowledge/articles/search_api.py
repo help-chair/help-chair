@@ -6,7 +6,6 @@ from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
     extend_schema,
-    extend_schema_serializer,
 )
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
@@ -15,19 +14,11 @@ from rest_framework.views import APIView
 
 from articles.models import Article
 from articles.search import search_articles
-from articles.serializers import CATEGORY_CODE, ArticleReadSerializer
+from articles.serializers import CATEGORY_CODE, ArticleReadSerializer, PublishedReadSerializer
 from articles.views import ArticleViewSet
 from core.identity import AccessAuthentication, Identity
 from core.pagination import StandardPagination
 from core.schemas import INVALID_DATA, NOT_FOUND, UNAVAILABLE, ErrorSerializer
-
-
-@extend_schema_serializer(component_name="ArticuloPublicado")
-class PublishedReadSerializer(ArticleReadSerializer):
-    estado = serializers.ChoiceField(choices=["publicado"], read_only=True)
-    categoria = serializers.CharField(source="category_id", read_only=True)
-    autor_id = serializers.UUIDField(source="author_id", read_only=True)
-    publicado_en = serializers.DateTimeField(source="published_at", read_only=True)
 
 
 class SolutionsPageSerializer(serializers.Serializer):

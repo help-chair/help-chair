@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from core.errors import Conflict
 from core.filters import filter_by_boolean, filter_by_choices, search_text
 from core.schemas import (
+    BIGINT_PATH_ID,
     IDENTITY_ERRORS,
     INVALID_DATA,
     NOT_FOUND,
@@ -66,10 +67,12 @@ LIST_FILTERS = {
     ),
     retrieve=extend_schema(
         operation_id="getProblema",
+        parameters=[BIGINT_PATH_ID],
         responses={**IDENTITY_ERRORS, 200: ProblemReadSerializer, 404: NOT_FOUND},
     ),
     partial_update=extend_schema(
         operation_id="updateProblema",
+        parameters=[BIGINT_PATH_ID],
         request=ProblemUpdateSerializer,
         responses={
             **IDENTITY_ERRORS,
@@ -80,6 +83,7 @@ LIST_FILTERS = {
     ),
     change_state=extend_schema(
         operation_id="changeProblemaEstado",
+        parameters=[BIGINT_PATH_ID],
         request=StateChangeSerializer,
         responses={
             **IDENTITY_ERRORS,
@@ -151,6 +155,7 @@ class ProblemViewSet(
 
     @extend_schema(
         operation_id="listProblemaIncidentes",
+        parameters=[BIGINT_PATH_ID],
         responses={
             **IDENTITY_ERRORS,
             200: ProblemIncidentReadSerializer(many=True),
@@ -166,6 +171,7 @@ class ProblemViewSet(
 
     @extend_schema(
         operation_id="linkProblemaIncidente",
+        parameters=[BIGINT_PATH_ID],
         request=IncidentLinkSerializer,
         responses={
             **IDENTITY_ERRORS,
@@ -180,7 +186,7 @@ class ProblemViewSet(
                         "incidente_ya_vinculado",
                         value={
                             "codigo": "incidente_ya_vinculado",
-                            "detalle": "INC-1 ya está vinculado a PRB-42.",
+                            "detalle": "1045 ya está vinculado a PRB-42.",
                         },
                         response_only=True,
                         status_codes=["409"],
@@ -211,12 +217,13 @@ class ProblemViewSet(
     @extend_schema(
         operation_id="unlinkProblemaIncidente",
         parameters=[
+            BIGINT_PATH_ID,
             OpenApiParameter(
                 "incidente_id",
                 OpenApiTypes.STR,
                 OpenApiParameter.PATH,
                 description="ID del incidente en el servicio de Incidencias",
-            )
+            ),
         ],
         request=None,
         responses={
@@ -295,10 +302,12 @@ KNOWN_ERROR_SEARCH_FIELDS = ("title", "description", "root_cause", "workaround")
     ),
     retrieve=extend_schema(
         operation_id="getErrorConocido",
+        parameters=[BIGINT_PATH_ID],
         responses={**IDENTITY_ERRORS, 200: KnownErrorReadSerializer, 404: NOT_FOUND},
     ),
     partial_update=extend_schema(
         operation_id="updateErrorConocido",
+        parameters=[BIGINT_PATH_ID],
         request=KnownErrorUpdateSerializer,
         responses={
             **IDENTITY_ERRORS,

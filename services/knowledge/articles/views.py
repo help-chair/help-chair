@@ -27,10 +27,12 @@ from articles.serializers import (
     ArticleCreateSerializer,
     ArticleReadSerializer,
     ArticleUpdateSerializer,
+    DraftReadSerializer,
 )
 from core.errors import Conflict
 from core.filters import filter_by_choices, filter_by_pattern
 from core.schemas import (
+    ARTICLE_ID,
     FORBIDDEN,
     INVALID_DATA,
     NOT_EDITABLE,
@@ -46,8 +48,6 @@ PENDING_SEARCH_PARAM = "q"
 
 # Orden del contrato sin q: actualizado_en descendente, id ascendente.
 ORDERING = ("-updated_at", "id")
-# lookup_value_regex acepta cualquier segmento; el esquema documenta el UUID del contrato.
-ARTICLE_ID = OpenApiParameter("id", OpenApiTypes.UUID, location=OpenApiParameter.PATH)
 
 
 # La identidad se valida antes de aplicar la autorización cerrada de articles.access.
@@ -87,7 +87,7 @@ ARTICLE_ID = OpenApiParameter("id", OpenApiTypes.UUID, location=OpenApiParameter
             )
         ],
         responses={
-            201: ArticleReadSerializer,
+            201: DraftReadSerializer,
             400: INVALID_DATA,
             401: UNAUTHENTICATED,
             403: FORBIDDEN,
@@ -113,7 +113,7 @@ ARTICLE_ID = OpenApiParameter("id", OpenApiTypes.UUID, location=OpenApiParameter
         parameters=[ARTICLE_ID],
         request=ArticleUpdateSerializer,
         responses={
-            200: ArticleReadSerializer,
+            200: DraftReadSerializer,
             400: INVALID_DATA,
             404: NOT_FOUND,
             409: NOT_EDITABLE,

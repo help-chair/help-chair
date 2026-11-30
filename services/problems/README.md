@@ -286,6 +286,11 @@ de #39/PR182 fue actualizado por el [PR223 integrado](https://github.com/help-ch
 el prefijo contractual es `/api/problems/v1`. El merge de develop incorpora ese contrato; la conciliación no modifica sus
 definiciones ni implementa sus endpoints de negocio.
 Conservar IDs int64, referencias externas de texto, estados y campos acordados.
+Desde #277 el contrato es v1 (`info.version` 1.0.0, igual que
+`SPECTACULAR_SETTINGS["VERSION"]`) y el esquema runtime coincide con él en rutas, métodos,
+campos, enums, códigos y cabeceras. La única diferencia esperada es health: el contrato lo
+declara igual que el de Knowledge, pero son vistas Django fuera de DRF y la exportación no
+las incluye.
 Admin y health no acreditan CRUD/JWT implementados.
 
 make openapi exige OPENAPI_OUTPUT fuera de contracts y rechaza sobrescribir el

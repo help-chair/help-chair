@@ -1,13 +1,15 @@
 openapi: 3.0.3
 info:
   title: Help Chair - Base de Conocimiento
-  version: 0.1.0
+  version: 1.0.0
   description: |
-    Borrador único #112/#134. Convenciones propuestas, pendientes de revisión
+    Contrato v1 (1.0.0, #277) sobre #112/#134. Convenciones pendientes de revisión
     de consumidores y CODEOWNERS; no son acuerdos aprobados ni certificación ITIL.
-    El modelo de referencia está en PR #228, commit 4f8573d, aún sin integrar.
-    Las operaciones de negocio son previstas: no hay CRUD, búsqueda ni JWT de KB
-    implementados por este contrato. Las rutas health existen en el código.
+    El modelo de referencia es el del PR #228 (commit 4f8573d), ya integrado.
+    Las ocho operaciones de negocio están implementadas y validan el JWT de Accesos,
+    pero su acceso sigue cerrado (401 sin JWT válido, 403 con él) hasta acordar la
+    matriz de permisos con Accesos: x-implementation-status
+    implementada-acceso-denegado-sin-matriz. Las rutas health existen y son públicas.
     El prefijo /api/knowledge/v1 se propone para el proxy de Frontend/Plataforma.
     La categoría pertenece a KB, no al catálogo/clasificación de Eventos.
     Referencias externas por ID, sin FK entre servicios. Estado y audiencia son
@@ -28,7 +30,7 @@ x-open-decisions:
   - Aplicabilidad, selección de soluciones y timeout pendientes de Eventos.
 tags:
   - name: articulos
-    description: Operaciones previstas; búsqueda textual futura sobre título/contenido.
+    description: Borradores, publicación, archivo, búsqueda textual y usos de artículos.
   - name: soluciones
     description: Candidatos para Eventos; no demuestra solución aplicable o fácil.
   - name: salud
@@ -39,7 +41,7 @@ paths:
       tags: [articulos]
       operationId: listarArticulos
       summary: Listar y buscar artículos accesibles
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         q busca en título y contenido; categoría usa código local. Con q omitido
         lista; con q presente exige al menos un carácter no blanco. No promete
@@ -74,7 +76,7 @@ paths:
       tags: [articulos]
       operationId: crearArticulo
       summary: Crear un borrador
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         Requiere autorización editorial pendiente de acuerdo con Accesos.
         Un cuerpo vacío crea un borrador incompleto; estado inicial borrador,
@@ -117,7 +119,7 @@ paths:
       tags: [articulos]
       operationId: consultarArticulo
       summary: Consultar un artículo por UUID
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         UUID canónico, no alias KB-028. Se propone 404 tanto para inexistente como
         para recurso fuera de la audiencia autorizada, sin revelar su existencia.
@@ -143,13 +145,13 @@ paths:
       tags: [articulos]
       operationId: actualizarArticulo
       summary: Editar campos de un borrador
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         Propuesta conservadora: solo borrador y editor autorizado. Un campo
         omitido se conserva; null solo elimina la categoría. Cuerpo vacío inválido.
         Autor, identidad, estado y fechas son inmutables por esta operación.
-        Publicar/retirar/archivar y su máquina de estados requieren un acuerdo
-        editorial posterior; no se implementan ni se simulan con PATCH.
+        Publicar y archivar son operaciones propias (publicarArticulo,
+        archivarArticulo); no se simulan con PATCH.
         Editar un publicado/archivado devuelve 409. Sin control de versión
         implementado, no se promete protección frente a actualizaciones perdidas.
       requestBody:
@@ -181,7 +183,7 @@ paths:
       tags: [articulos]
       operationId: publicarArticulo
       summary: Publicar un borrador válido (propuesta editorial)
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         Propuesta #261, no acuerdo de consumidores. Cuerpo ausente o JSON vacío;
         no admite parámetros de consulta ni propiedades. UUID mal formado da400.
@@ -222,7 +224,7 @@ paths:
       tags: [articulos]
       operationId: archivarArticulo
       summary: Archivar conservando identidad (propuesta editorial)
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         Propuesta #261 pendiente de consumidores y matriz. Misma identidad,
         dependencia315 y alcance editorial soporte que publicar. Cuerpo ausente o
@@ -257,7 +259,7 @@ paths:
       tags: [soluciones]
       operationId: consultarSoluciones
       summary: Consultar candidatos para la auto-respuesta de Eventos
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         q es obligatorio. Devuelve candidatos publicados que el usuario final
         está autorizado a consultar. Una llamada de servicio no amplía audiencia.
@@ -299,7 +301,7 @@ paths:
       tags: [articulos]
       operationId: registrarUsoArticulo
       summary: Confirmar explícitamente un uso
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         Propuesta #263 pendiente de consumidores; requiere autenticación315,
         persistencia383 y matriz explícita todavía no acordada. Sin query.

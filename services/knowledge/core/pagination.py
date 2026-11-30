@@ -27,6 +27,12 @@ class StandardPagination(PageNumberPagination):
             raise ValidationError(errors)
         return super().paginate_queryset(queryset, request, view)
 
+    def get_paginated_response_schema(self, schema):
+        # La respuesta siempre incluye las cuatro claves (next/previous en null si no hay).
+        paginated = super().get_paginated_response_schema(schema)
+        paginated["required"] = ["count", "next", "previous", "results"]
+        return paginated
+
     def get_schema_operation_parameters(self, view):
         parameters = super().get_schema_operation_parameters(view)
         limits = {

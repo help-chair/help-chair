@@ -14,9 +14,14 @@ from rest_framework.response import Response
 
 from articles.editorial import transition_article
 from articles.models import Article
-from articles.serializers import ARTICLE_JSON_FIELDS, ArticleReadSerializer
+from articles.serializers import (
+    ARTICLE_JSON_FIELDS,
+    ArchivedReadSerializer,
+    ArticleReadSerializer,
+    PublishedReadSerializer,
+)
 from core.identity import AccessAuthentication, Identity
-from core.schemas import INVALID_DATA, NOT_FOUND, UNAVAILABLE, ErrorSerializer
+from core.schemas import ARTICLE_ID, INVALID_DATA, NOT_FOUND, UNAVAILABLE, ErrorSerializer
 
 OPERATIONS = {"publish": "articles.publish", "archive": "articles.archive"}
 ERRORS = {
@@ -99,8 +104,13 @@ class EditorialActions:
 
     @extend_schema(
         operation_id="publicarArticulo",
+        parameters=[ARTICLE_ID],
         request=EditorialInput,
-        responses={200: ArticleReadSerializer, 409: OpenApiResponse(ErrorSerializer), **ERRORS},
+        responses={
+            200: PublishedReadSerializer,
+            409: OpenApiResponse(ErrorSerializer),
+            **ERRORS,
+        },
         extensions={"x-implementation-status": "implementada-acceso-denegado-sin-matriz"},
     )
     @action(
@@ -115,8 +125,9 @@ class EditorialActions:
 
     @extend_schema(
         operation_id="archivarArticulo",
+        parameters=[ARTICLE_ID],
         request=EditorialInput,
-        responses={200: ArticleReadSerializer, **ERRORS},
+        responses={200: ArchivedReadSerializer, **ERRORS},
         extensions={"x-implementation-status": "implementada-acceso-denegado-sin-matriz"},
     )
     @action(

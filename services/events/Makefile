@@ -1,10 +1,11 @@
 # Servicio: events
 # Funciona con uv (recomendado) o, si no está instalado, con venv + pip automáticamente.
-SERVICE   := events
-PORT      ?= 8001
-IMAGE     ?= ghcr.io/help-chair/hc-$(SERVICE)
-TAG       ?= dev
-CONTAINER ?= podman
+SERVICE   	:= events
+PORT      	?= 8001
+IMAGE     	?= ghcr.io/help-chair/hc-$(SERVICE)
+TAG       	?= dev
+CONTAINER 	?= podman
+EVENTS_URL 	?= http://127.0.0.1:8001
 
 ifeq ($(OS),Windows_NT)
   MODE      := venv+pip
@@ -24,7 +25,8 @@ else
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help setup run migrate makemigrations test lint format build seed openapi contracts-check lock clean worker test-integration
+.PHONY: help setup run migrate makemigrations test lint format build seed openapi contracts-check \
+				lock clean worker test-integration smoke test-e2e smoke-k8s
 
 help: ## Muestra esta ayuda
 	@echo "Servicio $(SERVICE) · modo: $(MODE)"
@@ -73,8 +75,17 @@ openapi: ## Exporta el contrato a contracts/$(SERVICE)/openapi.yaml
 worker: ## Entrega las salidas pendientes (modo deferred) en bucle
 	$(PYTHON) manage.py retry_routing --loop
 
+smoke: ## Verifica /health/ready y registra un evento de ejemplo (EVENTS_URL=...)
+	EVENTS_URL=${EVENTS_URL} python3 scripts/smoke.py
+
+test-e2e: ## Una prueba por regla contra el compose (make up antes)
+	INTEGRATION=1 EVENTS_URL=$(EVENTS_URL) $(PYTHON) -m pytest tests/test_rules_e2e.py -m integration --no-cov
+
 contracts-check:
 	$(RUN) openapi-spec-validator ../../contracts/events/openapi.yaml
+
+smoke-k8s: ## Smoke contra un namespace (SMOKE_NAMESPACE=empresa-demo)
+	./scripts/smoke-k8s.sh
 
 test-integration: ## Pruebas contra los servicios de podman compose (make up antes)
 	INTEGRATION=1 $(PYTHON) -m pytest -m integration --no-cov

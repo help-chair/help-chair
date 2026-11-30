@@ -12,6 +12,12 @@ from .event import (
     EventPageSerializer,
     EventReadSerializer,
 )
+from .knowledge import (
+    EventKbResponseSerializer,
+    KbSolutionSerializer,
+    KbSurveyAnswerSerializer,
+    KbSurveySerializer,
+)
 from .lifecycle import (
     AllowedTransitionsSerializer,
     EventHistoryEntrySerializer,
@@ -31,6 +37,7 @@ __all__ = [
     "EventDetailSerializer",
     "EventHistoryEntrySerializer",
     "EventHistoryPageSerializer",
+    "EventKbResponseSerializer",
     "EventNotificationPageSerializer",
     "EventNotificationReadSerializer",
     "EventNotificationSerializer",
@@ -39,6 +46,9 @@ __all__ = [
     "EventReadSerializer",
     "EventTransitionSerializer",
     "EventUpdateSerializer",
+    "KbSolutionSerializer",
+    "KbSurveyAnswerSerializer",
+    "KbSurveySerializer",
     "contract_required_postprocessing",
     "nullable_text",
 ]

@@ -75,6 +75,7 @@ Work **only inside this folder**. If you must change another one, open a separat
 | `PATCH /api/v1/events/{id}` | `events` | Reclasifica y asigna; requiere JWT con `tickets:atender`. |
 | `POST /api/v1/events/{id}/transitions` | `events` | Cambia el estado; requiere JWT con `tickets:atender`. |
 | `GET /api/v1/events/{id}/transitions` | `events` | Lista las transiciones permitidas. |
+| `POST /api/v1/events/{id}/kb-survey` | `events` | Responde la encuesta de la regla 2; requiere el JWT de quien reportó el evento. |
 | `GET /api/v1/events/notifications` | `events` | Lista las notificaciones del usuario autenticado. |
 | `PATCH /api/v1/events/notifications/{id}` | `events` | Marca como leída una notificación propia. |
 | `/api/schema/`, `/api/docs/` | `config` | Esquema OpenAPI y Swagger UI (drf-spectacular). |
@@ -194,3 +195,119 @@ Configuración: `ACCESS_EVENTS_STREAM`, `ACCESS_EVENTS_SUBJECT`, `ACCESS_EVENTS_
 `ACCESS_EVENTS_BATCH_SIZE`, `ACCESS_EVENTS_FETCH_TIMEOUT_SECONDS`, `LOGIN_FAILED_THRESHOLD` y
 `LOGIN_FAILED_WINDOW_SECONDS`. El servicio no crea ni modifica el stream del broker.
 
+### Regla 2: auto-respuesta con la Base de Conocimiento
+
+Muchos eventos de usuario ya tienen una solución conocida. La regla 2 responde con el artículo
+de la KB y envía una encuesta; si al usuario no le sirve, el evento sigue la clasificación normal.
+
+**Cuándo aplica.** Al registrar un evento nuevo (no en duplicados) que cumple todo lo siguiente:
+
+- `origin = USER` y llega con el JWT del propio usuario (sin `tickets:atender`). Un evento
+  anónimo o registrado por un agente no consulta la KB, porque la KB filtra los artículos por la
+  identidad de quien pregunta y no admite el token de servicio.
+- **Dificultad fácil:** la prioridad calculada está en `KB_EASY_PRIORITIES` (por defecto `P3`
+  y `P4`) o el evento no tiene prioridad. Los artículos de la KB no tienen campo de dificultad,
+  por eso Eventos la deduce de la prioridad del evento.
+- El motor de reglas confirma la regla 2. La regla 4 (seguridad) conserva su precedencia.
+- `USE_REAL_KB=true` y la KB devuelve un artículo publicado con contenido para el título del
+  evento (`GET /api/knowledge/v1/soluciones/?q=<título>&page_size=1`).
+
+**Flujo.**
+
+1. Eventos consulta la KB con un tiempo límite de `KB_TIMEOUT_SECONDS` (2 s).
+2. Si la KB no responde a tiempo, falla o no tiene artículo, el evento continúa con la
+   clasificación normal (reglas 4 a 9) y el historial anota el motivo.
+3. Si hay artículo, la respuesta del `POST /events` incluye el bloque `kb_response` con la
+   sección «Solución» del artículo (o todo el contenido si no tiene esa sección) y la encuesta.
+   El evento queda en `NEW` y **no se enruta** mientras la encuesta espera respuesta, aunque
+   lleguen duplicados.
+4. El usuario responde la encuesta: «me sirvió» cierra el evento con `KB_RESOLVED`; «no me
+   sirvió» lo devuelve a la clasificación normal.
+5. Si nadie responde en `KB_SURVEY_TIMEOUT_HOURS` (48 h), el evento se cierra con `KB_RESOLVED`.
+   Lo hace el worker `retry_routing`, que ya corre en el compose; no hace falta un proceso nuevo.
+
+**Bloque `kb_response`** (también aparece en `GET /events/{id}`; se omite si no hubo
+auto-respuesta):
+
+```json
+"kb_response": {
+  "status": "AWAITING_FEEDBACK",
+  "responded_at": "2026-11-29T18:00:00Z",
+  "solution": {
+    "article_ref": "10900000-0000-4000-8000-000000000002",
+    "title": "No puedo conectarme a la VPN",
+    "content": "1. Cierra el cliente de VPN.\n2. Vuelve a iniciar sesión.",
+    "author_ref": "00000000-0000-4000-8000-000000000109"
+  },
+  "survey": {
+    "question": "¿Te sirvió esta solución?",
+    "expires_at": "2026-12-01T18:00:00Z",
+    "answered_at": null,
+    "resolved": null
+  },
+  "usage_registered": true
+}
+```
+
+| `status` | Significado |
+|---|---|
+| `AWAITING_FEEDBACK` | Solución entregada; la encuesta espera respuesta |
+| `RESOLVED` | El usuario respondió «me sirvió»; el evento se cerró con `KB_RESOLVED` |
+| `NOT_RESOLVED` | El usuario respondió «no me sirvió»; el evento volvió a la clasificación |
+| `EXPIRED` | La encuesta venció sin respuesta; el evento se cerró si seguía en `NEW` |
+
+**Responder la encuesta:** `POST /api/v1/events/{id}/kb-survey` con `{"resolved": true}` o
+`{"resolved": false}` y el JWT de quien reportó el evento. Devuelve el evento actualizado.
+
+| Código | Cuándo |
+|---|---|
+| `200` | Respuesta registrada |
+| `401` | Falta el JWT o no es válido |
+| `403` | El JWT no es de quien reportó el evento (tampoco puede un agente) |
+| `404` | El evento no existe |
+| `409` (`kb_survey_not_pending`) | No hay encuesta pendiente: ya se respondió, venció, el evento no tuvo auto-respuesta o un agente ya lo tomó |
+| `422` | Falta `resolved` o no es booleano |
+
+**Uso del artículo.** Después del commit, Eventos registra el uso en la KB
+(`POST /api/knowledge/v1/articulos/{id}/usos/`) con el JWT del usuario e
+`interaccion_id` = id del evento, así que repetirlo no duplica el registro. Si falla, queda en
+`usage_error` y se reintenta cuando el usuario responde la encuesta. Eventos nunca guarda el JWT.
+
+**Historial.** Queda constancia con `rule_code = R2`: la auto-respuesta (`ROUTING`, con el
+artículo y su autor), la falla de la KB (`SYSTEM`), «no me sirvió» (`NOTE`) y el cierre por
+encuesta o vencimiento (`STATE_CHANGE`).
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `USE_REAL_KB` | `false` | Interruptor de la regla 2. Con `false` no se consulta la KB y todo sigue la clasificación normal |
+| `KNOWLEDGE_URL` | vacío | URL base de la KB, p. ej. `http://knowledge:8006` |
+| `KB_TIMEOUT_SECONDS` | `2` | Tiempo límite de cada llamada a la KB |
+| `KB_EASY_PRIORITIES` | `P3,P4` | Prioridades que cuentan como dificultad fácil (sin prioridad también cuenta) |
+| `KB_SURVEY_TIMEOUT_HOURS` | `48` | Horas antes de cerrar una encuesta sin respuesta |
+
+**Pruebas.**
+
+- `tests/test_kb_auto_response.py` y `tests/test_kb_client.py`: flujo completo y cliente HTTP
+  contra la KB simulada de `tests/fake_kb.py`, que sigue `contracts/knowledge/openapi.yaml`.
+- `tests/test_kb_real.py`: con red real. Siempre corre la prueba del tiempo límite con un servidor
+  TCP local que nunca responde. Las pruebas contra la KB real necesitan `INTEGRATION=1` y la KB
+  levantada (`make up`); la del artículo publicado necesita además `KB_USER_JWT` (token de un
+  usuario final emitido por Accesos) y `KB_QUERY` (texto que coincide con un artículo publicado):
+
+```powershell
+$env:INTEGRATION = "1"; $env:KB_USER_JWT = "<jwt>"; $env:KB_QUERY = "vpn"
+uv run pytest -m integration tests/test_kb_real.py
+```
+
+**Dependencias y límites.**
+
+- La KB debe habilitar para el usuario final las operaciones de consultar soluciones y registrar
+  usos. Mientras responda `403` (u otro error), la regla 2 no se aplica y los eventos siguen la
+  clasificación normal.
+- El tiempo límite se aplica a cada fase de la llamada (conexión y lectura). La consulta ocurre
+  dentro de la transacción del registro, así que el `POST /events` puede tardar hasta ese límite.
+
+**Código:** `events/services/kb_response.py` (regla 2, encuesta y vencimiento),
+`events/clients/knowledge.py` (cliente de la KB), `events/models/knowledge.py` (tabla
+`event_kb_response`, migración `0009_kb_auto_response`), `events/views/knowledge.py` (encuesta) y
+la condición de dificultad en `events/rules.py`.

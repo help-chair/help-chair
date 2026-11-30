@@ -3,6 +3,7 @@ from django.urls import path  # noqa: F401
 from .views import (
     EventDetailView,
     EventHistoryView,
+    EventKbSurveyView,
     EventListCreateView,
     EventNotificationDetailView,
     EventNotificationListView,
@@ -23,4 +24,5 @@ urlpatterns = [
     path("events/<uuid:id>", EventDetailView.as_view(), name="event-detail"),
     path("events/<uuid:id>/transitions", EventTransitionsView.as_view(), name="event-transitions"),
     path("events/<uuid:id>/history", EventHistoryView.as_view(), name="event-history"),
+    path("events/<uuid:id>/kb-survey", EventKbSurveyView.as_view(), name="event-kb-survey"),
 ]

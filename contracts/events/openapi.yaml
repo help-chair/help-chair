@@ -358,6 +358,66 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Evento no encontrado
+  /events/{id}/kb-survey:
+    post:
+      operationId: answerEventKbSurvey
+      description: Respuesta del usuario a la encuesta de la regla 2. resolved=true
+        cierra el evento con KB_RESOLVED; resolved=false lo devuelve a la clasificación
+        normal.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbSurveyAnswer'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventRead'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Solo quien reportó el evento responde
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Evento no encontrado
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: El evento no tiene una encuesta pendiente
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
   /events/{id}/transitions:
     get:
       operationId: listAllowedTransitions
@@ -861,6 +921,10 @@ components:
           type: string
           readOnly: true
           nullable: true
+        kb_response:
+          allOf:
+          - $ref: '#/components/schemas/EventKbResponse'
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -1032,6 +1096,44 @@ components:
       required:
       - count
       - results
+    EventKbResponse:
+      type: object
+      properties:
+        status:
+          enum:
+          - AWAITING_FEEDBACK
+          - RESOLVED
+          - NOT_RESOLVED
+          - EXPIRED
+          type: string
+          description: |-
+            * `AWAITING_FEEDBACK` - Esperando la encuesta
+            * `RESOLVED` - Me sirvió
+            * `NOT_RESOLVED` - No me sirvió
+            * `EXPIRED` - Encuesta vencida
+          x-spec-enum-id: c6a25591a031a9c5
+          readOnly: true
+        responded_at:
+          type: string
+          format: date-time
+          readOnly: true
+        solution:
+          allOf:
+          - $ref: '#/components/schemas/KbSolution'
+          readOnly: true
+        survey:
+          allOf:
+          - $ref: '#/components/schemas/KbSurvey'
+          readOnly: true
+        usage_registered:
+          type: boolean
+          readOnly: true
+      required:
+      - responded_at
+      - solution
+      - status
+      - survey
+      - usage_registered
     EventListItem:
       type: object
       properties:
@@ -1391,6 +1493,10 @@ components:
           type: string
           readOnly: true
           nullable: true
+        kb_response:
+          allOf:
+          - $ref: '#/components/schemas/EventKbResponse'
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -1594,6 +1700,58 @@ components:
           type: boolean
       required:
       - read
+    KbSolution:
+      type: object
+      properties:
+        article_ref:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        content:
+          type: string
+          readOnly: true
+        author_ref:
+          type: string
+          readOnly: true
+          nullable: true
+      required:
+      - article_ref
+      - author_ref
+      - content
+      - title
+    KbSurvey:
+      type: object
+      properties:
+        question:
+          type: string
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        answered_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        resolved:
+          type: boolean
+          readOnly: true
+          nullable: true
+      required:
+      - answered_at
+      - expires_at
+      - question
+      - resolved
+    KbSurveyAnswer:
+      type: object
+      properties:
+        resolved:
+          type: boolean
+      required:
+      - resolved
   securitySchemes:
     apiKeyAuth:
       type: apiKey

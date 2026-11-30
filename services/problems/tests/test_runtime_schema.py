@@ -110,3 +110,12 @@ def test_known_error_response_matches_the_contract(runtime, contract):
     expected = contract["components"]["schemas"]["ErrorConocido"]
     assert set(declared["properties"]) == set(expected["properties"])
     assert set(declared["required"]) == set(expected["required"])
+
+
+def test_proposed_unlink_conflict_keeps_current_error_shape(runtime, contract):
+    response = _operations(runtime)["unlinkProblemaIncidente"]["responses"]["409"]
+    assert "Propuesta #258" in response["description"]
+    assert response["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/Error"
+    }
+    assert contract["components"]["schemas"]["Error"]["properties"]["codigo"]["type"] == "string"

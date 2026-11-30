@@ -2,7 +2,7 @@
 
 Contribución parcial de #41: agrega el almacenamiento local de patrones,
 episodios y pertenencias a incidentes. No ejecuta detección ni crea problemas
-automáticamente; el registro operativo se entregará por separado.
+automáticamente; el [registro operativo](registration.md) se documenta por separado.
 
 `RegisteredPattern` identifica empresa, política y servicio. Cada `ProblemEpisode`
 referencia un `Problem` local exclusivo, conserva sus parámetros de apertura y
@@ -16,8 +16,8 @@ No se añade manejo HTTP de ese error en esta contribución.
 
 Estas restricciones no validan por sí solas la coherencia de empresa/servicio
 entre observación, patrón y vínculo, el orden temporal, la numeración consecutiva
-ni los parámetros de detección. El futuro registro debe validar esas reglas y
-serializar escrituras; no deben atribuirse al esquema garantías adicionales.
+ni los parámetros de detección. Esas reglas y la serialización corresponden al
+registro; no deben atribuirse al esquema garantías adicionales.
 
 La migración `recurrence.0002` depende de `recurrence.0001` y de
 `problems.0002_english_identifiers`; crea únicamente las tres tablas y sus

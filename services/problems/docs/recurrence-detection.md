@@ -5,6 +5,10 @@ no crea problemas, episodios ni vínculos. La política propuesta `exact-service
 agrupa por igualdad exacta del servicio afectado, sin normalizar mayúsculas.
 No acredita una causa raíz común ni un acuerdo operativo de consumidores.
 
+El [registro local #41](registration.md) es una operación separada: recalcula esta
+proyección bajo el mismo bloqueo y registra problemas/episodios/vínculos atómicamente.
+No importa ni confía en el archivo JSON de candidatos como evidencia externa.
+
 El operador suministra empresa, umbral N, ventana T en días, política y corte UTC
 explícitos. No hay N/T predeterminados ni se configura un scheduler.
 La ventana es `(as_of - T, as_of]` según fecha de alta del incidente; también

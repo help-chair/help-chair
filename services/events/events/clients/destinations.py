@@ -78,26 +78,7 @@ class RequestsClient(BaseClient):
         }
 
 
-class AccessClient(BaseClient):
-    """PROPUESTA: Accesos aún no expone un endpoint de recepción de eventos de seguridad."""
-
-    destination = Destination.ACCESS
-    path = "/api/access/v1/security-events/"
-
-    def build_payload(self, event, rule_code):
-        return {
-            "source_event_id": str(event.pk),
-            "title": event.title[:200],
-            "message": event.message,
-            "priority": event.priority or None,
-            "user_ref": event.reporter_ref or None,
-            "occurrence_count": event.occurrence_count,
-            "payload": event.payload,
-        }
-
-
 _CLIENTS = {
-    Destination.ACCESS: AccessClient,
     Destination.REQUESTS: RequestsClient,
     Destination.INCIDENTS: IncidentsClient,
     Destination.PROBLEMS: ProblemsClient,

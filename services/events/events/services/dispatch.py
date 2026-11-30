@@ -39,7 +39,6 @@ CATEGORY = {
 # Destinos del motor que salen a otro servicio.
 # Regla 8 (CHANGE) -> Peticiones; regla 9 (MANUAL_TRIAGE) -> Incidencias.
 ROUTABLE = {
-    rules.Destination.ACCESS: Destination.ACCESS,
     rules.Destination.REQUEST: Destination.REQUESTS,
     rules.Destination.CHANGE: Destination.REQUESTS,
     rules.Destination.INCIDENT: Destination.INCIDENTS,
@@ -82,15 +81,22 @@ def dispatch_event(event_id, *, send=True):
 def deliver(routing, *, client=None):
     """Un intento de entrega. Deja SENT, PENDING o TRIAGE con el motivo."""
     event = routing.event
-    client = client or get_client(routing.destination)
     routing.attempts += 1
     routing.last_attempt_at = timezone.now()
+    error = None
     try:
+        client = client or get_client(routing.destination)
         result = client.create(event, rule_code=routing.rule_code)
     except DestinationError as exc:
-        give_up = not exc.retryable or routing.attempts >= settings.ROUTING_MAX_ATTEMPTS
+        error = exc
+    except Exception as exc:  # un error inesperado no debe bloquear la cola
+        logger.exception("event_routing_unexpected", extra={"event_id": str(event.pk)})
+        error = DestinationError(f"{type(exc).__name__}: {exc}", retryable=False)
+
+    if error is not None:
+        give_up = not error.retryable or routing.attempts >= settings.ROUTING_MAX_ATTEMPTS
         routing.status = RoutingStatus.TRIAGE if give_up else RoutingStatus.PENDING
-        routing.last_error = str(exc)[:500]
+        routing.last_error = str(error)[:500]
         description = (
             f"{routing.rule_code}: no se pudo entregar a {routing.destination} "
             f"({routing.status}): {routing.last_error}"
@@ -137,6 +143,7 @@ def retry_pending(limit=50) -> int:
         EventRouting.objects.filter(status=RoutingStatus.PENDING)
         .filter(Q(last_attempt_at__isnull=True) | Q(last_attempt_at__lte=cutoff))
         .exclude(event__state__in=TERMINAL_STATES)
+        .exclude(destination=Destination.ACCESS)
         .order_by(F("last_attempt_at").asc(nulls_first=True), "id")
         .values_list("pk", flat=True)[:limit]
     )
@@ -181,3 +188,11 @@ def schedule_dispatch(event_id):
             logger.exception("event_dispatch_failed", extra={"event_id": str(event_id)})
 
     transaction.on_commit(run)
+
+
+def requeue_triage(destination=None) -> int:
+    """Devuelve a PENDING los envíos en TRIAGE (p. ej. tras arreglar la configuración)."""
+    qs = EventRouting.objects.filter(status=RoutingStatus.TRIAGE)
+    if destination:
+        qs = qs.filter(destination=destination)
+    return qs.update(status=RoutingStatus.PENDING, attempts=0, last_error="", last_attempt_at=None)

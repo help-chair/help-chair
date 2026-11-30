@@ -5,7 +5,7 @@ import time
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
-from events.services.dispatch import retry_pending
+from events.services.dispatch import requeue_triage, retry_pending
 
 logger = logging.getLogger(__name__)
 
@@ -17,8 +17,12 @@ class Command(BaseCommand):
         parser.add_argument("--limit", type=int, default=50)
         parser.add_argument("--loop", action="store_true", help="Corre hasta recibir SIGTERM")
         parser.add_argument("--interval", type=float, default=5.0)
+        parser.add_argument("--requeue-triage", action="store_true", help="Reencola TRIAGE y sale")
 
     def handle(self, *args, **options):
+        if options["requeue_triage"]:
+            self.stdout.write(f"Reencoladas: {requeue_triage()}")
+            return
         if not options["loop"]:
             self.stdout.write(f"Reintentadas: {retry_pending(options['limit'])}")
             return

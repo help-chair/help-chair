@@ -18,6 +18,8 @@ from ..models import (
     Event,
     EventOrigin,
     EventRouting,
+    KbAutoResponse,
+    KbResponseStatus,
     RoutingStatus,
 )
 from .classification import resolve_recurrence
@@ -66,6 +68,10 @@ def dispatch_event(event_id, *, send=True):
     except Event.DoesNotExist:
         return None
     if event.state in TERMINAL_STATES:
+        return None
+    if KbAutoResponse.objects.filter(
+        event=event, status=KbResponseStatus.AWAITING_FEEDBACK
+    ).exists():
         return None
     decision = rules.evaluate(to_rule_event(event))
     destination = ROUTABLE.get(decision.destination)

@@ -46,6 +46,7 @@ class Event:
     requires_action: bool = False
     category: Category | None = None
     kb_solution_author: str | None = None
+    easy_difficulty: bool = False
     repetitions: int = 0
     threshold: int = 3
     security_exception: bool = False
@@ -81,7 +82,7 @@ RULES: dict[int, Rule] = {
         ),
         Rule(
             2,
-            lambda e: e.origin == Origin.USER and bool(e.kb_solution_author),
+            lambda e: e.origin == Origin.USER and bool(e.kb_solution_author) and e.easy_difficulty,
             Destination.SOLUTION_AUTHOR,
             EventType.INFORMATIVE,
         ),

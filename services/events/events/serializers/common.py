@@ -77,6 +77,7 @@ REQUIRED_BY_COMPONENT = {
         "read_at",
     ],
     "EventNotificationPage": ["count", "results"],
+    "KbSurveyAnswer": ["resolved"],
 }
 
 
@@ -93,6 +94,7 @@ def contract_required_postprocessing(result, generator, request, public):
         ("/events/{id}", "get"): [],
         ("/events/{id}", "patch"): [{"bearerAuth": []}],
         ("/events/{id}/history", "get"): [],
+        ("/events/{id}/kb-survey", "post"): [{"bearerAuth": []}],
         ("/events/{id}/transitions", "get"): [],
         ("/events/{id}/transitions", "post"): [{"bearerAuth": []}],
         ("/events/notifications", "get"): [{"bearerAuth": []}],

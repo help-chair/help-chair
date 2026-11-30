@@ -219,3 +219,10 @@ ROUTING_RETRY_DELAY = env.int("ROUTING_RETRY_DELAY", default=30)  # segundos ent
 SERVICE_JWT = env("SERVICE_JWT", default="")
 SERVICE_ACCOUNT_EMAIL = env("SERVICE_ACCOUNT_EMAIL", default="")
 SERVICE_ACCOUNT_PASSWORD = env("SERVICE_ACCOUNT_PASSWORD", default="")
+
+# --- Regla 2: auto-respuesta con la Base de Conocimiento (USE_REAL_KB=false: no se consulta) ---
+USE_REAL_KB = env.bool("USE_REAL_KB", default=False)
+KNOWLEDGE_URL = env("KNOWLEDGE_URL", default="")
+KB_TIMEOUT_SECONDS = env.float("KB_TIMEOUT_SECONDS", default=2.0)
+KB_EASY_PRIORITIES = env.list("KB_EASY_PRIORITIES", default=["P3", "P4"])
+KB_SURVEY_TIMEOUT_HOURS = env.int("KB_SURVEY_TIMEOUT_HOURS", default=48)

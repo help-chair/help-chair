@@ -13,6 +13,7 @@ from ..models import (
 )
 from ..models.choices import ClosureCode, Destination
 from .common import nullable_text
+from .knowledge import EventKbResponseSerializer
 
 
 def _routings(instance):
@@ -116,6 +117,7 @@ class EventReadSerializer(serializers.ModelSerializer):
     state_reason = serializers.CharField(read_only=True, allow_null=True, required=False)
     fingerprint = serializers.CharField(min_length=64, max_length=64, read_only=True)
     occurrence_count = serializers.IntegerField(min_value=1, read_only=True)
+    kb_response = EventKbResponseSerializer(read_only=True, required=False)
 
     class Meta:
         model = Event
@@ -148,6 +150,7 @@ class EventReadSerializer(serializers.ModelSerializer):
             "closed_at",
             "closure_code",
             "state_reason",
+            "kb_response",
             "created_at",
             "updated_at",
         ]
@@ -167,6 +170,8 @@ class EventReadSerializer(serializers.ModelSerializer):
         data["assigned_group_ref"] = nullable_text(instance.assigned_group_ref)
         data["closure_code"] = nullable_text(instance.closure_code)
         data["state_reason"] = nullable_text(instance.state_reason)
+        if data.get("kb_response") is None:
+            data.pop("kb_response", None)
         return data
 
 

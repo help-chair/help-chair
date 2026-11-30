@@ -192,6 +192,7 @@ def test_list_query_constraints_match_view_validation(generated_schema):
         ("/events/{id}/transitions", "post", {"200", "401", "403"}),
         ("/events/notifications", "get", {"200", "401"}),
         ("/events/notifications/{id}", "patch", {"200", "401", "404"}),
+        ("/events/{id}/kb-survey", "post", {"200", "401", "403", "404", "409", "422"}),
     ],
 )
 def test_issue_response_codes(generated_schema, path, method, expected_codes):

@@ -23,7 +23,7 @@
 |---|---|---|---|---|
 | 1 | Evento de sistema | Informativo | Solo registro | Un evento informativo no necesita gestión, solo queda como bitácora y se cierra solo, sin intervención. |
 | 2 | Lo dispara un usuario y hay solución en la KB | Informativo | El autor de dicha solución | Es autoservicio con la base de conocimiento; se le entrega al usuario la solución ya redactada. Si la encuesta dice "no resolvió", el evento se redirige al autor de la solución. |
-| 3 | Advertencia bajo el umbral de recurrencia | Advertencia | Eventos | Advertencia aislada o poco frecuente: se registra y suma a un contador. Si supera el umbral (N veces en T días), se reevalúa y pasa a Problemas (regla 7). |
+| 3 | Advertencia bajo el umbral de recurrencia | Advertencia | Eventos | Advertencia aislada o poco frecuente: se registra y suma a un contador. Al cruzar el umbral (N veces en T días), publica `event.threshold_reached` por el outbox; la regla 7 reevalúa y enruta el patrón a Problemas. |
 | 4 | Seguridad o credenciales no informativas | Advertencia (eventos de seguridad de Accesos marcados como excepción conservan `EXCEPTION`) | Accesos / Seguridad | Se verifica directamente con Accesos, que valida la solicitud y toma la acción de seguridad pertinente. |
 | 5 | Solicitud estándar del catálogo | Informativo | Peticiones | Requisito de un departamento ya contemplado en el catálogo de servicios. |
 | 6 | Falla, degradación o interrupción | Excepción | Incidencias | Restauración del servicio ante una falla puntual, sin buscar todavía la causa de fondo. |
@@ -35,6 +35,7 @@
 - Excepción específica de R4: los eventos contractuales `access.cuenta.bloqueada` y `access.password.cambiada` con `forzado=true` conservan `EXCEPTION` al enrutarse a Accesos. El resto de los eventos de seguridad mantiene la clasificación definida por R4. La detección literal de logins forzados o permisos indebidos queda pendiente de que Accesos los publique en el contrato.
 - Los eventos informativos de seguridad (como los logins exitosos y los fallidos bajo el umbral) no pasan por R4, para conservar su clasificación informativa.
 - Las reglas 1, 2 y 3 se resuelven dentro de Eventos o con la KB; las demás enrutan a otro servicio.
+- En cada cruce ascendente del umbral de una advertencia, Eventos encola `event.threshold_reached` en la misma transacción del registro. No repite mientras el contador siga sobre el umbral; una nueva subida tras caer bajo el umbral es otro cruce.
 
 ### 3. Orden de evaluación
 
@@ -146,7 +147,7 @@ make test
 - La regla 7 no distingue el `tipo` de entrada: un informativo repetido también llegaría a Problemas y se reclasificaría como Excepción. Por confirmar si se excluye.
 - El `tipo` de salida lo asigna la regla; el `tipo` de entrada solo se usa en las reglas 1 y 3.
 - La encuesta de la regla 2 no se modela en el motor: el destino es `autor_solucion` tanto al entregar la solución como al responder "no resolvió".
-- El canal de la alerta al superar el umbral (regla 3) no está definido.
+- La alerta de regla 3 se publica como `event.threshold_reached`; los consumidores deduplican por el `id` del sobre.
 - El motor recibe `repeticiones` ya calculadas; N y T son parámetros externos.
 - La KB debe guardar el autor de cada artículo para llenar `autor_solucion_kb`.
 
@@ -175,7 +176,7 @@ make test
 |---|---|---|---|---|
 | 1 | System event | Informational | Log only | An informational event needs no management; it is kept as a log entry and closes itself, with no intervention. |
 | 2 | Triggered by a user and a KB solution exists | Informational | The author of that solution | Self-service through the knowledge base; the user receives the already written solution. If the survey says "not resolved", the event is redirected to the solution's author. |
-| 3 | Warning below the recurrence threshold | Warning | Events | Isolated or infrequent warning: it is logged and added to a counter. If it exceeds the threshold (N times in T days), it is re-evaluated and moves to Problems (rule 7). |
+| 3 | Warning below the recurrence threshold | Warning | Events | Isolated or infrequent warning: it is logged and added to a counter. On crossing the threshold (N times in T days), it publishes `event.threshold_reached` through the outbox; rule 7 re-evaluates and routes the pattern to Problems. |
 | 4 | Non-informational security or credentials | Warning (contractual Access security exceptions retain `EXCEPTION`) | Access / Security | Verified directly with Access, which validates the request and takes the appropriate security action. |
 | 5 | Standard catalog request | Informational | Requests | A department requirement already covered by the service catalog. |
 | 6 | Failure, degradation or outage | Exception | Incidents | Service restoration after a one-off failure, without looking for the underlying cause yet. |
@@ -187,6 +188,7 @@ make test
 - R4 exception: contractual `access.cuenta.bloqueada` and `access.password.cambiada` messages with `forzado=true` retain `EXCEPTION` when routed to Access. Other security events keep R4's existing classification. Literal forced-login and improper-permission detection waits for Access to publish those event types in its contract.
 - Informational security events (such as successful logins and failed logins below the threshold) do not pass through R4, preserving their informational classification.
 - Rules 1, 2 and 3 are resolved inside Events or with the KB; the others route to another service.
+- On each upward crossing of a warning threshold, Events enqueues `event.threshold_reached` in the same registration transaction. It does not repeat while the count remains above threshold; rising above it again after falling below is a new crossing.
 
 ### 3. Evaluation order
 
@@ -298,7 +300,7 @@ make test
 - Rule 7 ignores the input `tipo`: a repeated informational event would also reach Problems and be reclassified as Exception. To be confirmed whether it should be excluded.
 - The output `tipo` is assigned by the rule; the input `tipo` is only used by rules 1 and 3.
 - The rule 2 survey is not modeled in the engine: the destination is `autor_solucion` both when delivering the solution and when the answer is "not resolved".
-- The alert channel used when the threshold is exceeded (rule 3) is not defined.
+- The rule 3 alert is published as `event.threshold_reached`; consumers deduplicate by the envelope `id`.
 - The engine receives `repeticiones` already computed; N and T are external parameters.
 - The KB must store the author of each article to fill `autor_solucion_kb`.
 

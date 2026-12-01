@@ -11,11 +11,12 @@ from ..models import (
     EventCategory,
     EventOccurrence,
     EventState,
+    EventType,
     MatchKind,
 )
-from ..outbox.messages import enqueue_state_changed
+from ..outbox.messages import enqueue_state_changed, enqueue_threshold_reached
 from ..priority import PriorityContext, resolve_priority, resolve_priority_from_base
-from .classification import classify_event_type, watch_warning
+from .classification import classify_event_type, resolve_recurrence, watch_warning
 from .deduplication import (
     find_fuzzy_match,
     find_open_event_by_fingerprint,
@@ -29,11 +30,41 @@ from .priority import priority_context, resolve_sla
 from .routing import RULE_TO_MODEL_TYPE, dispatch_security_event, security_rule_decision
 
 
+def _watch_and_enqueue_threshold(event, *, occurrence, occurred_at) -> None:
+    if event.event_type != EventType.WARNING:
+        return
+
+    recurrence = resolve_recurrence(event)
+    counted_at = timezone.now()
+    current_count = similar_event_count(event, window_days=recurrence.window_days, now=counted_at)
+    previous_count = similar_event_count(
+        event,
+        window_days=recurrence.window_days,
+        now=counted_at,
+        exclude_occurrence_id=occurrence.pk,
+    )
+    result = watch_warning(
+        event,
+        previous_count=previous_count,
+        current_count=current_count,
+        recurrence=recurrence,
+    )
+    if result and result.alert_raised:
+        enqueue_threshold_reached(
+            event,
+            occurrence_count=current_count,
+            threshold_count=recurrence.threshold_count,
+            window_days=recurrence.window_days,
+            policy=recurrence.source,
+            occurred_at=occurred_at,
+        )
+
+
 def _add_occurrence(
     event, *, event_dt, payload, ingestion_key, kind, similarity=None, actor_ref=""
 ) -> Event:
     """Suma una ocurrencia a un evento abierto, recalcula la prioridad y aplica la regla 3."""
-    EventOccurrence.objects.create(
+    occurrence = EventOccurrence.objects.create(
         event=event,
         occurred_at=event_dt,
         fingerprint=event.fingerprint,
@@ -91,8 +122,7 @@ def _add_occurrence(
             description=f"Ocurrencia fusionada por similitud ({similarity:.3f})",
             metadata={"match_kind": kind, "similarity": similarity},
         )
-    count = similar_event_count(event)
-    watch_warning(event, previous_count=count - 1, current_count=count)  # regla 3
+    _watch_and_enqueue_threshold(event, occurrence=occurrence, occurred_at=event_dt)
     schedule_dispatch(event.pk)  # si cruzó el umbral, la regla 7 lo enruta a Problemas
     return event
 
@@ -240,7 +270,7 @@ def register_event(
             raise
         return merge(open_event, MatchKind.EXACT), False
 
-    EventOccurrence.objects.create(
+    occurrence = EventOccurrence.objects.create(
         event=event,
         occurred_at=event_dt,
         fingerprint=fingerprint,
@@ -266,8 +296,7 @@ def register_event(
         changed_at=event.created_at,
     )
     event = auto_close_informational(event)  # regla 1: informativo de sistema sin acción
-    count = similar_event_count(event)
-    watch_warning(event, previous_count=count - 1, current_count=count)  # regla 3
+    _watch_and_enqueue_threshold(event, occurrence=occurrence, occurred_at=event_dt)
     dispatch_security_event(event, security_exception=security_exception)
     if not try_auto_response(event, user_token=kb_token):
         schedule_dispatch(event.pk)  # reglas 4 a 9: no hace nada si el evento ya se cerró (R1)

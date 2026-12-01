@@ -341,9 +341,16 @@ Los demás servicios se enteran de los cambios de Eventos **sin acoplarse ni per
 |---|---|---|
 | `event.state_changed` | `events.state_changed` | Alta del evento (`from_state` nulo → `NEW`) y cada transición, incluidas la asignación y el cierre automático de la regla 1 |
 | `event.routed` | `events.routed.<destino>` | Listo en `enqueue_routed`; lo usará el enrutamiento de las reglas hacia otros servicios |
+| `event.threshold_reached` | `events.threshold_reached` | Cruce ascendente del umbral de recurrencia de una advertencia (regla 3) |
 
 - **Stream:** `EVENTS` con los subjects `events.>`; el publicador lo crea si no existe.
-- **Idempotencia:** el `id` del sobre es el de `outbox_message` y viaja en la cabecera `Nats-Msg-Id`; JetStream y los consumidores descartan los duplicados.
+- **Payload de umbral:** `event_id`, `occurrence_count`, `threshold_count`, `window_days` y
+  `policy` (`policy:<id>` o `default`). Solo se encola al cruzar el umbral; si la ventana móvil
+  cae bajo el umbral y luego vuelve a cruzarlo, se encola otro mensaje.
+- **Idempotencia:** el `id` del sobre es el de `outbox_message` y viaja en la cabecera
+  `Nats-Msg-Id`. La entrega es al menos una vez: JetStream puede deduplicar reintentos y todos
+  los consumidores (Incidencias, Problemas, Frontend y Plataforma) deben deduplicar por el `id`
+  del sobre.
 - **Broker caído:** los mensajes quedan `PENDING` y salen en el siguiente pase, en el mismo orden. Una caída nunca los marca como `FAILED`.
 - **Mensaje inválido:** se reintenta con espera exponencial (5 s, 10 s, 20 s… hasta 15 min) y, al llegar a `OUTBOX_MAX_ATTEMPTS`, pasa a `FAILED`. Se revisa y se reintenta desde `/admin/` (*Mensajes de salida*).
 - **Registro de errores:** logs JSON (`outbox_broker_unavailable`, `outbox_publish_retry`, `outbox_message_failed`) y el campo `last_error`. Los logs ahora incluyen los campos `extra` (`config/logging.py`).

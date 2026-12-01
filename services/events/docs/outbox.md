@@ -34,8 +34,16 @@ manage.py publish_outbox ─► lee PENDING vencidos ─► sobre común ─► 
 |---|---|---|
 | `event.state_changed` | `events.state_changed` | Alta del evento (`from_state` nulo → `NEW`) y cada transición, incluidas la asignación y el cierre automático de la regla 1 |
 | `event.routed` | `events.routed.<destino>` (`access`, `requests`, `incidents`, `problems`) | Constructor listo (`enqueue_routed`); lo dispara el enrutamiento de las reglas 4–8 (fase 3) |
+| `event.threshold_reached` | `events.threshold_reached` | Cruce ascendente del umbral de recurrencia de una advertencia (regla 3) |
 
 - Una ocurrencia duplicada **no** publica nada: no cambia el estado.
+- El payload contiene `event_id`, `occurrence_count`, `threshold_count`, `window_days` y `policy`
+  (`policy:<id>` o `default`). Se escribe en la misma transacción del registro; no se repite
+  mientras el contador permanezca sobre el umbral. Si la ventana móvil cae bajo el umbral y luego
+  vuelve a cruzarlo, se encola una nueva alerta.
+- Los consumidores de Incidencias, Problemas, Frontend y Plataforma deben filtrar
+  `event.threshold_reached` y deduplicar por el `id` del sobre. La entrega es al menos una vez:
+  reintentos conservan el mismo `id`; no se promete entrega exactamente una vez.
 - Stream: `OUTBOX_STREAM` (por omisión `EVENTS`) con subjects `events.>`. Lo crea el publicador si
   no existe; si existe, no lo modifica. Retención: `OUTBOX_STREAM_MAX_AGE_DAYS` (7).
 - Los consumidores (Peticiones, Incidencias, Problemas, Accesos) se suscriben con un consumidor

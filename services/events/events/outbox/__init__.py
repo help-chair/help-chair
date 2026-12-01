@@ -12,10 +12,12 @@ from django.core.exceptions import ImproperlyConfigured
 from .messages import (
     ROUTED,
     STATE_CHANGED,
+    THRESHOLD_REACHED,
     encode,
     enqueue,
     enqueue_routed,
     enqueue_state_changed,
+    enqueue_threshold_reached,
     envelope,
 )
 from .relay import Publisher, RelayResult, TransientPublishError, drain, publish_pending
@@ -47,6 +49,7 @@ def get_publisher(url=None):
 __all__ = [
     "ROUTED",
     "STATE_CHANGED",
+    "THRESHOLD_REACHED",
     "Publisher",
     "RelayResult",
     "TransientPublishError",
@@ -55,6 +58,7 @@ __all__ = [
     "enqueue",
     "enqueue_routed",
     "enqueue_state_changed",
+    "enqueue_threshold_reached",
     "envelope",
     "get_publisher",
     "publish_pending",

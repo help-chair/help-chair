@@ -149,6 +149,25 @@ def test_envelope_examples_are_valid(envelope_schema, envelope_validator):
         assert list(envelope_validator.iter_errors(example)) == []
 
 
+def test_threshold_reached_envelope_conforms_and_rejects_additional_fields(
+    envelope_schema, envelope_validator
+):
+    message = next(
+        example
+        for example in envelope_schema["examples"]
+        if example["type"] == "event.threshold_reached"
+    )
+    assert list(envelope_validator.iter_errors(message)) == []
+
+    invalid_payload = copy.deepcopy(message)
+    invalid_payload["payload"]["unexpected"] = True
+    assert list(envelope_validator.iter_errors(invalid_payload))
+
+    invalid_envelope = copy.deepcopy(message)
+    invalid_envelope["unexpected"] = True
+    assert list(envelope_validator.iter_errors(invalid_envelope))
+
+
 @pytest.mark.parametrize(
     ("case", "change"),
     [

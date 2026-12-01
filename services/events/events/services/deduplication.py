@@ -106,7 +106,9 @@ def find_fuzzy_match(
     return DedupMatch(locked, MatchKind.FUZZY, best_score) if locked else None
 
 
-def similar_event_count(event, *, window_days: int | None = None, now=None) -> int:
+def similar_event_count(
+    event, *, window_days: int | None = None, now=None, exclude_occurrence_id: int | None = None
+) -> int:
     """n_eventos_similares: ocurrencias con la huella del evento dentro de la ventana T.
 
     Cuenta también las de eventos anteriores ya cerrados (un patrón repetido es repetido aunque
@@ -115,6 +117,9 @@ def similar_event_count(event, *, window_days: int | None = None, now=None) -> i
     if window_days is None:
         window_days = resolve_recurrence(event).window_days
     since = (now or timezone.now()) - timedelta(days=window_days)
-    return EventOccurrence.objects.filter(
+    occurrences = EventOccurrence.objects.filter(
         fingerprint=event.fingerprint, occurred_at__gte=since
-    ).count()
+    )
+    if exclude_occurrence_id is not None:
+        occurrences = occurrences.exclude(pk=exclude_occurrence_id)
+    return occurrences.count()

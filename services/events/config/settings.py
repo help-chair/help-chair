@@ -139,6 +139,7 @@ SPECTACULAR_SETTINGS = {
     "POSTPROCESSING_HOOKS": ["events.serializers.contract_required_postprocessing"],
     # El PATCH usa el mismo componente (EventUpdate) que el contrato, no "PatchedEventUpdate".
     "COMPONENT_SPLIT_PATCH": False,
+    "PREPROCESSING_HOOKS": ["events.schema_hooks.drop_gateway_prefix"],
 }
 
 # Prioridad de respaldo para eventos asignados sin una política aplicable.
@@ -205,7 +206,6 @@ LOGGING = {
 
 DESTINATION_URLS = {
     "ACCESS": env("ACCESS_URL", default=""),
-    "REQUESTS": env("REQUESTS_URL", default=""),
     "INCIDENTS": env("INCIDENTS_URL", default=""),
     "PROBLEMS": env("PROBLEMS_URL", default=""),
 }

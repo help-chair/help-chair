@@ -20,8 +20,10 @@ from ..models import (
     EventRouting,
     KbAutoResponse,
     KbResponseStatus,
+    OutboxMessage,
     RoutingStatus,
 )
+from ..outbox import ROUTED, enqueue_routed
 from .classification import resolve_recurrence
 from .lifecycle import record_history
 
@@ -41,12 +43,34 @@ CATEGORY = {
 # Destinos del motor que salen a otro servicio.
 # Regla 8 (CHANGE) -> Peticiones; regla 9 (MANUAL_TRIAGE) -> Incidencias.
 ROUTABLE = {
-    rules.Destination.REQUEST: Destination.REQUESTS,
-    rules.Destination.CHANGE: Destination.REQUESTS,
     rules.Destination.INCIDENT: Destination.INCIDENTS,
     rules.Destination.PROBLEM: Destination.PROBLEMS,
     rules.Destination.MANUAL_TRIAGE: Destination.INCIDENTS,
 }
+
+BROKER_ROUTED = {
+    rules.Destination.REQUEST: Destination.REQUESTS,  # R5
+    rules.Destination.CHANGE: Destination.REQUESTS,  # R8: el consumidor lo crea como cambio
+}
+
+
+def _publish_to_broker(event, destination, rule_code):
+    """R5 y R8: deja el mensaje en el outbox, en la misma transacción del evento."""
+    subject = f"events.routed.{destination.lower()}"
+    if OutboxMessage.objects.filter(
+        message_type=ROUTED, aggregate_id=event.id, subject=subject
+    ).exists():
+        return
+    enqueue_routed(event, destination=destination, rule_code=rule_code)
+    record_history(
+        event,
+        change_type=ChangeType.ROUTING,
+        actor_type=ActorType.RULE,
+        actor_ref=rule_code,
+        rule_code=rule_code,
+        description=f"{rule_code}: publicado a {destination} por el broker",
+        metadata={"destination": destination, "transport": "outbox"},
+    )
 
 
 def to_rule_event(event) -> rules.Event:
@@ -73,6 +97,10 @@ def dispatch_event(event_id, *, send=True):
     ).exists():
         return None
     decision = rules.evaluate(to_rule_event(event))
+    broker_destination = BROKER_ROUTED.get(decision.destination)
+    if broker_destination is not None:
+        _publish_to_broker(event, broker_destination, f"R{decision.rule}")
+        return None
     destination = ROUTABLE.get(decision.destination)
     if destination is None:  # reglas 1, 2 y 3: se resuelven dentro de Eventos
         return None

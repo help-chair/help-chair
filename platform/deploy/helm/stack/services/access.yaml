@@ -12,6 +12,7 @@ env:                             # EMPRESA_ID y TENANT_ID los pone el chart con 
   INTENTOS_ANTES_DE_BLOQUEAR: 3
   SERVICE_ACCOUNT_EMAIL: events-service@local.test
 serviceAccount: true
+jwtKey: true
 initCommand: [sh, -c, "python manage.py migrate --noinput && python manage.py seed"]
 jobs:
   - name: publisher

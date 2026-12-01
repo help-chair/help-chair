@@ -14,6 +14,7 @@ github-branch-source
 credentials
 # Inyectar tokens en un pipeline sin imprimirlos en el log
 credentials-binding
+plain-credentials
 # Usuarios y roles por equipo
 role-strategy
 # Configuración como código (JCasC): la configuración vive en casc.yaml

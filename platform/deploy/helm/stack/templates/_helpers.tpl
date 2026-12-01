@@ -64,7 +64,7 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
 {{- $_ := set $cfg "EMAIL_PORT" "1025" -}}
 {{- else if $root.Values.smtp.host -}}
 {{- $_ := set $cfg "EMAIL_HOST" $root.Values.smtp.host -}}
-{{- $_ := set $cfg "EMAIL_PORT" (toString (int $root.Values.smtp.port)) -}}
+{{- $_ := set $cfg "EMAIL_PORT" (toString (int $svc.port)) -}}
 {{- end -}}
 {{- range $k, $v := (default dict $svc.env) -}}
 {{- $_ := set $cfg $k (toString $v) -}}
@@ -95,5 +95,12 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
     secretKeyRef:
       name: service-account
       key: PASSWORD
+{{- end }}
+{{- if .svc.jwtKey }}
+- name: JWT_PRIVATE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: access-jwt
+      key: JWT_PRIVATE_KEY
 {{- end }}
 {{- end -}}

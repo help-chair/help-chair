@@ -236,3 +236,16 @@ El resultado se registrará en el Issue #101.
 - `docs/runbooks/jenkins.md`
 
 Este documento reúne los procedimientos existentes. Su ejecución completa en el entorno real de testing queda sujeta a la disponibilidad del clúster y los permisos correspondientes.
+
+## 12. Despliegue completo desde cero
+
+1. Clúster (una vez): scripts 00 a 20 de `platform/deploy/cluster/`.
+2. Cuenta de despliegue (una vez): `NS=empresa-demo ./32-make-deployer-kubeconfig.sh`; sube el archivo a Jenkins (`kubeconfig-deployer`).
+3. Imágenes: `GHCR_USER=... GHCR_TOKEN=... make testing-images` (el token necesita write:packages).
+4. Despliegue: job `deploy-testing` de Jenkins con `IMAGE_TAG=<sha>`; o a mano, con el túnel IAP abierto:
+   `make testing-deploy TESTING_IP=<ip> IMAGE_TAG=<sha> GHCR_USER=... GHCR_TOKEN=...`
+5. Reinicio desde cero: `make testing-reset` y repetir el paso 4.
+
+URLs (http://empresa-demo.<IP>.sslip.io): /api/access/v1/login, /api/access/v1/.well-known/jwks.json,
+/api/events/v1/events, /api/incidents/v1/incidents/, /api/problems/v1/problemas/, /api/knowledge/v1/soluciones/?q=...
+Administrador de ejemplo: admin@demo.help-chair.test (la contraseña está en el Secret `demo-admin`).

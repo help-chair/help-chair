@@ -118,3 +118,34 @@ quota:                            # ResourceQuota + LimitRange del namespace de 
   containerDefault:
     limits: {cpu: 500m, memory: 256Mi}
     requests: {cpu: 50m, memory: 64Mi}
+
+seed:                             # empresa de demostración (solo dev y testing; el aprovisionador en producción)
+  enabled: false
+  jobs:
+    access:
+      weight: 1                   # primero: crea roles y el administrador demo
+      env: {DEMO_ADMIN_EMAIL: admin@demo.help-chair.test}
+      secretEnv: [{name: DEMO_ADMIN_PASSWORD, secret: demo-admin, key: PASSWORD}]
+      command:
+        - sh
+        - -c
+        - |
+          python manage.py seed && python manage.py shell <<'PY'
+          import os
+          from core.models import EstadoUsuario, Perfil, Rol, Usuario
+          correo, password = os.environ["DEMO_ADMIN_EMAIL"], os.environ["DEMO_ADMIN_PASSWORD"]
+          u = Usuario.objects.filter(correo=correo).first()
+          if u is None:
+              u = Usuario.objects.create_user(correo, password, nombre="Admin Demo", rol_id=Rol.ADMINISTRADOR)
+              Perfil.objects.get_or_create(usuario=u)
+              print("admin demo: creado")
+          else:
+              u.set_password(password); u.rol_id = Rol.ADMINISTRADOR; u.estado = EstadoUsuario.ACTIVO
+              u.save(); u.desbloquear()
+              print("admin demo: actualizado")
+          PY
+    events:    {weight: 2, command: [python, manage.py, seed_priority]}
+    requests:  {weight: 2, command: [python, manage.py, seed]}
+    incidents: {weight: 2, command: [python, manage.py, loaddata, incidentes_ejemplo]}
+    problems:  {weight: 2, command: [python, manage.py, seed_demo, --confirm-demo]}
+    knowledge: {weight: 2, command: [python, manage.py, loaddata, kb_demo]}

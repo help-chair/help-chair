@@ -64,9 +64,9 @@ format: ## ruff: corrige estilo y formatea
 build: ## Construye con Podman (usa CONTAINER=docker para Docker)
 	$(CONTAINER) build -t $(IMAGE):$(TAG) .
 
-seed: ## Siembra la matriz de prioridad y los modificadores por defecto
+seed: ## Siembra los valores por defecto de la empresa (matriz, modificadores, SLA y umbral)
 	$(PYTHON) manage.py migrate --noinput
-	$(PYTHON) manage.py seed_priority
+	$(PYTHON) manage.py seed_defaults
 
 openapi: ## Exporta el contrato a contracts/$(SERVICE)/openapi.yaml
 	@mkdir -p ../../contracts/$(SERVICE)

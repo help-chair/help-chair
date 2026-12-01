@@ -9,14 +9,21 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react'
-import { inviteUser, listRoles, listUsers, unlockUser, updateUser } from '@/api/access'
+import {
+  inviteUser,
+  listDepartments,
+  listRoles,
+  listUsers,
+  unlockUser,
+  updateUser,
+} from '@/api/access'
 import { ApiError, mensajeDeError } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, Input, Select } from '@/components/ui/form'
 import { NOMBRE_ROL } from './roles'
-import type { EstadoUsuario, Rol, RolId, Usuario, UsuarioActual } from './types'
+import type { Departamento, EstadoUsuario, Rol, RolId, Usuario, UsuarioActual } from './types'
 
 interface UsersPageProps {
   /** Usuario de la sesión; sus permisos deciden qué acciones se muestran. */
@@ -51,6 +58,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
 
   const [usuarios, setUsuarios] = useState<Usuario[]>([])
   const [roles, setRoles] = useState<Rol[]>([])
+  const [departamentos, setDepartamentos] = useState<Departamento[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -62,6 +70,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
     nombre: '',
     correo: '',
     rol: 'usuario_final' as RolId,
+    departamento: '',
   })
   const [errorInvitacion, setErrorInvitacion] = useState('')
 
@@ -70,12 +79,14 @@ export function UsersPage({ usuario }: UsersPageProps) {
     setError(null)
     const filtros = { buscar: buscar.trim() || undefined, rol: filtroRol || undefined }
     try {
-      const [respuestaUsuarios, respuestaRoles] = await Promise.all([
+      const [respuestaUsuarios, respuestaRoles, respuestaDepartamentos] = await Promise.all([
         listUsers(filtros),
         listRoles(),
+        listDepartments(),
       ])
       setUsuarios(respuestaUsuarios.resultados)
       setRoles(respuestaRoles.resultados)
+      setDepartamentos(respuestaDepartamentos.resultados)
     } catch (e) {
       setError(
         e instanceof ApiError && e.status === 403
@@ -100,15 +111,11 @@ export function UsersPage({ usuario }: UsersPageProps) {
     setAviso(null)
     try {
       const actualizado = await trabajo()
-      setUsuarios((actuales) =>
-        actuales.map((u) => (u.id === actualizado.id ? actualizado : u)),
-      )
+      setUsuarios((actuales) => actuales.map((u) => (u.id === actualizado.id ? actualizado : u)))
       setAviso(mensaje(actualizado))
     } catch (e) {
       setError(
-        e instanceof ApiError
-          ? e.message
-          : 'No se pudo completar la acción. Inténtalo de nuevo.',
+        e instanceof ApiError ? e.message : 'No se pudo completar la acción. Inténtalo de nuevo.',
       )
     }
   }
@@ -124,11 +131,17 @@ export function UsersPage({ usuario }: UsersPageProps) {
       return
     }
     setErrorInvitacion('')
-    const datosInvitacion = { ...invitacion, correo, nombre: invitacion.nombre.trim() }
+    const datosInvitacion = {
+      nombre: invitacion.nombre.trim(),
+      correo,
+      rol: invitacion.rol,
+      // El contrato lo deja opcional: sin departamento elegido, no se manda el campo.
+      ...(invitacion.departamento ? { departamento: invitacion.departamento } : {}),
+    }
     try {
       const nuevo = await inviteUser(datosInvitacion)
       setUsuarios((actuales) => [...actuales, nuevo])
-      setInvitacion({ nombre: '', correo: '', rol: 'usuario_final' })
+      setInvitacion({ nombre: '', correo: '', rol: 'usuario_final', departamento: '' })
       setAviso(`Invitación enviada a ${correo}.`)
     } catch (e) {
       setErrorInvitacion(
@@ -153,8 +166,8 @@ export function UsersPage({ usuario }: UsersPageProps) {
             </h3>
           </div>
           <p className="mt-1 max-w-3xl text-sm text-slate-500">
-            Práctica ITIL v4 de Seguridad de la Información: quién entra al Service Desk, con
-            qué rol y con qué permisos. Cada cambio publica un evento de seguridad hacia Eventos.
+            Práctica ITIL v4 de Seguridad de la Información: quién entra al Service Desk, con qué
+            rol y con qué permisos. Cada cambio publica un evento de seguridad hacia Eventos.
           </p>
         </div>
         <Badge variant="info">Equipo 2</Badge>
@@ -201,7 +214,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
               Se crea la cuenta sin contraseña y se envía el enlace de activación por correo.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto_auto_auto] sm:items-end">
             <Field label="Nombre" htmlFor="invitar-nombre">
               <Input
                 id="invitar-nombre"
@@ -236,6 +249,22 @@ export function UsersPage({ usuario }: UsersPageProps) {
                 {roles.map((rol) => (
                   <option key={rol.id} value={rol.id}>
                     {rol.nombre}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Departamento" htmlFor="invitar-departamento">
+              <Select
+                id="invitar-departamento"
+                value={invitacion.departamento}
+                onChange={(event) =>
+                  setInvitacion((actual) => ({ ...actual, departamento: event.target.value }))
+                }
+              >
+                <option value="">Sin asignar</option>
+                {departamentos.map((departamento) => (
+                  <option key={departamento.id} value={departamento.nombre}>
+                    {departamento.nombre}
                   </option>
                 ))}
               </Select>
@@ -297,9 +326,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
         ) : usuarios.length === 0 ? (
           <div className="p-10 text-center">
             <KeyRound size={24} aria-hidden="true" className="mx-auto mb-2 text-slate-300" />
-            <p className="text-sm text-slate-500">
-              No hay usuarios que coincidan con la búsqueda.
-            </p>
+            <p className="text-sm text-slate-500">No hay usuarios que coincidan con la búsqueda.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -339,7 +366,34 @@ export function UsersPage({ usuario }: UsersPageProps) {
                         <p className="font-medium text-slate-800">{fila.nombre}</p>
                         <p className="text-xs text-slate-500">{fila.correo}</p>
                       </td>
-                      <td className="px-6 py-4 text-slate-600">{fila.departamento ?? '—'}</td>
+                      <td className="px-6 py-4 text-slate-600">
+                        {puedeAdministrar && departamentos.length > 0 ? (
+                          <Select
+                            aria-label={`Departamento de ${fila.nombre}`}
+                            className="h-9 w-40"
+                            value={fila.departamento ?? ''}
+                            onChange={(event) => {
+                              const elegido = event.target.value
+                              void accion(
+                                () => updateUser(fila.id, { departamento: elegido || null }),
+                                (u) =>
+                                  u.departamento
+                                    ? `${u.nombre} quedó en ${u.departamento}.`
+                                    : `${u.nombre} quedó sin departamento.`,
+                              )
+                            }}
+                          >
+                            <option value="">Sin asignar</option>
+                            {departamentos.map((departamento) => (
+                              <option key={departamento.id} value={departamento.nombre}>
+                                {departamento.nombre}
+                              </option>
+                            ))}
+                          </Select>
+                        ) : (
+                          (fila.departamento ?? '—')
+                        )}
+                      </td>
                       <td className="px-6 py-4">
                         {puedeAdministrar && !esYo ? (
                           <Select

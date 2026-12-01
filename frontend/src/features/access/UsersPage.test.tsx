@@ -1,7 +1,13 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { UsersPage } from './UsersPage'
-import type { Rol, Usuario, UsuarioActual } from './types'
+import type { Departamento, Rol, Usuario, UsuarioActual } from './types'
+
+const departamentos: Departamento[] = [
+  { id: 'dep-1', nombre: 'Sistemas' },
+  { id: 'dep-2', nombre: 'Ventas' },
+  { id: 'dep-3', nombre: 'Finanzas' },
+]
 
 const roles: Rol[] = [
   {
@@ -70,6 +76,8 @@ function mockAccesos(
     const personalizada = extra(url, init)
     if (personalizada) return Promise.resolve(personalizada)
     if (url.startsWith('/api/access/v1/roles')) return Promise.resolve(json({ resultados: roles }))
+    if (url.startsWith('/api/access/v1/departamentos'))
+      return Promise.resolve(json({ resultados: departamentos }))
     if (url.startsWith('/api/access/v1/usuarios'))
       return Promise.resolve(json({ resultados: usuarios }))
     return Promise.resolve(json({ codigo: 'no_encontrado', detalle: url }, 404))
@@ -116,6 +124,10 @@ describe('UsersPage', () => {
     await user.type(screen.getByLabelText('Correo'), 'marco@acme.com')
     const selectorRol = screen.getByLabelText('Rol', { selector: '#invitar-rol' })
     await user.selectOptions(selectorRol, 'agente_n2')
+    const selectorDepartamento = screen.getByLabelText('Departamento', {
+      selector: '#invitar-departamento',
+    })
+    await user.selectOptions(selectorDepartamento, 'Finanzas')
     await user.click(screen.getByRole('button', { name: /invitar/i }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('marco@acme.com')
@@ -128,7 +140,27 @@ describe('UsersPage', () => {
       nombre: 'Marco Estrada',
       correo: 'marco@acme.com',
       rol: 'agente_n2',
+      departamento: 'Finanzas',
     })
+  })
+
+  it('reasigna el departamento de un usuario con PATCH', async () => {
+    const spy = mockAccesos([daniela], (url, init) =>
+      url === '/api/access/v1/usuarios/usr-2' && init?.method === 'PATCH'
+        ? json({ ...daniela, departamento: 'Finanzas' })
+        : null,
+    )
+    render(<UsersPage usuario={admin} />)
+
+    const user = userEvent.setup()
+    await user.selectOptions(
+      await screen.findByLabelText(/departamento de daniela ruiz/i),
+      'Finanzas',
+    )
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/daniela ruiz quedó en finanzas/i)
+    const envio = spy.mock.calls.find(([, init]) => init?.method === 'PATCH')
+    expect(JSON.parse(envio?.[1]?.body as string)).toEqual({ departamento: 'Finanzas' })
   })
 
   it('cambia el rol de un usuario con PATCH', async () => {

@@ -272,7 +272,7 @@ function NewTicketForm({
               </output>
             </div>
           </div>
-          <p id="ticket-priority-hint" className="text-xs text-slate-500">
+          <p id="ticket-priority-hint" className="text-xs text-slate-600">
             La prioridad no se elige: el servicio de Incidencias la calcula con la matriz ITIL
             impacto × urgencia.
           </p>
@@ -288,7 +288,7 @@ function NewTicketForm({
           }}
         />
 
-        <p className="flex items-start gap-2 text-xs text-slate-500">
+        <p className="flex items-start gap-2 text-xs text-slate-600">
           <Info size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
           El canal, el nombre del solicitante y la evidencia todavía no se guardan en el servicio de
           Incidencias: solo se ven durante esta sesión.

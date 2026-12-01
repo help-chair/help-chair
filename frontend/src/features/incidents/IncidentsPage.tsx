@@ -116,7 +116,10 @@ export function IncidentsPage({ agenteId }: IncidentsPageProps) {
       </div>
 
       {carga === 'cargando' && (
-        <div className="rounded-xl border border-border bg-white p-8 text-center text-sm text-slate-500">
+        <div
+          role="status"
+          className="rounded-xl border border-border bg-white p-8 text-center text-sm text-slate-600"
+        >
           Cargando incidentes…
         </div>
       )}
@@ -140,7 +143,7 @@ export function IncidentsPage({ agenteId }: IncidentsPageProps) {
           <h4 className="text-base font-semibold text-slate-800">
             Aún no hay incidentes registrados
           </h4>
-          <p className="mb-4 text-sm text-slate-500">
+          <p className="mb-4 text-sm text-slate-600">
             Cuando un servicio falle, registra el incidente para darle seguimiento.
           </p>
           <Button onClick={() => setModalOpen(true)}>

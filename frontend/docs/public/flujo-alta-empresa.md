@@ -1,11 +1,11 @@
-# Flujo del sitio público: registro, verificación y activación (#152)
+# Flujo del sitio público: registro, verificación y activación (#152, #158)
 
 Cómo funciona en el frontend el alta de una empresa, desde la landing hasta el primer inicio de sesión del administrador, qué falta para probarlo en el clúster de testing y quién lo hace.
 
 - Diseño del flujo: [`docs/REGISTRO-EMPRESA.md`](../../../docs/REGISTRO-EMPRESA.md)
 - Contrato del gateway: [`contracts/gateway/openapi.yaml`](../../../contracts/gateway/openapi.yaml)
 - Contrato de Accesos (`/activate`): [`contracts/access/openapi.yaml`](../../../contracts/access/openapi.yaml)
-- Capturas: [`home.png`](home.png), [`reg_mi_empresa.png`](reg_mi_empresa.png), [`entrar_mi_empresa.png`](entrar_mi_empresa.png)
+- Capturas: [`home.png`](home.png), [`reg_mi_empresa.png`](reg_mi_empresa.png), [`entrar_mi_empresa.png`](entrar_mi_empresa.png), [`estado-aprovisionando.png`](estado-aprovisionando.png), [`estado-error-aprovisionamiento.png`](estado-error-aprovisionamiento.png), [`estado-listo.png`](estado-listo.png)
 
 ## 1. Rutas y endpoints
 
@@ -23,7 +23,10 @@ Todas las llamadas usan rutas relativas desde `src/api/public.ts` y `src/api/acc
 
 1. **Registro (`/registro`).** Captura empresa, subdominio y administrador. Revisa la disponibilidad del subdominio mientras se escribe y valida los campos antes de enviar. Si el gateway responde 202, guarda el `tracking_token` en `sessionStorage` (solo en esa pestaña) y abre `/estado/:id`.
 2. **Verificación (`/verificar`).** El administrador abre el enlace del correo. El token se lee una sola vez, se quita de la URL y se envía por `POST` (aunque React ejecute el efecto dos veces en `StrictMode`). Si ese navegador hizo el registro, pasa directo al progreso; si no, muestra que el correo quedó verificado y que llegará el enlace de activación.
-3. **Progreso (`/estado/:id`).** Muestra cuatro pasos y marca el actual con `aria-current="step"`:
+3. **Progreso en tiempo real (`/estado/:id`).** Muestra:
+   - el subdominio de la empresa y una insignia con el estado: **Pendiente**, **Aprovisionando**, **Listo**, **Error** o **Suspendida**;
+   - una barra de avance (`role="progressbar"`): 25 % pendiente, 60 % aprovisionando, 100 % listo; en error se queda en 60 % y en rojo;
+   - los cuatro pasos, con el actual marcado con `aria-current="step"`:
 
    | `status` del gateway   | Registro recibido | Correo verificado | Creando tu help desk | Listo para activar |
    | ---------------------- | ----------------- | ----------------- | -------------------- | ------------------ |
@@ -32,11 +35,27 @@ Todas las llamadas usan rutas relativas desde `src/api/public.ts` y `src/api/acc
    | `error`                | ✓                 | ✓                 | **falló**            | pendiente          |
    | `active`               | ✓                 | ✓                 | ✓                    | ✓                  |
 
-   Consulta cada 3 s (`POLL_MS`) hasta llegar a un estado final (`active`, `error`, `suspended`).
+   Bajo «Creando tu help desk» se listan **bases de datos, servicios del help desk y cuenta del administrador inicial** (lo que hace el aprovisionador, según `docs/ARCHITECTURE.md`). El gateway solo informa el estado general (`provisioning`), no cuál de esos sub-pasos va en curso, así que se muestran sin marcar uno; se palomean todos al llegar a `active`. Ver la sección 8.
+
+   **Cómo se mantiene al día** (`useEstadoAlta` en `StatusPage.tsx`):
+
+   | Situación                               | Qué hace                                                                                                                    |
+   | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+   | `pending_verification` o `provisioning` | Consulta cada 3 s (`POLL_MS`)                                                                                               |
+   | `error`                                 | Sigue consultando cada 30 s (`POLL_ERROR_MS`): cuando Plataforma reintenta a mano, la página muestra el avance sin recargar |
+   | `active` o `suspended`                  | Deja de consultar                                                                                                           |
+   | Pestaña oculta                          | No consulta; al volver a la pestaña consulta de inmediato                                                                   |
+   | Sin red, 5xx o tiempo agotado           | Reintenta con espera creciente (6 s, 12 s… hasta 30 s) y lo dice en pantalla                                                |
+   | «Consultar ahora»                       | Consulta en el momento                                                                                                      |
+
+   Al pie se ve «Última actualización hace X s». Si el aprovisionamiento pasa de **10 minutos** (`LIMITE_APROVISIONAMIENTO_MS`) aparece un aviso de que tarda más de lo normal, con el **folio** (el `id` de la solicitud) para soporte. Si el alta queda en `error`, la pantalla muestra:
+   - el `message` del gateway, o un texto por omisión;
+   - el folio con un botón «Copiar folio»;
+   - una indicación de que la página se actualizará sola cuando Plataforma reintente.
 
 4. **Redirección al subdominio.** Con `active`:
    - **Plan B sin SMTP** (`activation_link` presente): cuenta 5 s y lleva sola a `https://<empresa>.BASE_DOMAIN/activar?token=…`. El usuario puede quedarse con «Quedarme aquí».
-   - **Operación normal:** el enlace de activación llega por correo y la pantalla ofrece «Ir a mi help desk» (`url`).
+   - **Operación normal:** el enlace de activación llega por correo y la pantalla ofrece el botón de entrada directa «Entrar a mi help desk» (`url`).
    - Solo se redirige a URLs `<subdominio>.BASE_DOMAIN` (`isTenantUrl` en `src/config/runtime.ts`). Si la API devolviera otro dominio, no se redirige.
 5. **Activación (`/activar` en el subdominio).** El administrador define su contraseña, que debe tener de 12 a 128 caracteres según la política del contrato de Accesos; los requisitos se marcan en vivo. El token se quita de la URL al abrir la página. Al activar, cuenta 5 s y lleva al inicio de sesión del mismo subdominio.
 6. **Entrar (`/entrar`).** Busca la empresa por correo corporativo o por subdominio y redirige con la misma validación de dominio.
@@ -52,6 +71,8 @@ Todas las llamadas usan rutas relativas desde `src/api/public.ts` y `src/api/acc
 | 404 en el estado                     | Progreso                  | Deja de consultar: «No encontramos este registro» y enlace a registrarse de nuevo |
 | 429                                  | Todas                     | Mensaje de espera; el progreso respeta `Retry-After`                              |
 | Sin red, 5xx o tiempo agotado (15 s) | Todas                     | Mensaje claro; el progreso reintenta con espera creciente (6 s, 12 s… hasta 30 s) |
+| `status: error`                      | Progreso                  | `message` del gateway, folio copiable y consulta cada 30 s hasta que se reintente |
+| Aprovisionamiento de más de 10 min   | Progreso                  | Aviso de demora con el folio para soporte; sigue consultando                      |
 
 El cliente (`src/api/client.ts`) entiende el formato de error del gateway (`{code, detail, fields}`) y el de los servicios (`{codigo, detalle, campos}`).
 
@@ -128,3 +149,17 @@ Cuando 1 a 6 estén listos, la prueba manual en testing es:
 2. Abrir el correo en Mailpit y seguir el enlace de verificación.
 3. Ver el avance en `/estado/:id`.
 4. Seguir el enlace de activación, definir la contraseña e iniciar sesión.
+
+## 8. Propuesta para el contrato: sub-paso del aprovisionamiento (#158)
+
+Para marcar **cuál** sub-paso va en curso (base de datos, servicios o usuario inicial), el gateway tendría que informarlo. Propuesta para el Equipo 7 en `contracts/gateway/openapi.yaml`: un campo opcional en `CompanyStatus`.
+
+```yaml
+provisioning_step:
+  type: string
+  nullable: true
+  enum: [databases, services, admin_user]
+  description: Sub-paso en curso mientras `status` es `provisioning`; null en los demás estados.
+```
+
+Con ese campo, `Subpasos` en `StatusPage.tsx` solo tendría que marcar el actual y los anteriores. Hasta que exista, la pantalla no inventa el avance.

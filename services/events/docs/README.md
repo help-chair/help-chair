@@ -9,7 +9,7 @@
 | Base de Conocimiento | Es de otro servicio (equipo de Problemas). Eventos la consulta **solo por API**; guarda `article_ref` y una instantánea (título, versión, autor) |
 | Enumeraciones | `TextChoices` de Django guardados como texto (legibles en SQL); no se usan tipos `ENUM` de PostgreSQL |
 | Fechas | `timestamptz` en UTC (`USE_TZ = True`) |
-| Huella de auditoría | Todas las tablas de configuración y estado heredan `AuditModel`: `created_at`, `updated_at`, `created_by_ref`, `updated_by_ref` |
+| Huella de auditoría | Todas las tablas de configuración y estado heredan `AuditModel`: `created_at`, `updated_at`, `created_by_ref`, `updated_by_ref`. En las acciones por API, `*_by_ref` es el `sub` del JWT de Accesos (nunca una cabecera); `system` en los datos que siembra el servicio |
 | Huella de deduplicación | `fingerprint` (SHA-256 en hexadecimal, 64 caracteres) en `event` y `event_occurrence` |
 | Series de tiempo | Solo `event_occurrence` es *hypertable* de TimescaleDB |
 
@@ -191,7 +191,7 @@ Bitácora de cambios, solo de inserción.
 | event_id | FK `event` | no | |
 | changed_at | timestamptz | no | |
 | change_type | enum | no | |
-| actor_type / actor_ref | enum / varchar(64) | no / sí | usuario, sistema o regla |
+| actor_type / actor_ref | enum / varchar(64) | no / sí | usuario, sistema o regla. `actor_ref` es el `sub` del JWT de Accesos en las acciones de usuario (vacío si la petición fue anónima), el código de la regla (`R1`…`R9`) o el proceso (`dedup`, `access`) |
 | from_state / to_state | enum | sí | |
 | field_name | varchar(60) | sí | |
 | old_value / new_value | jsonb | sí | |
@@ -510,7 +510,7 @@ curl -i -4 -X POST $B/events/7c9e6679-7425-40de-944b-e07fc1f90ae7/transitions \
 
 # El mock valida la entrada
 curl -i -4 -X POST $B/events -H "$H" -H 'Content-Type: application/json' -d '{"origin":"USER","title":"t"}'   # 422 (falta message)
-curl -i -4 $B/events                                                                                         # 401 (sin token)
+curl -i -4 $B/services                                                                                       # 401 (sin token)
 ```
 
 **Cómo elige Prism la respuesta:**

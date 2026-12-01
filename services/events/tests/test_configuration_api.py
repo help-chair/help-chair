@@ -131,9 +131,9 @@ def test_service_delete_conflicts_when_in_use(jwt_tokens, dependency):
     assert BusinessService.objects.filter(pk=service.pk).exists()
 
 
-def test_service_permissions_and_optional_read_auth(jwt_tokens):
+def test_service_permissions_and_authenticated_read(jwt_tokens):
     anonymous = APIClient()
-    assert anonymous.get("/api/v1/services").status_code == 200
+    assert anonymous.get("/api/v1/services").status_code == 401
 
     invalid = APIClient()
     invalid.credentials(
@@ -145,6 +145,7 @@ def test_service_permissions_and_optional_read_auth(jwt_tokens):
     assert no_token_write.status_code == 401
 
     agent = _client(jwt_tokens, role="agente_n1", permissions=("tickets:atender",))
+    assert agent.get("/api/v1/services").status_code == 200
     forbidden = agent.post("/api/v1/services", _service_payload(), format="json")
     assert forbidden.status_code == 403
     assert forbidden.json()["code"] == "permission_denied"
@@ -154,7 +155,7 @@ def test_service_permissions_and_optional_read_auth(jwt_tokens):
 
 
 def test_priority_matrix_initializes_nine_defaults_and_preserves_changes(jwt_tokens):
-    api = APIClient()
+    api = _client(jwt_tokens, role="usuario_final", permissions=("tickets:ver",))
     first = api.get("/api/v1/priority-matrix")
     assert first.status_code == 200
     assert len(first.json()["items"]) == 9

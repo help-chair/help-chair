@@ -14,12 +14,11 @@ from tests.factories import make_event
 
 pytestmark = pytest.mark.django_db
 
-ACTOR = {"HTTP_X_ACTOR_REF": "user-42"}
+SPOOFED_ACTOR = {"HTTP_X_ACTOR_REF": "intruso"}
 
 
 @pytest.fixture
-def api(settings, jwt_tokens):
-    settings.ALLOW_ACTOR_HEADER = True  # identifica al actor con X-Actor-Ref (solo pruebas)
+def api(jwt_tokens):
     SlaPolicy.objects.create(priority="P3", response_minutes=60, resolution_minutes=240)
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {jwt_tokens(subject='user-42')}")
@@ -39,7 +38,7 @@ def test_valid_transition_returns_the_event_and_records_who(api):
         f"/api/v1/events/{event.id}/transitions",
         {"to_state": "ASSIGNED", "assigned_to_ref": "agent-7"},
         format="json",
-        **ACTOR,
+        **SPOOFED_ACTOR,
     )
 
     assert response.status_code == 200
@@ -125,7 +124,7 @@ def test_method_not_allowed_also_uses_the_error_format(api):
 def test_assigning_a_new_event_sets_assigned_and_logs_it(api):
     event = make_event()
     response = api.patch(
-        f"/api/v1/events/{event.id}", {"assigned_to_ref": "user-7"}, format="json", **ACTOR
+        f"/api/v1/events/{event.id}", {"assigned_to_ref": "user-7"}, format="json", **SPOOFED_ACTOR
     )
 
     assert response.status_code == 200
@@ -166,7 +165,7 @@ def test_reclassifying_recalculates_priority_and_sla(api):
         f"/api/v1/events/{event.id}",
         {"impact": "HIGH", "urgency": "HIGH", "note": "Afecta a todos los clientes"},
         format="json",
-        **ACTOR,
+        **SPOOFED_ACTOR,
     )
 
     assert response.status_code == 200
@@ -274,15 +273,14 @@ def test_threshold_is_configurable_with_a_recurrence_policy(api):
     assert len([e for e in history(api, event_id) if e["rule_code"] == "R3"]) == 1
 
 
-def test_actor_header_cannot_replace_the_required_jwt(settings):
-    settings.ALLOW_ACTOR_HEADER = False
+def test_actor_header_cannot_replace_the_required_jwt():
     api = APIClient()
     event = make_event()
     response = api.post(
         f"/api/v1/events/{event.id}/transitions",
         {"to_state": "ASSIGNED", "assigned_to_ref": "agent-7"},
         format="json",
-        **ACTOR,
+        **SPOOFED_ACTOR,
     )
     assert response.status_code == 401
     assert history(api, event.id) == []

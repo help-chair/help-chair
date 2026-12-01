@@ -1,4 +1,13 @@
-from functools import lru_cache
+"""Autenticación con el JWT de Accesos.
+
+Eventos no firma tokens: solo los verifica con la clave pública de Accesos (JWT_PUBLIC_KEY o
+JWT_JWKS_URL) y el algoritmo asimétrico acordado (JWT_ALGORITHM). Un token es válido si su firma,
+emisor y vencimiento son correctos y trae los claims de Accesos: sub, empresa, rol y permisos.
+Si EMPRESA_ID está definido, el claim empresa debe coincidir con la empresa del stack.
+request.user queda como AccessTokenUser, que expone el rol, la empresa y los permisos.
+"""
+
+from functools import cached_property, lru_cache
 
 from django.conf import settings
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
@@ -9,6 +18,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework_simplejwt.authentication import JWTStatelessUserAuthentication
 from rest_framework_simplejwt.backends import TokenBackend
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenBackendError
+from rest_framework_simplejwt.models import TokenUser
 
 
 class EventsJWTAuthenticationScheme(OpenApiAuthenticationExtension):
@@ -20,12 +30,30 @@ class EventsJWTAuthenticationScheme(OpenApiAuthenticationExtension):
 
 
 @lru_cache(maxsize=4)
-def _token_backend(public_key, jwks_url, issuer):
+def _token_backend(algorithm, public_key, jwks_url, issuer):
     return TokenBackend(
-        algorithm="RS256",
+        algorithm=algorithm,
         verifying_key=public_key,
         issuer=issuer,
         jwk_url=jwks_url or None,
+    )
+
+
+def _is_text(value, *, max_length=None) -> bool:
+    return (
+        isinstance(value, str) and bool(value) and (max_length is None or len(value) <= max_length)
+    )
+
+
+def _has_access_claims(token) -> bool:
+    permissions = token.get("permisos")
+    return (
+        _is_text(token.get("sub"), max_length=64)
+        and _is_text(token.get("empresa"))
+        and _is_text(token.get("rol"))
+        and isinstance(permissions, list)
+        and all(isinstance(permission, str) for permission in permissions)
+        and token.get("token_type") == "access"
     )
 
 
@@ -38,6 +66,22 @@ def raw_bearer_token(request) -> str | None:
         return parts[1].decode("ascii")
     except UnicodeDecodeError:
         return None
+
+
+class AccessTokenUser(TokenUser):
+    """Usuario sin estado armado con los claims del JWT de Accesos; su id es el claim sub."""
+
+    @cached_property
+    def role(self) -> str:
+        return self.token["rol"]
+
+    @cached_property
+    def company(self) -> str:
+        return self.token["empresa"]
+
+    @cached_property
+    def permissions(self) -> frozenset[str]:
+        return frozenset(self.token["permisos"])
 
 
 class MethodScopedJWTMixin:
@@ -58,11 +102,12 @@ class MethodScopedJWTMixin:
 
 
 class EventsJWTAuthentication(JWTStatelessUserAuthentication):
-    """Valida JWT de Accesos con los claims requeridos por el servicio."""
+    """Valida el JWT de Accesos y entrega un AccessTokenUser como request.user."""
 
     def get_validated_token(self, raw_token):
         config = settings.SIMPLE_JWT
         backend = _token_backend(
+            config["ALGORITHM"],
             config.get("VERIFYING_KEY", ""),
             config.get("JWK_URL") or "",
             config.get("ISSUER"),
@@ -71,21 +116,15 @@ class EventsJWTAuthentication(JWTStatelessUserAuthentication):
             token = backend.decode(raw_token.decode("utf-8"))
         except (InvalidKeyError, UnicodeDecodeError, TokenBackendError) as error:
             raise InvalidToken("El JWT es inválido o expiró.") from error
-        subject = token.get("sub")
-        role = token.get("rol")
-        permissions = token.get("permisos")
-        if (
-            not isinstance(subject, str)
-            or not subject
-            or len(subject) > 64
-            or not isinstance(role, str)
-            or not role
-            or not isinstance(permissions, list)
-            or any(not isinstance(permission, str) for permission in permissions)
-            or token.get("token_type") != "access"
-        ):
+        if not _has_access_claims(token):
             raise InvalidToken("El JWT no contiene los claims requeridos por Accesos.")
+        company = getattr(settings, "EMPRESA_ID", "")
+        if company and token["empresa"] != company:
+            raise InvalidToken("El JWT pertenece a otra empresa.")
         return token
+
+    def get_user(self, validated_token):
+        return AccessTokenUser(validated_token)
 
 
 class OptionalEventsJWTAuthentication(EventsJWTAuthentication):
@@ -109,3 +148,12 @@ class CanAttendTickets(BasePermission):
     def has_permission(self, request, view):
         permissions = request.auth.get("permisos", []) if request.auth else []
         return "tickets:atender" in permissions
+
+
+class CanConfigureCompany(BasePermission):
+    """Escritura de configuración: solo el permiso empresa:configurar (rol administrador)."""
+
+    message = "Se requiere el permiso empresa:configurar."
+
+    def has_permission(self, request, view):
+        return "empresa:configurar" in getattr(request.user, "permissions", frozenset())

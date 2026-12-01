@@ -27,19 +27,23 @@ def jwt_tokens(settings):
         "ISSUER": "events-test-issuer",
         "USER_ID_CLAIM": "sub",
     }
+    settings.EMPRESA_ID = "empresa-test"
 
     def create_token(
         *,
         subject="user-1",
         role="agente_n1",
         permissions=("tickets:atender",),
+        company="empresa-test",
         expires_in=timedelta(minutes=15),
         signing_key=None,
         omit_claims=(),
+        extra_claims=None,
     ):
         now = datetime.now(UTC)
         claims = {
             "sub": subject,
+            "empresa": company,
             "rol": role,
             "permisos": list(permissions),
             "iat": now,
@@ -47,6 +51,7 @@ def jwt_tokens(settings):
             "iss": "events-test-issuer",
             "token_type": "access",
             "jti": str(uuid4()),
+            **(extra_claims or {}),
         }
         for claim in omit_claims:
             claims.pop(claim, None)
@@ -59,6 +64,7 @@ def jwt_tokens(settings):
         return jwt.encode(claims, pem, algorithm="RS256")
 
     create_token.invalid_private_key = invalid_private_key
+    create_token.public_key = public_key
     return create_token
 
 

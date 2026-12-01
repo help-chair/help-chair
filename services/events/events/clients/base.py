@@ -38,10 +38,11 @@ class ServiceTokenProvider:
 
     - SERVICE_JWT: token fijo (pruebas o desarrollo).
     - Si no, inicia sesión en Accesos con SERVICE_ACCOUNT_EMAIL / SERVICE_ACCOUNT_PASSWORD
-      y guarda el token hasta poco antes de que expire.
+          y guarda el token hasta poco antes de que expire.
     """
 
     LOGIN_PATH = "/api/access/v1/login"
+    CREDENTIAL_COOLDOWN = 300
 
     def __init__(
         self,
@@ -64,15 +65,28 @@ class ServiceTokenProvider:
         self._lock = threading.Lock()
         self._token = None
         self._expires_at = 0.0
+        self._denied_until = 0.0
+        self._denied_msg = ""
 
     def get_token(self) -> str:
         if self.static_token:
             return self.static_token
         with self._lock:
-            if self._token and self._clock() < self._expires_at - 30:
+            now = self._clock()
+            if self._token and now < self._expires_at - 30:
                 return self._token
-            self._token, ttl = self._login()
-            self._expires_at = self._clock() + ttl
+            if now < self._denied_until:
+                raise DestinationError(self._denied_msg, retryable=False)
+            try:
+                token, ttl = self._login()
+            except DestinationError as exc:
+                if exc.status_code in (401, 403, 423):
+                    self._denied_until = self._clock() + self.CREDENTIAL_COOLDOWN
+                    self._denied_msg = (
+                        f"{exc} (sin reintentar el login durante {self.CREDENTIAL_COOLDOWN}s)"
+                    )
+                raise
+            self._token, self._expires_at = token, self._clock() + ttl
             return self._token
 
     def invalidate(self) -> None:
@@ -100,8 +114,11 @@ class ServiceTokenProvider:
                 retryable=resp.status_code >= 500,
                 status_code=resp.status_code,
             )
-        data = resp.json()
-        return data["acceso"], float(data.get("expira_en", 300))
+        try:
+            data = resp.json()
+            return data["acceso"], float(data.get("expira_en", 300))
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise DestinationError("Login en Accesos: respuesta inválida") from exc
 
 
 class BaseClient:

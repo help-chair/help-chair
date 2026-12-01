@@ -83,7 +83,7 @@
     },
     "EventRoutedPayload": {
       "title": "event.routed (v1)",
-      "description": "Eventos publica el destino decidido por el motor de reglas. Solo se publica cuando el destino es otro servicio (ACCESS, REQUESTS, INCIDENTS o PROBLEMS); LOG_ONLY, EVENTS y SOLUTION_AUTHOR se resuelven dentro de Eventos. Consumidores: Peticiones, Incidencias, Problemas y Accesos (cada uno filtra por `destination`).",
+      "description": "Eventos publica el destino decidido por el motor de reglas. Hoy solo se publica para ACCESS (regla 4). REQUESTS, INCIDENTS y PROBLEMS se entregan por HTTP. LOG_ONLY, EVENTS y SOLUTION_AUTHOR se resuelven dentro de Eventos. Consumidores: Peticiones, Incidencias, Problemas y Accesos (cada uno filtra por `destination`).",
       "type": "object",
       "required": [
         "event_id", "destination", "rule_code", "event_type", "category", "state", "title", "message",

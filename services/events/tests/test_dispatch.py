@@ -44,7 +44,6 @@ def fake(monkeypatch):
 @pytest.mark.parametrize(
     "overrides, destination, rule",
     [
-        ({"event_type": EventType.EXCEPTION, "category": EventCategory.SECURITY}, "ACCESS", "R4"),
         ({"category": EventCategory.REQUEST}, "REQUESTS", "R5"),
         ({"event_type": EventType.EXCEPTION, "category": EventCategory.FAILURE}, "INCIDENTS", "R6"),
         ({"event_type": EventType.WARNING, "occurrence_count": 3}, "PROBLEMS", "R7"),
@@ -63,6 +62,12 @@ def test_rules_4_to_8_deliver_and_store_remote_id(fake, overrides, destination, 
 
 def test_rule_3_is_not_routed(fake):
     event = make_event(event_type=EventType.WARNING)  # 1 ocurrencia < umbral 3
+    assert dispatch.dispatch_event(event.pk) is None
+    assert not EventRouting.objects.exists()
+
+
+def test_rule_4_is_published_to_the_outbox_not_sent_by_http(fake):
+    event = make_event(event_type=EventType.EXCEPTION, category=EventCategory.SECURITY)
     assert dispatch.dispatch_event(event.pk) is None
     assert not EventRouting.objects.exists()
 
@@ -175,7 +180,6 @@ def test_deferred_mode_creates_pending_routing_in_the_same_transaction(fake, set
 
 def test_retry_routing_command_runs_once(fake, settings, capsys):
     settings.ROUTING_RETRY_DELAY = 0
-    make_event(event_type=EventType.EXCEPTION, category=EventCategory.FAILURE)
     dispatch.dispatch_event(
         make_event(event_type=EventType.EXCEPTION, category=EventCategory.FAILURE).pk,
         send=False,

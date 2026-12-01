@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { tenantUrl } from '@/config/runtime'
 import { navegador } from '@/lib/routing'
 import PublicSite from './PublicSite'
-import { POLL_MS, REDIRECT_SECONDS } from './StatusPage'
+import { LIMITE_APROVISIONAMIENTO_MS, POLL_ERROR_MS, POLL_MS, REDIRECT_SECONDS } from './StatusPage'
 import { saveTrackingToken } from './tracking'
 
 // Respuestas con la forma de contracts/gateway/openapi.yaml. En las pruebas BASE_DOMAIN es
@@ -234,7 +234,7 @@ describe('/estado/:id', () => {
     await avanzar(POLL_MS)
 
     expect(paso(/listo para activar/i)).toHaveTextContent('(completado)')
-    expect(screen.getByRole('link', { name: 'Ir a mi help desk' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Entrar a mi help desk' })).toHaveAttribute(
       'href',
       'http://acme.localhost',
     )
@@ -352,6 +352,129 @@ describe('/estado/:id', () => {
 
     expect(paso(/creando tu help desk/i)).toHaveTextContent('(falló)')
     expect(screen.getByText(/algo salió mal/i)).toBeInTheDocument()
+  })
+
+  it('muestra la barra de avance, el estado y lo que incluye la creación del help desk', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    saveTrackingToken('abc', 'seg')
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json({ id: 'abc', subdomain: 'acme', status: 'provisioning' }))
+      .mockResolvedValueOnce(
+        json({ id: 'abc', subdomain: 'acme', status: 'active', url: 'http://acme.localhost' }),
+      )
+    render(<PublicSite path="/estado/abc" />)
+    await avanzar(0)
+
+    const barra = screen.getByRole('progressbar', { name: 'Avance del alta' })
+    expect(barra).toHaveAttribute('aria-valuenow', '60')
+    expect(barra).toHaveAttribute('aria-valuetext', 'Aprovisionando: 60 %')
+    expect(screen.getByText('acme.localhost')).toBeInTheDocument()
+    const subpasos = screen.getByRole('list', { name: 'Qué incluye este paso' })
+    expect(within(subpasos).getByText('Bases de datos')).toBeInTheDocument()
+    expect(within(subpasos).getByText('Servicios del help desk')).toBeInTheDocument()
+    expect(within(subpasos).getByText('Cuenta del administrador inicial')).toBeInTheDocument()
+    expect(subpasos).not.toHaveTextContent('(completado)')
+
+    await avanzar(POLL_MS)
+
+    expect(barra).toHaveAttribute('aria-valuenow', '100')
+    expect(barra).toHaveAttribute('aria-valuetext', 'Listo: 100 %')
+    expect(screen.getByRole('list', { name: 'Qué incluye este paso' })).toHaveTextContent(
+      'Bases de datos (completado)',
+    )
+    expect(screen.queryByRole('button', { name: 'Consultar ahora' })).not.toBeInTheDocument()
+  })
+
+  it('avisa, con el folio, si el aprovisionamiento tarda más de lo normal', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    })
+    saveTrackingToken('abc', 'seg')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(json({ id: 'abc', subdomain: 'acme', status: 'provisioning' })),
+    )
+    render(<PublicSite path="/estado/abc" />)
+    await avanzar(0)
+    expect(screen.queryByText(/tardando más de lo normal/i)).not.toBeInTheDocument()
+
+    await avanzar(LIMITE_APROVISIONAMIENTO_MS + 15_000)
+
+    expect(screen.getByText(/tardando más de lo normal/i)).toHaveTextContent('folio abc')
+    expect(screen.getByText(/última actualización hace/i)).toBeInTheDocument()
+  })
+
+  it('si el alta falla, muestra el folio y sigue consultando hasta que Plataforma la reintenta', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    saveTrackingToken('abc', 'seg')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json({ id: 'abc', subdomain: 'acme', status: 'error' }))
+      .mockResolvedValueOnce(json({ id: 'abc', subdomain: 'acme', status: 'provisioning' }))
+    render(<PublicSite path="/estado/abc" />)
+    await avanzar(0)
+
+    const alerta = screen.getByRole('alert')
+    expect(alerta).toHaveTextContent('Folio: abc')
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Error: 60 %')
+    fireEvent.click(within(alerta).getByRole('button', { name: 'Copiar folio' }))
+    await avanzar(0)
+    expect(writeText).toHaveBeenCalledWith('abc')
+    expect(within(alerta).getByRole('button', { name: 'Folio copiado' })).toBeInTheDocument()
+
+    await avanzar(POLL_ERROR_MS)
+
+    expect(spy).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(paso(/creando tu help desk/i)).toHaveAttribute('aria-current', 'step')
+    Reflect.deleteProperty(navigator, 'clipboard')
+  })
+
+  it('«Consultar ahora» consulta de inmediato', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    saveTrackingToken('abc', 'seg')
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() =>
+        Promise.resolve(json({ id: 'abc', subdomain: 'acme', status: 'pending_verification' })),
+      )
+    render(<PublicSite path="/estado/abc" />)
+    await avanzar(0)
+    expect(spy).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar ahora' }))
+    await avanzar(0)
+
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('no consulta con la pestaña oculta y retoma al volver', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    saveTrackingToken('abc', 'seg')
+    let visibilidad: DocumentVisibilityState = 'visible'
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibilidad,
+    })
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() =>
+        Promise.resolve(json({ id: 'abc', subdomain: 'acme', status: 'provisioning' })),
+      )
+    render(<PublicSite path="/estado/abc" />)
+    await avanzar(0)
+    expect(spy).toHaveBeenCalledTimes(1)
+
+    visibilidad = 'hidden'
+    await avanzar(POLL_MS * 5)
+    expect(spy).toHaveBeenCalledTimes(1)
+
+    visibilidad = 'visible'
+    fireEvent(document, new Event('visibilitychange'))
+    await avanzar(0)
+    expect(spy).toHaveBeenCalledTimes(2)
+    Reflect.deleteProperty(document, 'visibilityState')
   })
 })
 

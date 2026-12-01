@@ -37,7 +37,7 @@ export function EvidenceDropzone({ id, file, error, onChange }: EvidenceDropzone
   return (
     <div className="space-y-1.5">
       <p id={labelId} className="text-sm font-medium text-slate-700">
-        Evidencia <span className="font-normal text-slate-500">(opcional)</span>
+        Evidencia <span className="font-normal text-slate-600">(opcional)</span>
       </p>
 
       {file ? (
@@ -45,7 +45,7 @@ export function EvidenceDropzone({ id, file, error, onChange }: EvidenceDropzone
           <FileText size={20} aria-hidden="true" className="shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-slate-800">{file.name}</p>
-            <p className="text-xs text-slate-500">{formatFileSize(file.size)}</p>
+            <p className="text-xs text-slate-600">{formatFileSize(file.size)}</p>
           </div>
           <Button
             type="button"
@@ -77,7 +77,7 @@ export function EvidenceDropzone({ id, file, error, onChange }: EvidenceDropzone
           <span className="text-sm font-medium text-slate-700">
             Arrastra una captura, log o PDF aquí
           </span>
-          <span id={hintId} className="text-xs text-slate-500">
+          <span id={hintId} className="text-xs text-slate-600">
             PNG, JPG, PDF o TXT · máx. 10 MB
           </span>
           <input

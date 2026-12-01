@@ -519,6 +519,57 @@ describe('IncidentsPage', () => {
     expect(within(row('INC-000050')).getByText('Servicio: correo')).toBeInTheDocument()
   })
 
+  it('teclado: abre el modal con Enter y el foco queda atrapado con Tab y Shift+Tab', async () => {
+    servidorFalso()
+    const user = userEvent.setup()
+    await renderCargado()
+
+    screen.getByRole('button', { name: 'Nuevo ticket' }).focus()
+    await user.keyboard('{Enter}')
+    const dialog = screen.getByRole('dialog', { name: 'Abrir ticket' })
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(within(dialog).getByLabelText(/id del solicitante/i)).toHaveFocus()
+
+    // Desde el primer control, Shift+Tab y Tab nunca sacan el foco del diálogo.
+    for (const tecla of ['{Shift>}{Tab}{/Shift}', '{Tab}', '{Tab}', '{Shift>}{Tab}{/Shift}']) {
+      await user.keyboard(tecla)
+      expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    }
+    for (let i = 0; i < 25; i++) {
+      await user.tab()
+      expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    }
+  })
+
+  it('teclado: escala un incidente con Enter desde su botón', async () => {
+    const { llamadas } = servidorFalso()
+    const user = userEvent.setup()
+    await renderCargado()
+
+    screen.getByRole('button', { name: 'Escalar INC-000049' }).focus()
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(within(row('INC-000049')).getByText('Nivel 2')).toBeInTheDocument())
+    expect(llamadas.at(-1)).toMatchObject({
+      method: 'PATCH',
+      body: { assignment_group: 'nivel-2' },
+    })
+  })
+
+  it('lector de pantalla: anuncia la carga y cuántos incidentes quedan al filtrar', async () => {
+    servidorFalso()
+    const user = userEvent.setup()
+    render(<IncidentsPage />)
+    expect(screen.getByText('Cargando incidentes…')).toHaveAttribute('role', 'status')
+    await screen.findByText('INC-000049')
+
+    const conteo = screen.getByText('Mostrando 6 de 6 incidentes')
+    expect(conteo).toHaveAttribute('aria-live', 'polite')
+
+    await user.selectOptions(screen.getByLabelText('Filtrar por estado'), 'cerrado')
+    expect(conteo).toHaveTextContent('Mostrando 2 de 6 incidentes')
+  })
+
   it('se cierra con Escape y devuelve el foco al botón «Nuevo ticket»', async () => {
     servidorFalso()
     const { user } = await openModal()

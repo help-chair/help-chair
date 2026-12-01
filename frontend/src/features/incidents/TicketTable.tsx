@@ -145,10 +145,14 @@ export function TicketTable({
         </div>
       </CardHeader>
 
+      {/* Al filtrar, los lectores de pantalla anuncian cuántos casos quedan (WCAG 4.1.3). */}
+      <p className="sr-only" aria-live="polite">
+        {`Mostrando ${visible.length} de ${tickets.length} incidentes`}
+      </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[64rem] text-left text-sm">
           <caption className="sr-only">Tickets de incidentes recientes</caption>
-          <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+          <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
             <tr>
               {COLUMNS.map((column) => (
                 <th key={column} scope="col" className="whitespace-nowrap px-3 py-3">
@@ -170,7 +174,7 @@ export function TicketTable({
                     <p className="whitespace-nowrap font-mono text-xs font-bold text-slate-900">
                       {ticket.id}
                     </p>
-                    <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
+                    <p className="mt-1 flex items-center gap-1 text-xs text-slate-600">
                       <Clock size={12} aria-hidden="true" />
                       <time dateTime={ticket.createdAt}>{formatTime(ticket.createdAt)}</time>
                     </p>
@@ -179,7 +183,7 @@ export function TicketTable({
                     <p className="whitespace-nowrap font-medium text-slate-800">
                       {ticket.requesterName}
                     </p>
-                    <p className="text-xs text-slate-500">{ticket.requesterId}</p>
+                    <p className="text-xs text-slate-600">{ticket.requesterId}</p>
                   </td>
                   <td className="px-3 py-3">
                     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-slate-600">
@@ -190,14 +194,14 @@ export function TicketTable({
                   <td className="max-w-xs px-3 py-3">
                     <p className="text-slate-700">{ticket.description}</p>
                     {ticket.affectedService && (
-                      <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500">
+                      <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-600">
                         <Server size={12} aria-hidden="true" />
                         Servicio: {ticket.affectedService}
                       </p>
                     )}
                     {ticket.evidenceName && (
                       <p
-                        className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500"
+                        className="mt-1 inline-flex items-center gap-1 text-xs text-slate-600"
                         title={ticket.evidenceName}
                       >
                         <Paperclip size={12} aria-hidden="true" />
@@ -229,7 +233,7 @@ export function TicketTable({
                     <LevelIndicator level={ticket.level} />
                     {ticket.assignedTo && (
                       <p
-                        className="mt-1 flex max-w-[6rem] items-center gap-1 text-xs text-slate-500"
+                        className="mt-1 flex max-w-[6rem] items-center gap-1 text-xs text-slate-600"
                         title={`Asignado a ${ticket.assignedTo}`}
                       >
                         <UserRound size={12} aria-hidden="true" className="shrink-0" />
@@ -287,7 +291,7 @@ export function TicketTable({
               <tr>
                 <td
                   colSpan={COLUMNS.length}
-                  className="px-4 py-10 text-center text-sm text-slate-500"
+                  className="px-4 py-10 text-center text-sm text-slate-600"
                 >
                   No hay tickets con estos filtros.
                 </td>
@@ -313,7 +317,7 @@ function SlaLabel({ venceEn, now }: { venceEn: string; now: number }) {
       title={`SLA: ${vencido ? 'venció' : 'vence'} el ${formatDateTime(venceEn)}`}
       className={cn(
         'mt-1 flex items-center gap-1 whitespace-nowrap text-xs',
-        vencido ? 'font-medium text-red-700' : 'text-slate-500',
+        vencido ? 'font-medium text-red-700' : 'text-slate-600',
       )}
     >
       <Timer size={12} aria-hidden="true" />

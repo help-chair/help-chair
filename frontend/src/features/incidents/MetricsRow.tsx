@@ -66,9 +66,9 @@ export function MetricsRow({ metrics }: { metrics: Metrics }) {
         return (
           <Card key={card.label} className="flex items-start justify-between gap-3 p-5">
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase text-slate-500">{card.label}</p>
+              <p className="text-xs font-semibold uppercase text-slate-600">{card.label}</p>
               <p className={cn('mt-1 text-2xl font-bold', card.tone)}>{card.value}</p>
-              <p className={cn('mt-1 text-xs', card.detailTone ?? 'text-slate-500')}>
+              <p className={cn('mt-1 text-xs', card.detailTone ?? 'text-slate-600')}>
                 {card.detail}
               </p>
             </div>

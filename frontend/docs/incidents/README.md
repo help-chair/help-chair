@@ -4,6 +4,7 @@ Vista del Service Desk donde los agentes registran, clasifican, escalan y cierra
 
 - Se abre desde el menú lateral → **Incidencias** (necesita el permiso `tickets:atender`).
 - Diseño en Figma: [`frontend/DESIGN.md`](../../DESIGN.md), página «02. Gestión de Incidencias».
+- Accesibilidad WCAG 2.1 AA (auditoría con axe-core, teclado y lector de pantalla): [`accessibility.md`](accessibility.md).
 
 ## 1. Capturas
 

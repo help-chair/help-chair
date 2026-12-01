@@ -136,7 +136,7 @@ describe('EventsPage', () => {
     render(<EventsPage />)
     await screen.findByText('Timeout en Gateway de Pagos')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ver' }))
+    fireEvent.click(screen.getByRole('button', { name: `Ver detalle de ${EVENTO_1.title}` }))
 
     await screen.findByText(DETALLE_1.message)
     expect(screen.getByText('RULE_7_FAILURE_EXCEPTION')).toBeInTheDocument()
@@ -147,6 +147,46 @@ describe('EventsPage', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
+  })
+
+  it('cumple accesibilidad por teclado, aria-pressed y trampa de foco en el modal', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.endsWith(`/events/${EVENTO_1.id}`)) {
+        return Promise.resolve(json(DETALLE_1))
+      }
+      return Promise.resolve(json({ count: 1, next: null, previous: null, results: [EVENTO_1] }))
+    })
+
+    render(<EventsPage />)
+    await screen.findByText('Timeout en Gateway de Pagos')
+
+    const btnTodos = screen.getByRole('button', { name: /Todos los Eventos/i })
+    const btnExcepciones = screen.getByRole('button', { name: /Excepciones/i })
+    expect(btnTodos).toHaveAttribute('aria-pressed', 'true')
+    expect(btnExcepciones).toHaveAttribute('aria-pressed', 'false')
+
+    const trigger = screen.getByRole('button', { name: `Ver detalle de ${EVENTO_1.title}` })
+    trigger.focus()
+    fireEvent.click(trigger)
+
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    await screen.findByText(DETALLE_1.message)
+
+    // Tab dentro del modal cicla entre el botón cerrar superior e inferior
+    const btnCerrarSup = screen.getByRole('button', { name: 'Cerrar detalle' })
+    const btnCerrarInf = screen.getByRole('button', { name: 'Cerrar' })
+    btnCerrarInf.focus()
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(document.activeElement).toBe(btnCerrarSup)
+
+    // Escape cierra el modal y restaura el foco al botón que lo abrió
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(document.activeElement).toBe(trigger)
   })
 
   it('muestra error y permite reintentar cuando falla el servicio', async () => {

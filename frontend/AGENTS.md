@@ -39,7 +39,7 @@ Antes de crear elementos HTML crudos o estilos repetitivos, utiliza los componen
 - **Títulos de página/dashboard:** `text-xl font-bold text-slate-900`
 - **Títulos de sección/tarjeta:** `text-base font-semibold text-slate-800`
 - **Cuerpo de texto / descripciones:** `text-sm text-slate-600`
-- **Metadatos, timestamps y badges:** `text-xs text-slate-400 font-medium`
+- **Metadatos, timestamps y badges:** `text-xs text-slate-600 font-medium` (evita `text-slate-400`/`text-slate-500` sobre fondo claro porque incumplen WCAG 2.1 AA `< 4.5:1`)
 
 ---
 
@@ -143,9 +143,11 @@ Todo desarrollo en el frontend debe apegarse a los estándares de experiencia y 
    - Todo componente o tabla con datos asíncronos debe manejar sus 3 estados: **Carga** (`Skeleton`/spinner), **Vacío** (`Empty State` con llamada a la acción) y **Error** (explicativo y con botón de reintento).
 3. **Estándares de Accesibilidad (WCAG 2.1 AA):**
    - Identificadores accesibles en formularios con `useId()` de React.
-   - Navegación 100% operable por teclado con foco visible.
-   - Modales con `role="dialog"`, `aria-modal="true"` y cierre con tecla `Escape`.
-   - Tablas con scroll horizontal responsivo (`overflow-x-auto` y `min-w-[640px]`) para no romper pantallas móviles o tablets.
+   - Contraste mínimo `4.5:1`: usa `text-slate-600` (en lugar de `text-slate-400`/`500`) sobre fondos claros (`bg-white`, `bg-slate-50`) y evita `opacity-75` en botones de color.
+   - Navegación 100% operable por teclado con `focus-visible:ring-2` y `aria-pressed` en filtros tipo tarjeta.
+   - Modales con `role="dialog"`, `aria-modal="true"`, cierre con `Escape`, **trampa de foco (`Tab`/`Shift+Tab`)** y **restauración de foco** al cerrar (o usar `@/components/ui/modal`).
+   - Tablas con `scope="col"` en `<th>`, `aria-label` en `<table>`, `aria-label` descriptivo en botones repetidos por fila (ej. `"Ver detalle de <título>"`) y scroll horizontal responsivo (`overflow-x-auto` y `min-w-[640px]`).
+   - Íconos decorativos junto a texto con `aria-hidden="true"`, estados de carga con `role="status"` y contadores dinámicos con `aria-live="polite"`.
 
 ---
 

@@ -90,7 +90,7 @@ export function ServiceDeskLayout({
     .toUpperCase()
 
   const claseBoton = (activo: boolean) =>
-    `w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+    `w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
       activo
         ? 'bg-indigo-600 text-white shadow-sm'
         : 'text-slate-300 hover:bg-slate-800 hover:text-white'
@@ -230,18 +230,25 @@ export function ServiceDeskLayout({
           <div className="flex items-center gap-4">
             <button
               type="button"
-              className="relative p-2 text-slate-500 hover:text-slate-700 hover:bg-surface-muted rounded-full transition-colors"
+              aria-label="Notificaciones"
+              className="relative p-2 text-slate-600 hover:text-slate-800 hover:bg-surface-muted rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Bell size={18} />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"></span>
+              <Bell size={18} aria-hidden="true" />
+              <span
+                aria-hidden="true"
+                className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"
+              ></span>
             </button>
             <div className="flex items-center gap-2 pl-4 border-l border-border">
-              <div className="w-8 h-8 rounded-full bg-slate-800 text-white flex items-center justify-center font-medium text-xs">
+              <div
+                aria-hidden="true"
+                className="w-8 h-8 rounded-full bg-slate-800 text-white flex items-center justify-center font-medium text-xs"
+              >
                 {iniciales}
               </div>
               <div className="text-left text-xs">
                 <p className="font-semibold text-slate-700">{usuario?.nombre ?? 'Admin Help Desk'}</p>
-                <p className="text-slate-500">{usuario?.rol ?? 'Service Desk Lead'}</p>
+                <p className="text-slate-600">{usuario?.rol ?? 'Service Desk Lead'}</p>
               </div>
               {onLogout && (
                 <Button variant="ghost" size="sm" className="ml-2" onClick={onLogout}>

@@ -111,3 +111,9 @@ npm run dev
 ```
 
 Para ver datos reales en `http://localhost:5173`, el servicio `services/events` (y `services/access` para iniciar sesión con un rol que tenga permiso `tickets:atender`) deben estar accesibles detrás del proxy/gateway configurado en `/api`.
+
+---
+
+## 5. Accesibilidad (WCAG 2.1 AA)
+
+Consulta el reporte de auditoría y las correcciones aplicadas en [accessibility.md](./accessibility.md).

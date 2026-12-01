@@ -36,7 +36,8 @@ spec:
         - name: migrate
           image: {{ $image }}
           imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
-          command: ["python", "manage.py", "migrate", "--noinput"]
+          command:
+            {{- toYaml ($svc.initCommand | default (list "python" "manage.py" "migrate" "--noinput")) | nindent 12 }}
           envFrom:
             - configMapRef:
                 name: {{ $name }}-config

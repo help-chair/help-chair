@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from ..models import TERMINAL_STATES, ActorType, ChangeType, EventState
 from ..outbox.messages import enqueue_state_changed
-from ..priority import resolve_priority
+from ..priority import resolve_priority, resolve_priority_from_base
 from .assignment import create_assignment_notification, ensure_assignment_sla
 from .dispatch import schedule_dispatch
 from .lifecycle import EventConflict, assign_event, lock_event, record_history
@@ -41,10 +41,16 @@ def reclassify_event(
 
     old_priority = event.priority
     priority_metadata = None
-    # La categoría también forma parte del contexto del motor, no solo impacto y urgencia.
-    result = resolve_priority(event.impact, event.urgency, priority_context(event))
-    new_priority = result.priority.value if result.priority else ""
-    if new_priority:  # sin resultado del motor se conserva la prioridad actual
+    if "impact" in changes or "urgency" in changes:
+        result = resolve_priority(event.impact, event.urgency, priority_context(event))
+        event.base_priority = result.base.value if result.base else None
+    elif event.base_priority:
+        result = resolve_priority_from_base(event.base_priority, priority_context(event))
+    else:
+        result = None
+
+    new_priority = result.priority.value if result and result.priority else event.priority
+    if result and result.priority:
         event.priority = new_priority
         priority_metadata = {"priority": result.as_metadata()}
         policy, response_due, resolution_due = resolve_sla(

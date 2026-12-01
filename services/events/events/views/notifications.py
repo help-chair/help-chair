@@ -24,6 +24,7 @@ class EventNotificationListView(APIView):
 
     @extend_schema(
         operation_id="listEventNotifications",
+        description="Lista solo las notificaciones cuyo recipient_ref coincide con el sub del JWT.",
         responses={
             200: EventNotificationPageSerializer,
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
@@ -44,6 +45,9 @@ class EventNotificationDetailView(APIView):
 
     @extend_schema(
         operation_id="markEventNotificationRead",
+        description=(
+            "Marca como leída una notificación propia; las de otros usuarios devuelven 404."
+        ),
         request=EventNotificationReadSerializer,
         responses={
             200: EventNotificationSerializer,

@@ -14,7 +14,7 @@ from ..models import (
     MatchKind,
 )
 from ..outbox.messages import enqueue_state_changed
-from ..priority import PriorityContext, resolve_priority
+from ..priority import PriorityContext, resolve_priority, resolve_priority_from_base
 from .classification import classify_event_type, watch_warning
 from .deduplication import (
     find_fuzzy_match,
@@ -59,9 +59,13 @@ def _add_occurrence(
 
     # Más ocurrencias pueden subir la prioridad (modificador OCCURRENCE_COUNT).
     old_priority = event.priority
-    result = resolve_priority(event.impact, event.urgency, priority_context(event))
-    new_priority = result.priority.value if result.priority else old_priority
-    if new_priority != old_priority:
+    result = (
+        resolve_priority_from_base(event.base_priority, priority_context(event))
+        if event.base_priority
+        else None
+    )
+    new_priority = result.priority.value if result and result.priority else old_priority
+    if new_priority != old_priority and result:
         event.priority = new_priority
         update_fields.append("priority")
     event.save(update_fields=update_fields)
@@ -213,6 +217,7 @@ def register_event(
                 impact=impact,
                 urgency=urgency,
                 priority=priority,
+                base_priority=priority_result.base.value if priority_result.base else None,
                 state=EventState.NEW,
                 action_required=validated_data.get("action_required", True),
                 fingerprint=fingerprint,

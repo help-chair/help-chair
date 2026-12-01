@@ -79,8 +79,8 @@ def test_generated_schema_is_valid(generated_schema):
     validate(generated_schema)
 
 
-def test_generated_schema_matches_frozen_v1_contract(generated_schema, contract_schema):
-    assert generated_schema["info"]["version"] == contract_schema["info"]["version"] == "1.0.0"
+def test_generated_schema_matches_v1_1_contract(generated_schema, contract_schema):
+    assert generated_schema["info"]["version"] == contract_schema["info"]["version"] == "1.1.0"
     assert generated_schema["servers"] == contract_schema["servers"]
     assert set(generated_schema["paths"]) == set(contract_schema["paths"])
     assert (
@@ -98,6 +98,14 @@ def test_generated_schema_matches_frozen_v1_contract(generated_schema, contract_
         ("/events/{id}/transitions", "post"): [{"bearerAuth": []}],
         ("/events/notifications", "get"): [{"bearerAuth": []}],
         ("/events/notifications/{id}", "patch"): [{"bearerAuth": []}],
+        ("/services", "get"): [{"bearerAuth": []}, {}],
+        ("/services", "post"): [{"bearerAuth": []}],
+        ("/services/{id}", "get"): [{"bearerAuth": []}, {}],
+        ("/services/{id}", "put"): [{"bearerAuth": []}],
+        ("/services/{id}", "patch"): [{"bearerAuth": []}],
+        ("/services/{id}", "delete"): [{"bearerAuth": []}],
+        ("/priority-matrix", "get"): [{"bearerAuth": []}, {}],
+        ("/priority-matrix/{impact}/{urgency}", "put"): [{"bearerAuth": []}],
     }
     for (path, method), expected in security_by_operation.items():
         assert generated_schema["paths"][path][method]["security"] == expected
@@ -114,6 +122,10 @@ def test_issue_paths_and_operation_ids(generated_schema, contract_schema):
         ("/events/{id}/transitions", {"post"}),
         ("/events/notifications", {"get"}),
         ("/events/notifications/{id}", {"patch"}),
+        ("/services", {"get", "post"}),
+        ("/services/{id}", {"get", "put", "patch", "delete"}),
+        ("/priority-matrix", {"get"}),
+        ("/priority-matrix/{impact}/{urgency}", {"put"}),
     ):
         assert path in generated_paths
         assert path in contract_paths
@@ -131,6 +143,17 @@ def test_issue_paths_and_operation_ids(generated_schema, contract_schema):
     assert (
         generated_paths["/events/notifications/{id}"]["patch"]["operationId"]
         == "markEventNotificationRead"
+    )
+    assert generated_paths["/services"]["get"]["operationId"] == "listBusinessServices"
+    assert generated_paths["/services"]["post"]["operationId"] == "createBusinessService"
+    assert generated_paths["/services/{id}"]["get"]["operationId"] == "getBusinessService"
+    assert generated_paths["/services/{id}"]["put"]["operationId"] == "replaceBusinessService"
+    assert generated_paths["/services/{id}"]["patch"]["operationId"] == "updateBusinessService"
+    assert generated_paths["/services/{id}"]["delete"]["operationId"] == "deleteBusinessService"
+    assert generated_paths["/priority-matrix"]["get"]["operationId"] == "listPriorityMatrix"
+    assert (
+        generated_paths["/priority-matrix/{impact}/{urgency}"]["put"]["operationId"]
+        == "updatePriorityMatrixCell"
     )
 
 
@@ -193,6 +216,14 @@ def test_list_query_constraints_match_view_validation(generated_schema):
         ("/events/notifications", "get", {"200", "401"}),
         ("/events/notifications/{id}", "patch", {"200", "401", "404"}),
         ("/events/{id}/kb-survey", "post", {"200", "401", "403", "404", "409", "422"}),
+        ("/services", "get", {"200", "401"}),
+        ("/services", "post", {"201", "401", "403", "409", "422"}),
+        ("/services/{id}", "get", {"200", "401", "404"}),
+        ("/services/{id}", "put", {"200", "401", "403", "404", "422"}),
+        ("/services/{id}", "patch", {"200", "401", "403", "404", "422"}),
+        ("/services/{id}", "delete", {"204", "401", "403", "404", "409"}),
+        ("/priority-matrix", "get", {"200", "401"}),
+        ("/priority-matrix/{impact}/{urgency}", "put", {"200", "401", "403", "422"}),
     ],
 )
 def test_issue_response_codes(generated_schema, path, method, expected_codes):
@@ -246,3 +277,15 @@ def test_component_scalar_types_and_nulllability(
         if contract_traits["format"]:
             assert generated_traits["format"] == contract_traits["format"], (component, field)
         assert generated_traits["nullable"] == contract_traits["nullable"], (component, field)
+
+
+def test_priority_matrix_contract_guarantees_nine_cells(generated_schema, contract_schema):
+    for schema in (generated_schema, contract_schema):
+        items = schema["components"]["schemas"]["PriorityMatrixPage"]["properties"]["items"]
+        assert items["minItems"] == 9
+        assert items["maxItems"] == 9
+
+    update = generated_schema["paths"]["/priority-matrix/{impact}/{urgency}"]["put"]
+    assert set(update["requestBody"]["content"]) == {"application/json"}
+    create_service = generated_schema["paths"]["/services"]["post"]
+    assert set(create_service["requestBody"]["content"]) == {"application/json"}

@@ -42,7 +42,9 @@ class EventTransitionsView(MethodScopedJWTMixin, APIView):
         responses={
             200: EventReadSerializer,
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
-            403: OpenApiResponse(response=ErrorSerializer, description="Permiso insuficiente"),
+            403: OpenApiResponse(
+                response=ErrorSerializer, description="Permiso tickets:atender requerido"
+            ),
             404: NOT_FOUND,
             409: OpenApiResponse(response=ErrorSerializer, description="Transición no permitida"),
             422: OpenApiResponse(response=ErrorSerializer, description="Datos inválidos"),

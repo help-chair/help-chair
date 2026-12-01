@@ -106,13 +106,14 @@ SIMPLE_JWT = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Help-Chair Events Service API (Contrato v1)",
+    "TITLE": "Help-Chair Events Service API (Contrato v1.1)",
     "DESCRIPTION": (
-        "API de Eventos v1 para registro, consulta, clasificación y asignación. Las operaciones "
-        "de gestión y notificaciones validan JWT Bearer RS256; la gestión de eventos requiere "
-        "el permiso tickets:atender. El registro permite acceso anónimo o JWT opcional."
+        "API de Eventos v1.1 para registro, consulta, clasificación, asignación y configuración "
+        "del catálogo de servicios y la matriz de prioridad. Las operaciones de gestión requieren "
+        "JWT Bearer RS256 y el permiso funcional correspondiente. El registro de eventos y las "
+        "lecturas de configuración permiten acceso anónimo o JWT opcional."
     ),
-    "VERSION": "1.0.0",
+    "VERSION": "1.1.0",
     "SERVERS": [
         {"url": "/api/events/v1", "description": "API Gateway (externo)"},
         {"url": "/api/v1", "description": "Servicio directo (interno)"},

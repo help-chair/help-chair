@@ -151,6 +151,12 @@ class EventListCreateView(APIView):
 
     @extend_schema(
         operation_id="registerEvent",
+        description=(
+            "Registra un evento nuevo o deduplica si ya existe uno abierto con la misma "
+            "huella (`fingerprint`) o `ingestion_key`. Si aplica la regla 1 (evento de "
+            "sistema, informativo y sin acción requerida), el evento se cierra "
+            "automáticamente pasando a estado `CLOSED`."
+        ),
         request={"application/json": EventCreateSerializer},
         responses={
             201: EventReadSerializer,
@@ -212,11 +218,19 @@ class EventDetailView(MethodScopedJWTMixin, APIView):
 
     @extend_schema(
         operation_id="updateEvent",
+        description=(
+            "Actualiza campos de gestión del evento (`assigned_to_ref`, "
+            "`assigned_group_ref`, `impact`, `urgency`, `category` y `note`). Si se asigna "
+            "un usuario o grupo desde un evento en estado `NEW` o `REOPENED`, el evento "
+            "pasa automáticamente a `ASSIGNED`."
+        ),
         request={"application/json": EventUpdateSerializer},
         responses={
             200: EventReadSerializer,
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
-            403: OpenApiResponse(response=ErrorSerializer, description="Permiso insuficiente"),
+            403: OpenApiResponse(
+                response=ErrorSerializer, description="Permiso tickets:atender requerido"
+            ),
             404: OpenApiResponse(response=ErrorSerializer, description="Evento no encontrado"),
             409: OpenApiResponse(response=ErrorSerializer, description="Conflicto de estado"),
             422: OpenApiResponse(response=ErrorSerializer, description="Datos inválidos"),

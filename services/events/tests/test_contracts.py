@@ -1,4 +1,4 @@
-"""Valida los contratos v1 de Eventos y el sobre común de mensajes (JSON Schema)."""
+"""Valida los contratos v1.1 de Eventos y el sobre común de mensajes (JSON Schema)."""
 
 import copy
 import json
@@ -62,10 +62,10 @@ def test_operation_ids_are_unique(openapi):
     assert len(ids) == len(set(ids))
 
 
-def test_openapi_declares_events_v1(openapi):
-    assert openapi["info"]["version"] == "1.0.0"
-    assert openapi["info"]["title"] == "Help-Chair Events Service API (Contrato v1)"
-    assert "API de Eventos v1" in openapi["info"]["description"]
+def test_openapi_declares_events_v1_1(openapi):
+    assert openapi["info"]["version"] == "1.1.0"
+    assert openapi["info"]["title"] == "Help-Chair Events Service API (Contrato v1.1)"
+    assert "API de Eventos v1.1" in openapi["info"]["description"]
     assert openapi["servers"] == [
         {"url": "/api/events/v1", "description": "API Gateway (externo)"},
         {"url": "/api/v1", "description": "Servicio directo (interno)"},
@@ -80,9 +80,17 @@ def test_openapi_declares_events_v1(openapi):
         "/events/{id}/kb-survey",
         "/events/notifications",
         "/events/notifications/{id}",
+        "/services",
+        "/services/{id}",
+        "/priority-matrix",
+        "/priority-matrix/{impact}/{urgency}",
     }
     assert {"get", "post"} <= set(paths["/events"])
     assert {"get", "patch"} == set(paths["/events/{id}"])
+    assert {"get", "post"} == set(paths["/services"])
+    assert {"get", "put", "patch", "delete"} == set(paths["/services/{id}"])
+    assert {"get"} == set(paths["/priority-matrix"])
+    assert {"put"} == set(paths["/priority-matrix/{impact}/{urgency}"])
 
 
 def test_openapi_declares_gateway_security(openapi):
@@ -109,6 +117,14 @@ def test_openapi_declares_gateway_security(openapi):
         ("/events/{id}/transitions", "post"): [{"bearerAuth": []}],
         ("/events/notifications", "get"): [{"bearerAuth": []}],
         ("/events/notifications/{id}", "patch"): [{"bearerAuth": []}],
+        ("/services", "get"): [{"bearerAuth": []}, {}],
+        ("/services", "post"): [{"bearerAuth": []}],
+        ("/services/{id}", "get"): [{"bearerAuth": []}, {}],
+        ("/services/{id}", "put"): [{"bearerAuth": []}],
+        ("/services/{id}", "patch"): [{"bearerAuth": []}],
+        ("/services/{id}", "delete"): [{"bearerAuth": []}],
+        ("/priority-matrix", "get"): [{"bearerAuth": []}, {}],
+        ("/priority-matrix/{impact}/{urgency}", "put"): [{"bearerAuth": []}],
     }
     for (path, method), security in expected_security.items():
         assert openapi["paths"][path][method]["security"] == security

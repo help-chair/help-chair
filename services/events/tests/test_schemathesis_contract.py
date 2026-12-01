@@ -22,7 +22,7 @@ schema.config.generation = GenerationConfig(
 
 @schema.parametrize()
 @pytest.mark.django_db(transaction=True)
-def test_events_api_conforms_to_v1_contract(case):
+def test_events_api_conforms_to_v1_1_contract(case):
     if isinstance(case.body, dict):
         # Optional foreign keys need pre-existing catalog rows, so use their absent values.
         case.body.pop("service_code", None)

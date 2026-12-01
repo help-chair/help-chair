@@ -5,6 +5,7 @@ Vista del Service Desk donde los agentes registran, clasifican, escalan y cierra
 - Se abre desde el menú lateral → **Incidencias** (necesita el permiso `tickets:atender`).
 - Diseño en Figma: [`frontend/DESIGN.md`](../../DESIGN.md), página «02. Gestión de Incidencias».
 - Accesibilidad WCAG 2.1 AA (auditoría con axe-core, teclado y lector de pantalla): [`accessibility.md`](accessibility.md).
+- Diseño responsivo en móvil, tablet y escritorio: [sección 3](#3-diseño-responsivo).
 
 ## 1. Capturas
 
@@ -17,6 +18,9 @@ Tomadas de la app real a 1440 px el 30-nov-2026, con datos de prueba que tienen 
 | [`incidente-registrado-y-escalado.png`](incidente-registrado-y-escalado.png) | Incidente recién registrado (resaltado arriba) y escalado a Nivel 2, con su aviso |
 | [`incidencias-sin-registros.png`](incidencias-sin-registros.png) | Estado vacío: invita a registrar el primer incidente |
 | [`incidencias-error-conexion.png`](incidencias-error-conexion.png) | Error de conexión con el servicio y botón **Reintentar** |
+| [`incidencias-movil-375.png`](incidencias-movil-375.png), [`incidencias-tablet-768.png`](incidencias-tablet-768.png), [`incidencias-escritorio-1280.png`](incidencias-escritorio-1280.png) | La vista a 375, 768 y 1280 px (ver [sección 3](#3-diseño-responsivo)) |
+| [`modal-nuevo-ticket-movil-375.png`](modal-nuevo-ticket-movil-375.png) | Modal «Abrir ticket» a 375 px |
+| [`../dashboard/menu-movil-375.png`](../dashboard/menu-movil-375.png) | Menú lateral abierto con la hamburguesa a 375 px |
 | [`figma-gestion-incidencias.png`](figma-gestion-incidencias.png), [`figma-modal-nuevo-ticket.png`](figma-modal-nuevo-ticket.png) | Diseño original en Figma (referencia) |
 
 ![Vista principal de Gestión de Incidencias](gestion-incidencias.png)
@@ -31,7 +35,27 @@ Tomadas de la app real a 1440 px el 30-nov-2026, con datos de prueba que tienen 
 | **Escalamientos a Incidentes** | Un aviso por cada caso abierto en Nivel 2 o 3, para que Incidentes llame a un supervisor o al jefe de área. «Marcar como llamado» lo deja registrado. |
 | **Abrir ticket** | Registra un incidente nuevo. Valida los campos obligatorios, lleva el foco al primer error y, si el servicio rechaza el alta, conserva lo capturado y muestra el motivo. |
 
-## 3. Archivos
+## 3. Diseño responsivo
+
+La vista se probó a **375 px** (móvil), **768 px** (tablet) y **1280 px** (escritorio). En ninguna hay scroll horizontal en la página. El punto de quiebre es `lg` (1024 px), el mismo del menú lateral.
+
+| Parte | Menos de 1024 px (móvil y tablet) | 1024 px o más (escritorio) |
+|---|---|---|
+| **Menú lateral** (`ServiceDeskLayout`, común a todo el Service Desk) | Oculto. El botón **Abrir menú** (hamburguesa) del encabezado lo abre como panel sobre la página, con fondo oscuro. Se cierra con **Cerrar menú**, con `Escape`, al tocar el fondo o al elegir una sección. Mientras está abierto, el resto de la página queda inerte (`inert`) y el foco vuelve a la hamburguesa al cerrarlo. | Fijo a la izquierda, como siempre; la hamburguesa no se muestra. |
+| **Encabezado** | Título recortado con «…» si no cabe. «Gateway del Stack» y el nombre del usuario se ocultan por debajo de 768 px; «Salir» queda solo con su ícono (conserva `aria-label="Salir"`). | Completo. |
+| **Indicadores** | Una columna en móvil y dos en tablet. | Dos columnas entre 1024 y 1279 px; cuatro desde 1280 px. |
+| **Lista de incidentes** | **Tarjetas** (`<ul aria-label="Incidentes">`): código, hora, canal, estado ITIL y SLA, descripción y servicio, urgencia / prioridad / impacto, solicitante, nivel, agente y los botones **Escalar** y **Cerrar**. Los filtros ocupan todo el ancho en móvil. | **Tabla**. Si no cabe, se desplaza en horizontal dentro de su tarjeta y las columnas **ID** y **Acción** quedan fijas a los lados, para que los botones siempre estén a la vista. |
+| **Modal «Abrir ticket»** | Centrado, con un alto máximo del 90 % de la pantalla y scroll interno, así que nunca sale de ella. Debajo de 640 px los botones se apilan. | Igual, con los botones en una fila. |
+
+Las tarjetas y la tabla usan los mismos componentes (`EstadoIncidente`, `LevelIndicator`, `Acciones`, …), así que las acciones y sus `aria-label` (`Escalar INC-000042`) son iguales en las dos. Solo se dibuja una de las dos: la decisión la toma `useMediaQuery(ESCRITORIO)` (`src/lib/useMediaQuery.ts`). En las pruebas con jsdom, que no tiene media queries, se usa la vista de escritorio.
+
+| Móvil (375 px) | Tablet (768 px) |
+|---|---|
+| ![Incidencias en móvil, con tarjetas](incidencias-movil-375.png) | ![Incidencias en tablet, con tarjetas e indicadores en dos columnas](incidencias-tablet-768.png) |
+
+![Incidencias a 1280 px: la tabla desplazada mantiene fijas las columnas ID y Acción](incidencias-escritorio-1280.png)
+
+## 4. Archivos
 
 | Archivo | Responsabilidad |
 |---|---|
@@ -41,13 +65,14 @@ Tomadas de la app real a 1440 px el 30-nov-2026, con datos de prueba que tienen 
 | [`src/features/incidents/api.ts`](../../src/features/incidents/api.ts) | Traduce el contrato a la vista y viceversa: paginación, alta, escalamiento y cierre por transiciones. |
 | [`src/features/incidents/types.ts`](../../src/features/incidents/types.ts) | Tipos de la vista (`Ticket`, `Escalation`, `NewTicketInput`). |
 | [`src/features/incidents/data.ts`](../../src/features/incidents/data.ts) | Catálogos y cálculos: etiquetas de urgencia, impacto, prioridad y estado ITIL; matriz de prioridad; indicadores; formatos de fecha. |
-| [`src/features/incidents/TicketTable.tsx`](../../src/features/incidents/TicketTable.tsx) | Tabla con filtros, estado ITIL, SLA, nivel y acciones. |
+| [`src/features/incidents/TicketTable.tsx`](../../src/features/incidents/TicketTable.tsx) | Filtros y lista de incidentes: tabla en escritorio y tarjetas en móvil y tablet, con estado ITIL, SLA, nivel y acciones. |
 | [`src/features/incidents/MetricsRow.tsx`](../../src/features/incidents/MetricsRow.tsx) | Fila de indicadores. |
 | [`src/features/incidents/EscalationPanel.tsx`](../../src/features/incidents/EscalationPanel.tsx) | Avisos de escalamiento. |
 | [`src/features/incidents/NewTicketModal.tsx`](../../src/features/incidents/NewTicketModal.tsx), [`EvidenceDropzone.tsx`](../../src/features/incidents/EvidenceDropzone.tsx) | Modal «Abrir ticket» y carga de evidencia. |
 | [`src/App.tsx`](../../src/App.tsx) | Monta la página y le pasa el ID del agente de la sesión (`agenteId`). |
+| [`src/lib/useMediaQuery.ts`](../../src/lib/useMediaQuery.ts) | Hook `useMediaQuery` y la constante `ESCRITORIO` (`min-width: 1024px`): decide entre tabla y tarjetas, y si el menú lateral es fijo o un panel. |
 
-## 4. Conexión con el backend (`services/incidents`)
+## 5. Conexión con el backend (`services/incidents`)
 
 Las llamadas usan rutas relativas. En desarrollo, el proxy de Vite las manda a `http://localhost:8004`; en testing y producción, el ingress las manda al servicio. El JWT de la sesión viaja solo en `Authorization: Bearer` (`src/api/client.ts`).
 
@@ -78,7 +103,7 @@ Las llamadas usan rutas relativas. En desarrollo, el proxy de Vite las manda a `
 - sin red o con el tiempo agotado, la vista muestra «No hay conexión con el servicio…» con **Reintentar**;
 - si el servicio rechaza una acción (por ejemplo, una transición no permitida), se muestra su mensaje: en el aviso de la página o, en el alta, dentro del modal.
 
-## 5. Lo que todavía no guarda el servicio
+## 6. Lo que todavía no guarda el servicio
 
 El contrato v1 de Incidencias no tiene estos datos, así que la vista los conserva solo durante la sesión. El modal lo avisa al usuario.
 
@@ -91,14 +116,14 @@ El contrato v1 de Incidencias no tiene estos datos, así que la vista los conser
 
 Para guardarlos hace falta extender el contrato (`contracts/incidents/openapi.yaml`) y el servicio.
 
-## 6. Cómo probarlo
+## 7. Cómo probarlo
 
 **Pruebas automáticas** (sin backend):
 
 ```bash
 cd frontend
 npm test -- src/features/incidents src/api/incidents.test.ts   # vista contra un backend falso con la forma del contrato y sus transiciones
-npm run e2e                                                     # camino feliz en navegador: crear, escalar y cerrar (ver e2e/README.md)
+npm run e2e                                                     # en navegador: camino feliz (crear, escalar y cerrar) y diseño responsivo a 375, 768 y 1280 px (ver e2e/README.md)
 ```
 
 **Contra el servicio real en local:**

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity,
   Bell,
@@ -8,12 +8,16 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Menu,
   Server,
   Settings,
   ShieldAlert,
+  X,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ESCRITORIO, useMediaQuery } from '@/lib/useMediaQuery'
+import { cn } from '@/lib/utils'
 import type { RolId } from '@/features/access/types'
 
 export type TabKey =
@@ -57,6 +61,42 @@ export function ServiceDeskLayout({
   children,
 }: ServiceDeskLayoutProps) {
   const puedeVer = (seccion: TabKey) => secciones === undefined || secciones.includes(seccion)
+
+  // Menú lateral: fijo desde 1024 px (lg); en pantallas menores se abre con la hamburguesa.
+  const escritorio = useMediaQuery(ESCRITORIO)
+  const [menuAbierto, setMenuAbierto] = useState(false)
+  const botonMenuRef = useRef<HTMLButtonElement>(null)
+  const cerrarMenuRef = useRef<HTMLButtonElement>(null)
+  const panelMovil = menuAbierto && !escritorio
+
+  // Si la ventana crece a escritorio con el panel abierto, se cierra: ahí el menú ya es fijo.
+  useEffect(() => {
+    if (escritorio) setMenuAbierto(false)
+  }, [escritorio])
+
+  // Con el panel abierto, el foco va a «Cerrar menú» y Escape lo cierra.
+  useEffect(() => {
+    if (!panelMovil) return
+    cerrarMenuRef.current?.focus()
+    const alPresionar = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setMenuAbierto(false)
+      botonMenuRef.current?.focus()
+    }
+    document.addEventListener('keydown', alPresionar)
+    return () => document.removeEventListener('keydown', alPresionar)
+  }, [panelMovil])
+
+  function cerrarMenu() {
+    setMenuAbierto(false)
+    botonMenuRef.current?.focus()
+  }
+
+  /** Cambia de sección; en móvil también cierra el panel del menú. */
+  function seleccionar(tab: TabKey) {
+    onSelectTab(tab)
+    if (panelMovil) cerrarMenu()
+  }
 
   const puedeOperar = puedeVer('events') || puedeVer('incidents') || puedeVer('problems')
   const puedeAdministrar = puedeVer('access') || puedeVer('settings')
@@ -104,19 +144,46 @@ export function ServiceDeskLayout({
 
   return (
     <div className="flex h-screen bg-slate-100 text-slate-800">
-      {/* Sidebar de navegación */}
-      <aside className="w-64 bg-slate-900 text-slate-200 flex flex-col justify-between shadow-xl shrink-0">
+      {/* Fondo del panel del menú en móvil: tocarlo lo cierra. */}
+      {panelMovil && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-30 bg-slate-900/60 lg:hidden"
+          onClick={cerrarMenu}
+        />
+      )}
+
+      {/* Sidebar de navegación: fijo en escritorio; panel deslizable en móvil y tablet. */}
+      <aside
+        id="menu-lateral"
+        {...(panelMovil && { role: 'dialog', 'aria-modal': true, 'aria-label': 'Menú' })}
+        className={cn(
+          'fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col justify-between overflow-y-auto bg-slate-900 text-slate-200 shadow-xl transition-[transform,visibility] duration-200 lg:visible lg:static lg:z-auto lg:translate-x-0',
+          menuAbierto ? 'visible translate-x-0' : 'invisible -translate-x-full',
+        )}
+      >
         <div>
           {/* Logo y contexto de la empresa */}
           <div className="p-5 border-b border-slate-800">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold shadow-md">
-                HC
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold shadow-md">
+                  HC
+                </div>
+                <div>
+                  <h1 className="font-bold text-base text-white tracking-wide">Help Chair</h1>
+                  <p className="text-xs text-slate-400">ITIL v4 Service Desk</p>
+                </div>
               </div>
-              <div>
-                <h1 className="font-bold text-base text-white tracking-wide">Help Chair</h1>
-                <p className="text-xs text-slate-400">ITIL v4 Service Desk</p>
-              </div>
+              <button
+                ref={cerrarMenuRef}
+                type="button"
+                aria-label="Cerrar menú"
+                onClick={cerrarMenu}
+                className="rounded-lg p-2 text-slate-300 hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 lg:hidden"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
             </div>
             <div className="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-indigo-300 border border-slate-700">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -128,30 +195,38 @@ export function ServiceDeskLayout({
           <nav aria-label="Secciones del Service Desk" className="p-4 space-y-1">
             <p className={etiquetaGrupo}>Mi espacio</p>
             <button
-              onClick={() => onSelectTab('dashboard')}
+              onClick={() => seleccionar('dashboard')}
               aria-current={activeTab === 'dashboard' ? 'page' : undefined}
               className={claseBoton(activeTab === 'dashboard')}
             >
-              <LayoutDashboard size={18} />
+              <LayoutDashboard size={18} aria-hidden="true" />
               Dashboard Principal
             </button>
             {puedeVer('requests') && (
               <button
-                onClick={() => onSelectTab('requests')}
+                onClick={() => seleccionar('requests')}
                 aria-current={activeTab === 'requests' ? 'page' : undefined}
                 className={claseBoton(activeTab === 'requests')}
               >
-                <Inbox size={18} className={activeTab === 'requests' ? '' : 'text-purple-400'} />
+                <Inbox
+                  size={18}
+                  aria-hidden="true"
+                  className={activeTab === 'requests' ? '' : 'text-purple-400'}
+                />
                 <span>Peticiones</span>
               </button>
             )}
             {puedeVer('knowledge') && (
               <button
-                onClick={() => onSelectTab('knowledge')}
+                onClick={() => seleccionar('knowledge')}
                 aria-current={activeTab === 'knowledge' ? 'page' : undefined}
                 className={claseBoton(activeTab === 'knowledge')}
               >
-                <BookOpen size={18} className={activeTab === 'knowledge' ? '' : 'text-emerald-400'} />
+                <BookOpen
+                  size={18}
+                  aria-hidden="true"
+                  className={activeTab === 'knowledge' ? '' : 'text-emerald-400'}
+                />
                 <span>Base de Conocimiento</span>
               </button>
             )}
@@ -161,32 +236,37 @@ export function ServiceDeskLayout({
                 <p className={`pt-4 ${etiquetaGrupo}`}>Operación</p>
                 {puedeVer('events') && (
                   <button
-                    onClick={() => onSelectTab('events')}
+                    onClick={() => seleccionar('events')}
                     aria-current={activeTab === 'events' ? 'page' : undefined}
                     className={claseBoton(activeTab === 'events')}
                   >
-                    <Activity size={18} />
+                    <Activity size={18} aria-hidden="true" />
                     Gestión de Eventos
                   </button>
                 )}
                 {puedeVer('incidents') && (
                   <button
-                    onClick={() => onSelectTab('incidents')}
+                    onClick={() => seleccionar('incidents')}
                     aria-current={activeTab === 'incidents' ? 'page' : undefined}
                     className={claseBoton(activeTab === 'incidents')}
                   >
-                    <Flame size={18} className={activeTab === 'incidents' ? '' : 'text-red-400'} />
+                    <Flame
+                      size={18}
+                      aria-hidden="true"
+                      className={activeTab === 'incidents' ? '' : 'text-red-400'}
+                    />
                     <span>Incidencias</span>
                   </button>
                 )}
                 {puedeVer('problems') && (
                   <button
-                    onClick={() => onSelectTab('problems')}
+                    onClick={() => seleccionar('problems')}
                     aria-current={activeTab === 'problems' ? 'page' : undefined}
                     className={claseBoton(activeTab === 'problems')}
                   >
                     <ShieldAlert
                       size={18}
+                      aria-hidden="true"
                       className={activeTab === 'problems' ? '' : 'text-amber-400'}
                     />
                     <span>Problemas</span>
@@ -200,7 +280,7 @@ export function ServiceDeskLayout({
                 <p className={`pt-4 ${etiquetaGrupo}`}>Administración</p>
                 {puedeVer('access') && (
                   <button
-                    onClick={() => onSelectTab('access')}
+                    onClick={() => seleccionar('access')}
                     aria-current={activeTab === 'access' ? 'page' : undefined}
                     className={claseBoton(activeTab === 'access')}
                   >
@@ -210,7 +290,7 @@ export function ServiceDeskLayout({
                 )}
                 {puedeVer('settings') && (
                   <button
-                    onClick={() => onSelectTab('settings')}
+                    onClick={() => seleccionar('settings')}
                     aria-current={activeTab === 'settings' ? 'page' : undefined}
                     className={claseBoton(activeTab === 'settings')}
                   >
@@ -226,22 +306,44 @@ export function ServiceDeskLayout({
         {/* Footer del sidebar */}
         <div className="p-4 border-t border-slate-800">
           <div className="flex items-center gap-3 px-3 py-2 text-sm text-slate-400">
-            <Server size={16} />
+            <Server size={16} aria-hidden="true" />
             <span className="text-xs">Stack: K8s Namespace Activo</span>
           </div>
         </div>
       </aside>
 
       {/* Contenedor Principal */}
-      <main className="flex-1 flex flex-col overflow-y-auto">
+      {/* min-w-0: las tablas anchas hacen scroll dentro de su tarjeta sin ensanchar la página. */}
+      <main
+        inert={panelMovil || undefined}
+        className={cn(
+          'flex min-w-0 flex-1 flex-col overflow-y-auto',
+          panelMovil && 'overflow-hidden',
+        )}
+      >
         {/* Header superior */}
-        <header className="h-16 bg-white border-b border-border px-8 flex items-center justify-between sticky top-0 z-10 shrink-0">
-          <div className="flex items-center gap-3">
-            <h2 className="text-lg font-semibold text-slate-800">{getHeaderTitle()}</h2>
-            <Badge variant="outline">Gateway del Stack</Badge>
+        <header className="h-16 bg-white border-b border-border px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sticky top-0 z-10 shrink-0">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              ref={botonMenuRef}
+              type="button"
+              aria-label="Abrir menú"
+              aria-controls="menu-lateral"
+              aria-expanded={panelMovil}
+              onClick={() => setMenuAbierto(true)}
+              className="-ml-1 rounded-lg p-2 text-slate-700 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+            >
+              <Menu size={20} aria-hidden="true" />
+            </button>
+            <h2 className="truncate text-base font-semibold text-slate-800 sm:text-lg">
+              {getHeaderTitle()}
+            </h2>
+            <Badge variant="outline" className="hidden shrink-0 md:inline-flex">
+              Gateway del Stack
+            </Badge>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
             <button
               type="button"
               aria-label="Notificaciones"
@@ -253,21 +355,27 @@ export function ServiceDeskLayout({
                 className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"
               ></span>
             </button>
-            <div className="flex items-center gap-2 pl-4 border-l border-border">
+            <div className="flex items-center gap-2 pl-2 sm:pl-4 border-l border-border">
               <div
                 aria-hidden="true"
                 className="w-8 h-8 rounded-full bg-slate-800 text-white flex items-center justify-center font-medium text-xs"
               >
                 {iniciales}
               </div>
-              <div className="text-left text-xs">
+              <div className="hidden text-left text-xs md:block">
                 <p className="font-semibold text-slate-700">{usuario?.nombre ?? 'Admin Help Desk'}</p>
                 <p className="text-slate-600">{usuario?.rol ?? 'Service Desk Lead'}</p>
               </div>
               {onLogout && (
-                <Button variant="ghost" size="sm" className="ml-2" onClick={onLogout}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="ml-1 sm:ml-2"
+                  aria-label="Salir"
+                  onClick={onLogout}
+                >
                   <LogOut size={16} aria-hidden="true" />
-                  Salir
+                  <span className="hidden sm:inline">Salir</span>
                 </Button>
               )}
             </div>
@@ -275,7 +383,7 @@ export function ServiceDeskLayout({
         </header>
 
         {/* Cuerpo de la vista activa */}
-        <div className="p-8 max-w-7xl mx-auto w-full">{children}</div>
+        <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">{children}</div>
       </main>
     </div>
   )

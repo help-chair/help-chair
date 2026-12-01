@@ -183,7 +183,22 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
+
+/** Simula el ancho de la ventana para `matchMedia` (jsdom no tiene media queries). */
+function pantalla(ancho: number) {
+  return (query: string) => ({
+    matches: ancho >= Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0),
+    media: query,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  })
+}
 
 function row(ticketId: string) {
   const found = screen
@@ -568,6 +583,30 @@ describe('IncidentsPage', () => {
 
     await user.selectOptions(screen.getByLabelText('Filtrar por estado'), 'cerrado')
     expect(conteo).toHaveTextContent('Mostrando 2 de 6 incidentes')
+  })
+
+  it('en móvil y tablet muestra tarjetas en lugar de la tabla, con las mismas acciones', async () => {
+    vi.stubGlobal('matchMedia', pantalla(768))
+    const { llamadas } = servidorFalso()
+    const user = userEvent.setup()
+    render(<IncidentsPage />)
+
+    const lista = await screen.findByRole('list', { name: 'Incidentes' })
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(within(lista).getAllByRole('listitem')).toHaveLength(6)
+
+    const tarjeta = within(lista).getByText('INC-000049').closest('li')!
+    expect(within(tarjeta).getByText('Sin acceso al sistema escolar')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('Prioridad')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('P1 · Crítica')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('Nuevo')).toBeInTheDocument()
+
+    await user.click(within(tarjeta).getByRole('button', { name: 'Escalar INC-000049' }))
+    await waitFor(() => expect(within(tarjeta).getByText('Nivel 2')).toBeInTheDocument())
+    expect(llamadas.at(-1)).toMatchObject({
+      method: 'PATCH',
+      body: { assignment_group: 'nivel-2' },
+    })
   })
 
   it('se cierra con Escape y devuelve el foco al botón «Nuevo ticket»', async () => {

@@ -1,14 +1,14 @@
 from django.db import IntegrityError, transaction
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
-from rest_framework.exceptions import APIException, AuthenticationFailed, ValidationError
+from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.generics import get_object_or_404
-from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
+from rest_framework.permissions import SAFE_METHODS, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..actors import get_actor_ref
-from ..authentication import EventsJWTAuthentication
+from ..authentication import CanConfigureCompany, EventsJWTAuthentication
 from ..models import (
     BusinessService,
     Event,
@@ -33,33 +33,14 @@ from ..serializers.configuration import (
 )
 
 
-class OptionalBearerJWTAuthentication(EventsJWTAuthentication):
-    """Permite GET anónimo, pero valida estrictamente cualquier Bearer recibido."""
-
-    def authenticate(self, request):
-        header = self.get_header(request)
-        if header is None:
-            return None
-        parts = header.split()
-        if len(parts) != 2 or parts[0].lower() != b"bearer":
-            raise AuthenticationFailed("Authorization debe usar Bearer.")
-        return super().authenticate(request)
-
-
-class CanConfigureCompany(BasePermission):
-    message = "Se requiere el permiso empresa:configurar."
-
-    def has_permission(self, request, view):
-        permissions = request.auth.get("permisos", []) if request.auth else []
-        return "empresa:configurar" in permissions
-
-
 class ConfigurationAPIView(APIView):
-    authentication_classes = [OptionalBearerJWTAuthentication]
+    """Lectura con JWT de cualquier rol; escritura solo con el permiso empresa:configurar."""
+
+    authentication_classes = [EventsJWTAuthentication]
 
     def get_permissions(self):
-        if self.request.method == "GET":
-            return [AllowAny()]
+        if self.request.method in SAFE_METHODS:
+            return [IsAuthenticated()]
         return [IsAuthenticated(), CanConfigureCompany()]
 
 
@@ -124,7 +105,7 @@ class BusinessServiceListCreateView(ConfigurationAPIView):
         ],
         responses={
             200: BusinessServiceConfigPageSerializer,
-            401: OpenApiResponse(response=ErrorSerializer, description="JWT inválido"),
+            401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
         },
     )
     def get(self, request):
@@ -182,7 +163,7 @@ class BusinessServiceDetailView(ConfigurationAPIView):
         description="Devuelve un servicio por su identificador.",
         responses={
             200: BusinessServiceConfigSerializer,
-            401: OpenApiResponse(response=ErrorSerializer, description="JWT inválido"),
+            401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
             404: OpenApiResponse(response=ErrorSerializer, description="Servicio no encontrado"),
         },
     )
@@ -273,7 +254,7 @@ class PriorityMatrixView(ConfigurationAPIView):
         ),
         responses={
             200: PriorityMatrixPageSerializer,
-            401: OpenApiResponse(response=ErrorSerializer, description="JWT inválido"),
+            401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
         },
     )
     def get(self, request):

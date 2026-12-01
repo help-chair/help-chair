@@ -95,9 +95,26 @@ JWT_PUBLIC_KEY = env("JWT_PUBLIC_KEY", default="").replace("\\n", "\n")
 JWT_JWKS_URL = env("JWT_JWKS_URL", default="").strip()
 if JWT_PUBLIC_KEY and JWT_JWKS_URL:
     raise ImproperlyConfigured("Configura JWT_PUBLIC_KEY o JWT_JWKS_URL, no ambos.")
+JWT_ALGORITHM = env("JWT_ALGORITHM", default="RS256").strip().upper()
+if JWT_ALGORITHM not in {
+    "RS256",
+    "RS384",
+    "RS512",
+    "PS256",
+    "PS384",
+    "PS512",
+    "ES256",
+    "ES384",
+    "ES512",
+}:
+    raise ImproperlyConfigured(
+        "JWT_ALGORITHM debe ser asimétrico (RS*, PS* o ES*): Eventos solo verifica con la "
+        "clave pública de Accesos."
+    )
+EMPRESA_ID = env("EMPRESA_ID", default="").strip()
 
 SIMPLE_JWT = {
-    "ALGORITHM": "RS256",
+    "ALGORITHM": JWT_ALGORITHM,
     "VERIFYING_KEY": JWT_PUBLIC_KEY,
     "JWK_URL": JWT_JWKS_URL or None,
     "USER_ID_CLAIM": "sub",
@@ -110,8 +127,9 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": (
         "API de Eventos v1.1 para registro, consulta, clasificación, asignación y configuración "
         "del catálogo de servicios y la matriz de prioridad. Las operaciones de gestión requieren "
-        "JWT Bearer RS256 y el permiso funcional correspondiente. El registro de eventos y las "
-        "lecturas de configuración permiten acceso anónimo o JWT opcional."
+        "JWT Bearer de Accesos y el permiso funcional correspondiente. Las lecturas de "
+        "configuración requieren un JWT de cualquier rol y su escritura el permiso "
+        "empresa:configurar. El registro de eventos permite acceso anónimo o JWT opcional."
     ),
     "VERSION": "1.1.0",
     "SERVERS": [
@@ -189,10 +207,6 @@ EVENT_FUZZY_MAX_CANDIDATES = env.int("EVENT_FUZZY_MAX_CANDIDATES", default=50)
 EVENT_FUZZY_TYPES = env.list("EVENT_FUZZY_TYPES", default=["WARNING", "INFORMATION"])
 # True: también enmascara números cortos al normalizar (más fusiones, más riesgo de over-merge).
 EVENT_MASK_SHORT_NUMBERS = env.bool("EVENT_MASK_SHORT_NUMBERS", default=False)
-
-# TEMPORAL hasta integrar el JWT de Accesos: permite identificar al actor con la cabecera
-# X-Actor-Ref. Es falsificable: NUNCA activarlo en producción.
-ALLOW_ACTOR_HEADER = env.bool("ALLOW_ACTOR_HEADER", default=False)
 
 LOGGING = {
     "version": 1,

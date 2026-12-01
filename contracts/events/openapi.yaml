@@ -4,9 +4,10 @@ info:
   version: 1.1.0
   description: API de Eventos v1.1 para registro, consulta, clasificación, asignación
     y configuración del catálogo de servicios y la matriz de prioridad. Las operaciones
-    de gestión requieren JWT Bearer RS256 y el permiso funcional correspondiente.
-    El registro de eventos y las lecturas de configuración permiten acceso anónimo
-    o JWT opcional.
+    de gestión requieren JWT Bearer de Accesos y el permiso funcional correspondiente.
+    Las lecturas de configuración requieren un JWT de cualquier rol y su escritura
+    el permiso empresa:configurar. El registro de eventos permite acceso anónimo o
+    JWT opcional.
 paths:
   /events:
     get:
@@ -517,7 +518,6 @@ paths:
       - priority-matrix
       security:
       - bearerAuth: []
-      - {}
       responses:
         '200':
           content:
@@ -530,7 +530,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-          description: JWT inválido
+          description: JWT ausente o inválido
   /priority-matrix/{impact}/{urgency}:
     put:
       operationId: updatePriorityMatrixCell
@@ -608,7 +608,6 @@ paths:
       - services
       security:
       - bearerAuth: []
-      - {}
       responses:
         '200':
           content:
@@ -621,7 +620,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-          description: JWT inválido
+          description: JWT ausente o inválido
     post:
       operationId: createBusinessService
       description: Crea un servicio. El código debe ser único; los duplicados responden
@@ -681,7 +680,6 @@ paths:
       - services
       security:
       - bearerAuth: []
-      - {}
       responses:
         '200':
           content:
@@ -694,7 +692,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-          description: JWT inválido
+          description: JWT ausente o inválido
         '404':
           content:
             application/json:

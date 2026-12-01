@@ -123,13 +123,13 @@ def contract_required_postprocessing(result, generator, request, public):
         ("/events/{id}/transitions", "post"): [{"bearerAuth": []}],
         ("/events/notifications", "get"): [{"bearerAuth": []}],
         ("/events/notifications/{id}", "patch"): [{"bearerAuth": []}],
-        ("/services", "get"): [{"bearerAuth": []}, {}],
+        ("/services", "get"): [{"bearerAuth": []}],
         ("/services", "post"): [{"bearerAuth": []}],
-        ("/services/{id}", "get"): [{"bearerAuth": []}, {}],
+        ("/services/{id}", "get"): [{"bearerAuth": []}],
         ("/services/{id}", "put"): [{"bearerAuth": []}],
         ("/services/{id}", "patch"): [{"bearerAuth": []}],
         ("/services/{id}", "delete"): [{"bearerAuth": []}],
-        ("/priority-matrix", "get"): [{"bearerAuth": []}, {}],
+        ("/priority-matrix", "get"): [{"bearerAuth": []}],
         ("/priority-matrix/{impact}/{urgency}", "put"): [{"bearerAuth": []}],
     }
     for (path, method), security in security_by_operation.items():

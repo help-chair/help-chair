@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   Server,
+  Settings,
   ShieldAlert,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -23,6 +24,7 @@ export type TabKey =
   | 'problems'
   | 'knowledge'
   | 'access'
+  | 'settings'
 
 /** Lo mínimo que el cascarón necesita de la sesión; lo entrega Accesos desde `App.tsx`. */
 interface UsuarioDeSesion {
@@ -57,7 +59,7 @@ export function ServiceDeskLayout({
   const puedeVer = (seccion: TabKey) => secciones === undefined || secciones.includes(seccion)
 
   const puedeOperar = puedeVer('events') || puedeVer('incidents') || puedeVer('problems')
-  const puedeAdministrar = puedeVer('access')
+  const puedeAdministrar = puedeVer('access') || puedeVer('settings')
 
   const getHeaderTitle = () => {
     switch (activeTab) {
@@ -77,6 +79,8 @@ export function ServiceDeskLayout({
         return 'Base de Conocimiento (KB)'
       case 'access':
         return 'Gestión de Accesos'
+      case 'settings':
+        return 'Configuración de la Empresa'
       default:
         return 'Service Desk'
     }
@@ -200,8 +204,18 @@ export function ServiceDeskLayout({
                     aria-current={activeTab === 'access' ? 'page' : undefined}
                     className={claseBoton(activeTab === 'access')}
                   >
-                    <KeyRound size={18} className={activeTab === 'access' ? '' : 'text-indigo-300'} />
+                    <KeyRound size={18} aria-hidden="true" className={activeTab === 'access' ? '' : 'text-indigo-300'} />
                     <span>Accesos</span>
+                  </button>
+                )}
+                {puedeVer('settings') && (
+                  <button
+                    onClick={() => onSelectTab('settings')}
+                    aria-current={activeTab === 'settings' ? 'page' : undefined}
+                    className={claseBoton(activeTab === 'settings')}
+                  >
+                    <Settings size={18} aria-hidden="true" className={activeTab === 'settings' ? '' : 'text-indigo-300'} />
+                    <span>Configuración</span>
                   </button>
                 )}
               </>

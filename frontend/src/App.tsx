@@ -10,6 +10,7 @@ import { seccionInicial, seccionesVisibles } from '@/features/access/navegacion'
 import { NOMBRE_ROL } from '@/features/access/roles'
 import type { Sesion } from '@/features/access/types'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
+import { EventsConfigPage } from '@/features/events/EventsConfigPage'
 import { EventsPage } from '@/features/events/EventsPage'
 import { RequestsPage } from '@/features/requests/RequestsPage'
 import { IncidentsPage } from '@/features/incidents/IncidentsPage'
@@ -91,6 +92,14 @@ export default function App() {
         )
       )}
       {tabActual === 'access' && <UsersPage usuario={sesion.usuario} />}
+      {tabActual === 'settings' &&
+        (sesion.usuario.permisos.includes('empresa:configurar') ? (
+          <EventsConfigPage />
+        ) : (
+          <div role="alert" className="p-4 text-center text-red-600">
+            No tienes permiso para configurar la empresa.
+          </div>
+        ))}
       {tabActual === 'incidents' && <IncidentsPage agenteId={sesion.usuario.id} />}
       {tabActual === 'problems' && <ProblemsPage />}
       {tabActual === 'knowledge' && <KnowledgePage />}

@@ -14,6 +14,7 @@ const PERMISO_POR_SECCION: Record<TabKey, Permiso | null> = {
   incidents: 'tickets:atender',
   problems: 'tickets:escalar',
   access: 'usuarios:administrar',
+  settings: 'empresa:configurar',
 }
 
 /** Secciones del menú lateral que corresponden a los permisos de la sesión. */

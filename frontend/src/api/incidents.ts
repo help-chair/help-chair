@@ -63,13 +63,21 @@ export type IncidentPatchInput = Partial<IncidentCreateInput> & {
   status?: IncidentStatus
 }
 
+/** `GET /incidents/`: paginada (50 por página), P1 primero y luego del más reciente al más antiguo. */
 export function listarIncidentes(
-  filtros: { status?: IncidentStatus; priority?: Priority; assigned_to?: string } = {},
+  filtros: {
+    status?: IncidentStatus
+    priority?: Priority
+    assigned_to?: string
+    /** Página de resultados (desde 1). */
+    page?: number
+  } = {},
 ) {
   const query = new URLSearchParams()
   if (filtros.status) query.set('status', filtros.status)
   if (filtros.priority) query.set('priority', filtros.priority)
   if (filtros.assigned_to) query.set('assigned_to', filtros.assigned_to)
+  if (filtros.page && filtros.page > 1) query.set('page', String(filtros.page))
   const sufijo = query.toString()
   return apiGet<PaginatedIncidentList>(`${BASE}/incidents/${sufijo ? `?${sufijo}` : ''}`)
 }

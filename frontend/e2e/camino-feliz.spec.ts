@@ -82,9 +82,7 @@ test('camino feliz: login, dashboard, crear incidente, escalarlo y cerrarlo', as
     await expect(aviso).toBeVisible()
     codigo = /Ticket (\S+) creado/.exec((await aviso.textContent()) ?? '')?.[1] ?? ''
     expect(codigo, 'el servicio debe asignar un código al incidente').not.toBe('')
-    await expect(page.getByRole('row').filter({ hasText: descripcion })).toContainText(
-      'Ticket abierto',
-    )
+    await expect(page.getByRole('row').filter({ hasText: descripcion })).toContainText('Nuevo')
   })
 
   const fila = page.getByRole('row').filter({ hasText: descripcion })
@@ -99,7 +97,7 @@ test('camino feliz: login, dashboard, crear incidente, escalarlo y cerrarlo', as
 
   await test.step('Resolución: cerrar el incidente', async () => {
     await fila.getByRole('button', { name: `Cerrar ${codigo}` }).click()
-    await expect(fila).toContainText('Ticket cerrado')
+    await expect(fila).toContainText('Cerrado')
     await expect(
       page.getByRole('status').filter({ hasText: `${codigo} quedó cerrado` }),
     ).toBeVisible()
@@ -111,7 +109,7 @@ test('camino feliz: login, dashboard, crear incidente, escalarlo y cerrarlo', as
     await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
     await iniciarSesion(page, correo, password)
     await abrirIncidencias(page)
-    await expect(fila).toContainText('Ticket cerrado')
+    await expect(fila).toContainText('Cerrado')
     await expect(fila).toContainText('Nivel 2')
   })
 })

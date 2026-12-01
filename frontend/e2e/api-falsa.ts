@@ -36,6 +36,8 @@ interface Incidente {
   reported_by: string
   assigned_to: string
   assignment_group: string
+  affected_service: string
+  sla_due_at: string | null
   created_at: string
   updated_at: string
   resolved_at: string | null
@@ -141,6 +143,8 @@ export async function usarApiFalsa(page: Page) {
             reported_by: String(cuerpo.reported_by ?? ''),
             assigned_to: String(cuerpo.assigned_to ?? ''),
             assignment_group: String(cuerpo.assignment_group ?? ''),
+            affected_service: String(cuerpo.affected_service ?? ''),
+            sla_due_at: null,
             created_at: ahora,
             updated_at: ahora,
             resolved_at: null,

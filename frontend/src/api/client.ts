@@ -60,7 +60,7 @@ export interface ClientRequestInit extends RequestInit {
   _retry?: boolean
 }
 
-type Metodo = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+type Metodo = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 function shouldRefreshToken(path: string): boolean {
   return (
@@ -267,6 +267,10 @@ export function apiGet<T>(path: string, init?: ClientRequestInit): Promise<T> {
 
 export function apiPost<T>(path: string, body: unknown, init?: ClientRequestInit): Promise<T> {
   return request<T>('POST', path, body, init)
+}
+
+export function apiPut<T>(path: string, body: unknown, init?: ClientRequestInit): Promise<T> {
+  return request<T>('PUT', path, body, init)
 }
 
 export function apiPatch<T>(path: string, body: unknown, init?: ClientRequestInit): Promise<T> {

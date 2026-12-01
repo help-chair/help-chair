@@ -2,6 +2,9 @@
 // definidos en src/api/events.ts.
 export type {
   BusinessService,
+  BusinessServiceConfigPage,
+  BusinessServiceCreate,
+  BusinessServicePatch,
   ClosureCode,
   Destination,
   EventCategory,
@@ -15,6 +18,8 @@ export type {
   EventosFiltros,
   Impact,
   Priority,
+  PriorityMatrixCell,
+  PriorityMatrixPage,
   ServiceImportance,
   Urgency,
 } from '@/api/events'

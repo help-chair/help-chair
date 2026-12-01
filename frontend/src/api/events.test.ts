@@ -1,5 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { actualizarEvento, listarEventos, listarNotificaciones, marcarNotificacionLeida, obtenerEvento } from './events'
+import {
+  actualizarCeldaMatriz,
+  actualizarEvento,
+  actualizarServicio,
+  crearServicio,
+  eliminarServicio,
+  listarEventos,
+  listarNotificaciones,
+  listarServicios,
+  marcarNotificacionLeida,
+  obtenerEvento,
+  obtenerMatrizPrioridad,
+} from './events'
 
 function json(data: unknown) {
   return new Response(JSON.stringify(data), {
@@ -75,5 +87,40 @@ describe('api events', () => {
     expect((spy.mock.calls[0][1] as RequestInit).method).toBe('PATCH')
     const body = JSON.parse((spy.mock.calls[0][1] as RequestInit).body as string)
     expect(body).toEqual({ read: true })
+  })
+
+  it('administra servicios de negocio con GET, POST, PATCH y DELETE', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ count: 0, results: [] }))
+    await listarServicios({ limit: 50, offset: 0 })
+    expect(spy.mock.calls[0][0]).toBe('/api/events/v1/services?limit=50&offset=0')
+
+    spy.mockResolvedValueOnce(json({ id: 1, code: 'pagos', name: 'Pagos' }))
+    await crearServicio({ code: 'pagos', name: 'Pagos', importance: 'CRITICAL' })
+    expect(spy.mock.calls[1][0]).toBe('/api/events/v1/services')
+    expect((spy.mock.calls[1][1] as RequestInit).method).toBe('POST')
+
+    spy.mockResolvedValueOnce(json({ id: 1, code: 'pagos', name: 'Pagos v2' }))
+    await actualizarServicio(1, { name: 'Pagos v2' })
+    expect(spy.mock.calls[2][0]).toBe('/api/events/v1/services/1')
+    expect((spy.mock.calls[2][1] as RequestInit).method).toBe('PATCH')
+
+    spy.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await eliminarServicio(1)
+    expect(spy.mock.calls[3][0]).toBe('/api/events/v1/services/1')
+    expect((spy.mock.calls[3][1] as RequestInit).method).toBe('DELETE')
+  })
+
+  it('consulta y actualiza la matriz de prioridad con PUT', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json({ items: [] }))
+    await obtenerMatrizPrioridad()
+    expect(spy.mock.calls[0][0]).toBe('/api/events/v1/priority-matrix')
+
+    spy.mockResolvedValueOnce(json({ impact: 'HIGH', urgency: 'HIGH', priority: 'P1' }))
+    await actualizarCeldaMatriz('HIGH', 'HIGH', 'P1')
+    expect(spy.mock.calls[1][0]).toBe('/api/events/v1/priority-matrix/HIGH/HIGH')
+    expect((spy.mock.calls[1][1] as RequestInit).method).toBe('PUT')
+    expect(JSON.parse((spy.mock.calls[1][1] as RequestInit).body as string)).toEqual({
+      priority: 'P1',
+    })
   })
 })

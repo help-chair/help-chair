@@ -2,7 +2,7 @@
 // Las rutas completas viven en `/api/events/v1` (el gateway resuelve la empresa por el `Host`).
 // Endpoints autenticados (PATCH /events/{id}, /events/notifications) exigen Bearer JWT RS256
 // con permiso `tickets:atender`; el cliente los añade automáticamente desde la sesión de Accesos.
-import { apiGet, apiPatch } from './client'
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from './client'
 
 const BASE = '/api/events/v1'
 
@@ -222,4 +222,68 @@ export function marcarNotificacionLeida(id: string, leida: boolean) {
   return apiPatch<EventNotification>(`${BASE}/events/notifications/${encodeURIComponent(id)}`, {
     read: leida,
   } satisfies EventNotificationRead)
+}
+
+// ─── Configuración de Servicios y Matriz de Prioridad (requiere JWT admin) ────
+
+export interface BusinessServiceConfigPage {
+  count: number
+  next: string | null
+  previous: string | null
+  results: BusinessService[]
+}
+
+export interface BusinessServiceCreate {
+  code: string
+  name: string
+  description?: string
+  importance: ServiceImportance
+  owner_department_ref?: string | null
+  is_active?: boolean
+}
+
+export interface BusinessServicePatch {
+  name?: string
+  description?: string
+  importance?: ServiceImportance
+  owner_department_ref?: string | null
+  is_active?: boolean
+}
+
+export interface PriorityMatrixCell {
+  impact: Impact
+  urgency: Urgency
+  priority: Priority
+}
+
+export interface PriorityMatrixPage {
+  items: PriorityMatrixCell[]
+}
+
+export function listarServicios(filtros: { limit?: number; offset?: number } = {}) {
+  const query = new URLSearchParams()
+  if (filtros.limit !== undefined) query.set('limit', String(filtros.limit))
+  if (filtros.offset !== undefined) query.set('offset', String(filtros.offset))
+  const sufijo = query.toString()
+  return apiGet<BusinessServiceConfigPage>(`${BASE}/services${sufijo ? `?${sufijo}` : ''}`)
+}
+
+export function crearServicio(datos: BusinessServiceCreate) {
+  return apiPost<BusinessService>(`${BASE}/services`, datos)
+}
+
+export function actualizarServicio(id: number, cambios: BusinessServicePatch) {
+  return apiPatch<BusinessService>(`${BASE}/services/${id}`, cambios)
+}
+
+export function eliminarServicio(id: number) {
+  return apiDelete<void>(`${BASE}/services/${id}`)
+}
+
+export function obtenerMatrizPrioridad() {
+  return apiGet<PriorityMatrixPage>(`${BASE}/priority-matrix`)
+}
+
+export function actualizarCeldaMatriz(impact: Impact, urgency: Urgency, priority: Priority) {
+  return apiPut<PriorityMatrixCell>(`${BASE}/priority-matrix/${impact}/${urgency}`, { priority })
 }

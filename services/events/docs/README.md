@@ -80,7 +80,7 @@ Tiempos objetivo por prioridad; `service` nulo = política por defecto de la emp
 | uses_business_hours | bool | no | `false` = 24×7 (versión mínima) |
 | auditoría | | | |
 
-Restricción: único (`service`, `priority`). Para `service` nulo, agregar una restricción única parcial sobre `priority`.
+Restricción: único (`service`, `priority`). Para `service` nulo, agregar una restricción única parcial sobre `priority`. Siembra de 4 políticas globales (P1–P4, 24×7) con `make seed`.
 
 ### `priority_matrix` (antes `MatrixPriority`)
 Prioridad base a partir de impacto × urgencia.
@@ -108,6 +108,8 @@ Restricción: único (`impact`, `urgency`). Siembra de 9 filas con `make seed`.
 | is_active | bool | no | |
 | auditoría | | | |
 
+Siembra de 3 modificadores con `make seed`.
+
 ### `recurrence_policy`
 Umbral y ventana T para las reglas 3 y 7 (advertencia bajo el umbral y patrón repetido).
 
@@ -121,6 +123,8 @@ Umbral y ventana T para las reglas 3 y 7 (advertencia bajo el umbral y patrón r
 | action | enum | no | `WATCH_ALERT` o `CREATE_PROBLEM` |
 | is_active | bool | no | |
 | auditoría | | | |
+
+Siembra de 1 política para `WARNING` (sin categoría ni servicio) con `make seed`; sus valores salen de `EVENT_THRESHOLD_DEFAULT` y `EVENT_WINDOW_DAYS_DEFAULT`.
 
 ### `event_source` (fase 4)
 Fuentes registradas, para la ingesta por webhook con clave de API.
@@ -337,7 +341,7 @@ DATABASE_URL=postgresql://events:events@localhost:5441/events
 
 ```bash
 make migrate                                          # aplica las migraciones
-make seed                                             # matriz de prioridad y modificadores por defecto (manage.py seed_priority)
+make seed                                             # valores por defecto: matriz, modificadores, SLA y umbral (manage.py seed_defaults)
 uv run python manage.py showmigrations events         # todas con [X]
 uv run python manage.py makemigrations --check --dry-run   # sigue sin cambios
 ```
@@ -439,7 +443,7 @@ La prioridad (P1 a P4) se calcula al registrar un evento en `events/priority.py`
 - **Validación:** `levels_delta` va de `-3` a `3` y no puede ser `0`; `condition_value` debe ser válido para su `condition_field`.
 - **Detalle:** `GET /api/v1/events/{id}` devuelve `priority` junto con `service.importance`.
 
-**Valores por defecto (`make seed` o `manage.py seed_priority`):**
+**Valores por defecto (`make seed` o `manage.py seed_defaults`):**
 
 | Impacto \ Urgencia | `HIGH` | `MEDIUM` | `LOW` |
 |---|---|---|---|
@@ -453,8 +457,21 @@ La prioridad (P1 a P4) se calcula al registrar un evento en `events/priority.py`
 | `servicio-baja-importancia` | `SERVICE_IMPORTANCE = LOW` | `-1` |
 | `recurrencia-10` | `OCCURRENCE_COUNT >= 10` | `+1` |
 
-- La siembra es idempotente: solo crea lo que falta y no pisa la configuración de la empresa. `seed_priority --reset` restablece los valores por defecto.
-- Pruebas: `tests/test_priority.py` (tabla de casos del cálculo, límites P1–P4, validación, siembra e integración con el registro y el detalle).
+| SLA global | Respuesta | Resolución |
+|---|---|---|
+| P1 | 15 min | 240 min (4 h) |
+| P2 | 30 min | 480 min (8 h) |
+| P3 | 120 min (2 h) | 1440 min (24 h) |
+| P4 | 480 min (8 h) | 4320 min (72 h) |
+
+| Umbral de recurrencia | Tipo | Valor |
+|---|---|---|
+| Regla 3 (vigilar y alertar) | `WARNING`, sin categoría ni servicio | `EVENT_THRESHOLD_DEFAULT` veces en `EVENT_WINDOW_DAYS_DEFAULT` días (3 en 7) |
+
+- Los SLA son 24×7 (`uses_business_hours = false`) y se cuentan en minutos corridos desde `first_seen_at`.
+- La siembra es idempotente: solo crea lo que falta y no pisa la configuración de la empresa. `seed_defaults --reset` restablece las filas sembradas sin borrar las que agregó la empresa. Detalle en [`README.md`](../README.md#valores-por-defecto-de-la-empresa-seed_defaults).
+- `seed_priority` sigue disponible y siembra solo la matriz y los modificadores; `seed_defaults` lo ejecuta.
+- Pruebas: `tests/test_priority.py` (tabla de casos del cálculo, límites P1–P4, validación, siembra e integración con el registro y el detalle) y `tests/test_seed_defaults.py` (siembra completa, idempotencia y `--reset`).
 
 ### Mock del contrato OpenAPI (Prism)
 

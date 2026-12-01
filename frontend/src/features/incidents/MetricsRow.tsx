@@ -39,9 +39,9 @@ export function MetricsRow({ metrics }: { metrics: Metrics }) {
       iconTone: 'bg-emerald-50 text-emerald-700',
     },
     {
-      label: 'Urgentes activos',
+      label: 'Críticos activos',
       value: metrics.urgentActive,
-      detail: 'Requieren atención inmediata',
+      detail: 'Prioridad P1: atención inmediata',
       icon: Flame,
       tone: 'text-red-700',
       iconTone: 'bg-red-50 text-red-700',

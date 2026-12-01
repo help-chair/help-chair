@@ -1,3 +1,4 @@
+import type { IncidentStatus } from '@/api/incidents'
 import type { BadgeProps } from '@/components/ui/badge'
 import type {
   Channel,
@@ -6,7 +7,6 @@ import type {
   Impact,
   Priority,
   Ticket,
-  TicketStatus,
   Urgency,
 } from './types'
 
@@ -29,11 +29,12 @@ export const URGENCY_OPTIONS: Option<Urgency>[] = [
   { value: 'baja', label: 'Baja', variant: 'success' },
 ]
 
+/** Prioridades con las etiquetas del contrato (P1 Crítica … P4 Baja). */
 export const PRIORITY_OPTIONS: Option<Priority>[] = [
-  { value: 'urgente', label: 'Urgente', variant: 'exception' },
-  { value: 'alta', label: 'Alta', variant: 'warning' },
-  { value: 'media', label: 'Media', variant: 'info' },
-  { value: 'baja', label: 'Baja', variant: 'request' },
+  { value: 'urgente', label: 'P1 · Crítica', variant: 'exception' },
+  { value: 'alta', label: 'P2 · Alta', variant: 'warning' },
+  { value: 'media', label: 'P3 · Media', variant: 'info' },
+  { value: 'baja', label: 'P4 · Baja', variant: 'request' },
 ]
 
 export const IMPACT_OPTIONS: Option<Impact>[] = [
@@ -41,6 +42,34 @@ export const IMPACT_OPTIONS: Option<Impact>[] = [
   { value: 'medio', label: 'Medio', variant: 'warning' },
   { value: 'bajo', label: 'Bajo', variant: 'success' },
 ]
+
+/**
+ * Matriz de prioridad ITIL v4 (impacto × urgencia), la misma de
+ * services/incidents/incidents/priority.py. Solo se usa para mostrar la prioridad antes de
+ * registrar: el servicio la vuelve a calcular y su respuesta es la que se guarda.
+ */
+const MATRIZ_PRIORIDAD: Record<Impact, Record<Urgency, Priority>> = {
+  alto: { alta: 'urgente', media: 'alta', baja: 'media' },
+  medio: { alta: 'alta', media: 'media', baja: 'baja' },
+  bajo: { alta: 'media', media: 'baja', baja: 'baja' },
+}
+
+export function prioridadCalculada(impact: Impact, urgency: Urgency): Priority {
+  return MATRIZ_PRIORIDAD[impact][urgency]
+}
+
+/** Estados ITIL del contrato (`IncidentStatus`). */
+export const ESTADO_ITIL_LABEL: Record<IncidentStatus, string> = {
+  nuevo: 'Nuevo',
+  asignado: 'Asignado',
+  en_proceso: 'En proceso',
+  en_espera: 'En espera',
+  resuelto: 'Resuelto',
+  cerrado: 'Cerrado',
+  rechazado: 'Rechazado',
+  cancelado: 'Cancelado',
+  reabierto: 'Reabierto',
+}
 
 export function findOption<T extends string>(options: Option<T>[], value: T): Option<T> {
   return options.find((option) => option.value === value) ?? options[0]
@@ -62,11 +91,6 @@ export const LEVEL_TONE: Record<EscalationLevel, string> = {
   1: TONE_DOT.info,
   2: TONE_DOT.warning,
   3: TONE_DOT.exception,
-}
-
-export const STATUS_LABEL: Record<TicketStatus, string> = {
-  abierto: 'Ticket abierto',
-  cerrado: 'Ticket cerrado',
 }
 
 /** A quién debe llamar Incidentes según el nivel al que se escaló el caso. */
@@ -120,6 +144,19 @@ const timeFormatter = new Intl.DateTimeFormat('es-MX', {
 
 export function formatTime(iso: string) {
   return timeFormatter.format(new Date(iso))
+}
+
+const dateTimeFormatter = new Intl.DateTimeFormat('es-MX', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** «30 nov, 14:05» */
+export function formatDateTime(iso: string) {
+  return dateTimeFormatter.format(new Date(iso)).replace('.', '')
 }
 
 export function formatElapsed(iso: string, now: number) {

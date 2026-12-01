@@ -1,5 +1,15 @@
 import { useState } from 'react'
-import { CheckCircle2, ChevronsUp, Clock, Mail, Paperclip, Phone } from 'lucide-react'
+import {
+  CheckCircle2,
+  ChevronsUp,
+  Clock,
+  Mail,
+  Paperclip,
+  Phone,
+  Server,
+  Timer,
+  UserRound,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -7,13 +17,14 @@ import { Select } from '@/components/ui/form'
 import { cn } from '@/lib/utils'
 import {
   CHANNEL_LABEL,
+  ESTADO_ITIL_LABEL,
   IMPACT_OPTIONS,
   LEVEL_TONE,
   PRIORITY_OPTIONS,
-  STATUS_LABEL,
   TONE_DOT,
   URGENCY_OPTIONS,
   findOption,
+  formatDateTime,
   formatTime,
   type Option,
 } from './data'
@@ -25,6 +36,8 @@ interface TicketTableProps {
   highlightId: string | null
   /** Ticket con una acción en curso: sus botones se desactivan hasta que responda el servicio. */
   busyId?: string | null
+  /** Hora actual (ms), para marcar el SLA vencido. */
+  now?: number
   onEscalate: (ticketId: string) => void
   onClose: (ticketId: string) => void
 }
@@ -51,6 +64,14 @@ function CategoryBadge<T extends string>({ options, value }: { options: Option<T
   )
 }
 
+/** Abierto: azul; resuelto o cerrado: verde; rechazado o cancelado: gris. */
+function tonoEstado(ticket: Ticket): keyof typeof TONE_DOT {
+  if (ticket.status === 'abierto') return 'info'
+  return ticket.estadoItil === 'rechazado' || ticket.estadoItil === 'cancelado'
+    ? 'default'
+    : 'success'
+}
+
 function LevelIndicator({ level }: { level: EscalationLevel }) {
   return (
     <div className="space-y-1">
@@ -75,6 +96,7 @@ export function TicketTable({
   tickets,
   highlightId,
   busyId = null,
+  now = Date.now(),
   onEscalate,
   onClose,
 }: TicketTableProps) {
@@ -129,7 +151,7 @@ export function TicketTable({
           <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
             <tr>
               {COLUMNS.map((column) => (
-                <th key={column} scope="col" className="whitespace-nowrap px-4 py-3">
+                <th key={column} scope="col" className="whitespace-nowrap px-3 py-3">
                   {column}
                 </th>
               ))}
@@ -144,7 +166,7 @@ export function TicketTable({
                   key={ticket.id}
                   className={cn('align-top', ticket.id === highlightId && 'bg-primary/5')}
                 >
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
                     <p className="whitespace-nowrap font-mono text-xs font-bold text-slate-900">
                       {ticket.id}
                     </p>
@@ -153,20 +175,26 @@ export function TicketTable({
                       <time dateTime={ticket.createdAt}>{formatTime(ticket.createdAt)}</time>
                     </p>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
                     <p className="whitespace-nowrap font-medium text-slate-800">
                       {ticket.requesterName}
                     </p>
                     <p className="text-xs text-slate-500">{ticket.requesterId}</p>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
                     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-slate-600">
                       <ChannelIcon size={16} aria-hidden="true" />
                       {CHANNEL_LABEL[ticket.channel]}
                     </span>
                   </td>
-                  <td className="max-w-xs px-4 py-3">
+                  <td className="max-w-xs px-3 py-3">
                     <p className="text-slate-700">{ticket.description}</p>
+                    {ticket.affectedService && (
+                      <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500">
+                        <Server size={12} aria-hidden="true" />
+                        Servicio: {ticket.affectedService}
+                      </p>
+                    )}
                     {ticket.evidenceName && (
                       <p
                         className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500"
@@ -177,31 +205,40 @@ export function TicketTable({
                       </p>
                     )}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
                     <CategoryBadge options={URGENCY_OPTIONS} value={ticket.urgency} />
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
                     <CategoryBadge options={PRIORITY_OPTIONS} value={ticket.priority} />
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
                     <CategoryBadge options={IMPACT_OPTIONS} value={ticket.impact} />
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
+                    {/* Estado ITIL real del servicio; el punto indica si el caso sigue abierto. */}
                     <Badge variant="outline" className="whitespace-nowrap bg-white text-slate-700">
                       <span
-                        className={cn(
-                          'h-1.5 w-1.5 rounded-full',
-                          open ? TONE_DOT.info : TONE_DOT.default,
-                        )}
+                        className={cn('h-1.5 w-1.5 rounded-full', TONE_DOT[tonoEstado(ticket)])}
                         aria-hidden="true"
                       />
-                      {STATUS_LABEL[ticket.status]}
+                      {ESTADO_ITIL_LABEL[ticket.estadoItil]}
                     </Badge>
+                    {open && ticket.slaDueAt && <SlaLabel venceEn={ticket.slaDueAt} now={now} />}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
                     <LevelIndicator level={ticket.level} />
+                    {ticket.assignedTo && (
+                      <p
+                        className="mt-1 flex max-w-[6rem] items-center gap-1 text-xs text-slate-500"
+                        title={`Asignado a ${ticket.assignedTo}`}
+                      >
+                        <UserRound size={12} aria-hidden="true" className="shrink-0" />
+                        <span className="sr-only">Asignado a </span>
+                        <span className="truncate">{ticket.assignedTo}</span>
+                      </p>
+                    )}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
                     {open ? (
                       <div className="flex items-center gap-2">
                         {ticket.level < 3 ? (
@@ -260,5 +297,28 @@ export function TicketTable({
         </table>
       </div>
     </Card>
+  )
+}
+
+/**
+ * Vencimiento del SLA (`sla_due_at`) del caso abierto: «Vence 18:45» o, si ya pasó, «Venció 17:55»
+ * en rojo. Si no es de hoy, agrega el día. Texto corto para no ensanchar la tabla.
+ */
+function SlaLabel({ venceEn, now }: { venceEn: string; now: number }) {
+  const vencido = Date.parse(venceEn) < now
+  const mismoDia = new Date(venceEn).toDateString() === new Date(now).toDateString()
+  const cuando = mismoDia ? formatTime(venceEn) : formatDateTime(venceEn)
+  return (
+    <p
+      title={`SLA: ${vencido ? 'venció' : 'vence'} el ${formatDateTime(venceEn)}`}
+      className={cn(
+        'mt-1 flex items-center gap-1 whitespace-nowrap text-xs',
+        vencido ? 'font-medium text-red-700' : 'text-slate-500',
+      )}
+    >
+      <Timer size={12} aria-hidden="true" />
+      <span className="sr-only">SLA: </span>
+      {vencido ? 'Venció' : 'Vence'} <time dateTime={venceEn}>{cuando}</time>
+    </p>
   )
 }

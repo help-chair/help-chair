@@ -48,6 +48,8 @@ export function incidenteATicket(inc: Incident): Ticket {
     apiId: inc.id,
     estadoItil,
     assignedTo: inc.assigned_to || undefined,
+    affectedService: inc.affected_service || undefined,
+    slaDueAt: inc.sla_due_at ?? null,
     createdAt: inc.created_at,
     requesterId: inc.reported_by,
     requesterName: inc.reported_by || 'Sin nombre',
@@ -78,14 +80,25 @@ function avisosDeEscalamiento(incidentes: Incident[], tickets: Ticket[]): Escala
   )
 }
 
-/** GET /incidents/ (primera página: hasta 50 incidentes, ordenados por prioridad y fecha). */
+/** Tope de páginas por carga (50 incidentes cada una): evita un ciclo si `next` nunca termina. */
+export const MAX_PAGINAS = 20
+
+/**
+ * GET /incidents/ recorriendo todas las páginas (`?page=N`) mientras haya `next`.
+ * El servicio ya las entrega ordenadas: P1 primero y luego del más reciente al más antiguo.
+ */
 export async function cargarIncidentes(): Promise<{
   tickets: Ticket[]
   escalations: Escalation[]
 }> {
-  const pagina = await listarIncidentes()
-  const tickets = pagina.results.map(incidenteATicket)
-  return { tickets, escalations: avisosDeEscalamiento(pagina.results, tickets) }
+  const incidentes: Incident[] = []
+  for (let page = 1; page <= MAX_PAGINAS; page++) {
+    const pagina = await listarIncidentes({ page })
+    incidentes.push(...pagina.results)
+    if (!pagina.next) break
+  }
+  const tickets = incidentes.map(incidenteATicket)
+  return { tickets, escalations: avisosDeEscalamiento(incidentes, tickets) }
 }
 
 /** POST /incidents/: el servicio asigna el código, el estado «nuevo» y la prioridad. */
@@ -97,6 +110,7 @@ export async function registrarIncidente(input: NewTicketInput): Promise<Ticket>
     urgency: input.urgency,
     reported_by: input.requesterId,
     assignment_group: GRUPO_NIVEL[1],
+    ...(input.affectedService?.trim() && { affected_service: input.affectedService.trim() }),
   })
   // Lo que el contrato aún no guarda se conserva en pantalla durante la sesión.
   return {

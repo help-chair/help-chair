@@ -95,6 +95,8 @@ function servidorFalso(opciones: { fallar?: (llamada: Llamada) => Response | nul
         assignment_group: 'nivel-3',
         updated_at: a(11, 58),
         description: 'Servidor de base de datos caído',
+        affected_service: 'base-datos',
+        sla_due_at: a(13, 0),
       }),
       incidente(45, {
         impact: 'alto',
@@ -105,6 +107,7 @@ function servidorFalso(opciones: { fallar?: (llamada: Llamada) => Response | nul
         assignment_group: 'nivel-2',
         updated_at: a(11, 45),
         description: 'Wi-Fi caído en el edificio B',
+        sla_due_at: a(12, 0),
       }),
       incidente(44, {
         impact: 'medio',
@@ -217,7 +220,7 @@ describe('IncidentsPage', () => {
       within(metric('Tickets abiertos')).getByText('1 nuevo en la última hora'),
     ).toBeInTheDocument()
     expect(within(metric('Tickets cerrados')).getByText('2')).toBeInTheDocument()
-    expect(within(metric('Urgentes activos')).getByText('2')).toBeInTheDocument()
+    expect(within(metric('Críticos activos')).getByText('2')).toBeInTheDocument()
     expect(within(metric('Escalados')).getByText('3')).toBeInTheDocument()
     expect(within(metric('Escalados')).getByText('1 en Nivel 3')).toBeInTheDocument()
     expect(within(row('INC-000049')).getByText('11:15')).toBeInTheDocument()
@@ -285,9 +288,7 @@ describe('IncidentsPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cerrar INC-000046' }))
 
-    await waitFor(() =>
-      expect(within(row('INC-000046')).getByText('Ticket cerrado')).toBeInTheDocument(),
-    )
+    await waitFor(() => expect(within(row('INC-000046')).getByText('Cerrado')).toBeInTheDocument())
     expect(llamadas.filter((l) => l.method === 'PATCH').map((l) => l.body?.status)).toEqual([
       'resuelto',
       'cerrado',
@@ -295,7 +296,7 @@ describe('IncidentsPage', () => {
     expect(within(row('INC-000046')).getByText('Resuelto')).toBeInTheDocument()
     expect(screen.queryByText('INC-000046 escalado a Nivel 3')).not.toBeInTheDocument()
     expect(screen.getByText('2 pendientes de llamada')).toBeInTheDocument()
-    expect(within(metric('Urgentes activos')).getByText('1')).toBeInTheDocument()
+    expect(within(metric('Críticos activos')).getByText('1')).toBeInTheDocument()
   })
 
   it('al cerrar un ticket nuevo lo asigna primero al agente de la sesión', async () => {
@@ -434,6 +435,88 @@ describe('IncidentsPage', () => {
       within(dialog).getByText('El archivo pesa más de 10 MB. Elige uno más ligero.'),
     ).toBeInTheDocument()
     expect(within(dialog).queryByText('video.png')).not.toBeInTheDocument()
+  })
+
+  it('muestra el estado ITIL real, el agente asignado, el servicio afectado y el SLA', async () => {
+    servidorFalso()
+    await renderCargado()
+
+    const caido = row('INC-000046')
+    expect(within(caido).getByText('En proceso')).toBeInTheDocument()
+    expect(within(caido).getByTitle('Asignado a usr-003')).toHaveTextContent('usr-003')
+    expect(within(caido).getByText('Servicio: base-datos')).toBeInTheDocument()
+    expect(within(caido).getByTitle(/^SLA: vence/)).toHaveTextContent('Vence 13:00')
+    expect(within(row('INC-000045')).getByTitle(/^SLA: venció/)).toHaveTextContent('Venció 12:00')
+    expect(within(row('INC-000049')).getByText('Nuevo')).toBeInTheDocument()
+  })
+
+  it('carga todas las páginas que entrega el servicio', async () => {
+    const pagina = (results: Incident[], next: string | null) =>
+      json({ count: 2, next, previous: null, results })
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        pagina(
+          [incidente(49, { impact: 'alto', urgency: 'alta', created_at: a(11, 15) })],
+          'http://testing/api/incidents/v1/incidents/?page=2',
+        ),
+      )
+      .mockResolvedValueOnce(
+        pagina([incidente(48, { impact: 'bajo', urgency: 'baja', created_at: a(11, 0) })], null),
+      )
+    render(<IncidentsPage />)
+
+    expect(await screen.findByText('INC-000048')).toBeInTheDocument()
+    expect(screen.getByText('INC-000049')).toBeInTheDocument()
+    expect(spy.mock.calls.map(([url]) => String(url))).toEqual([BASE, `${BASE}?page=2`])
+  })
+
+  it('sin incidentes muestra un estado vacío que invita a registrar el primero', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      json({ count: 0, next: null, previous: null, results: [] }),
+    )
+    render(<IncidentsPage />)
+
+    expect(await screen.findByText('Aún no hay incidentes registrados')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Registrar el primer incidente' }))
+    expect(screen.getByRole('dialog', { name: 'Abrir ticket' })).toBeInTheDocument()
+  })
+
+  it('no deja elegir la prioridad: la calcula con la matriz impacto × urgencia', async () => {
+    servidorFalso()
+    const { user, dialog } = await openModal()
+    const prioridad = within(dialog).getByRole('status', { name: 'Prioridad' })
+
+    expect(within(dialog).queryByRole('combobox', { name: 'Prioridad' })).not.toBeInTheDocument()
+    expect(prioridad).toHaveTextContent('P3 · Media') // impacto medio × urgencia media
+
+    await user.selectOptions(within(dialog).getByLabelText('Impacto'), 'alto')
+    await user.selectOptions(within(dialog).getByLabelText('Urgencia'), 'alta')
+    expect(prioridad).toHaveTextContent('P1 · Crítica')
+
+    await user.selectOptions(within(dialog).getByLabelText('Impacto'), 'bajo')
+    expect(prioridad).toHaveTextContent('P3 · Media')
+  })
+
+  it('envía el servicio afectado al registrar y lo muestra en la tabla', async () => {
+    const { llamadas } = servidorFalso()
+    const { user, dialog } = await openModal()
+
+    await user.type(within(dialog).getByLabelText(/id del solicitante/i), 'a-1077')
+    await user.type(within(dialog).getByLabelText(/nombre del solicitante/i), 'Elena Soto')
+    await user.type(
+      within(dialog).getByLabelText(/descripción breve/i),
+      'No llegan los correos externos desde la mañana.',
+    )
+    await user.type(within(dialog).getByLabelText(/servicio afectado/i), 'correo')
+    await user.click(within(dialog).getByRole('button', { name: 'Crear ticket' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(llamadas.find((l) => l.method === 'POST')?.body).toMatchObject({
+      affected_service: 'correo',
+    })
+    expect(within(row('INC-000050')).getByText('Servicio: correo')).toBeInTheDocument()
   })
 
   it('se cierra con Escape y devuelve el foco al botón «Nuevo ticket»', async () => {

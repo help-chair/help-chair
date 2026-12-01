@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Info, Plus, X } from 'lucide-react'
+import { Info, Inbox, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { CALL_TARGET, computeMetrics } from './data'
 import { EscalationPanel } from './EscalationPanel'
@@ -133,13 +134,30 @@ export function IncidentsPage({ agenteId }: IncidentsPageProps) {
         </div>
       )}
 
-      {carga === 'lista' && (
+      {carga === 'lista' && tickets.length === 0 && (
+        <Card className="flex flex-col items-center justify-center p-8 text-center">
+          <Inbox size={40} aria-hidden="true" className="mb-2 text-slate-400" />
+          <h4 className="text-base font-semibold text-slate-800">
+            Aún no hay incidentes registrados
+          </h4>
+          <p className="mb-4 text-sm text-slate-500">
+            Cuando un servicio falle, registra el incidente para darle seguimiento.
+          </p>
+          <Button onClick={() => setModalOpen(true)}>
+            <Plus size={16} aria-hidden="true" />
+            Registrar el primer incidente
+          </Button>
+        </Card>
+      )}
+
+      {carga === 'lista' && tickets.length > 0 && (
         <>
           <MetricsRow metrics={computeMetrics(tickets, now)} />
           <TicketTable
             tickets={tickets}
             highlightId={highlightId}
             busyId={busyId}
+            now={now}
             onEscalate={(ticketId) => void handleEscalate(ticketId)}
             onClose={(ticketId) => void handleClose(ticketId)}
           />

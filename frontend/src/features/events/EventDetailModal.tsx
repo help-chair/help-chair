@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { mensajeDeError } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
@@ -26,6 +26,7 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
   const [detalle, setDetalle] = useState<EventDetail | null>(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
+  const dialogRef = useRef<HTMLDivElement>(null)
 
   const cargar = useCallback(() => {
     setCargando(true)
@@ -47,11 +48,36 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
   }, [cargar])
 
   useEffect(() => {
+    const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    dialogRef.current?.focus()
+
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        onClose()
+        return
+      }
+      if (e.key !== 'Tab' || !dialogRef.current) return
+      const enfocables = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      )
+      if (enfocables.length === 0) return
+      const primero = enfocables[0]
+      const ultimo = enfocables[enfocables.length - 1]
+      if (e.shiftKey && (document.activeElement === primero || document.activeElement === dialogRef.current)) {
+        e.preventDefault()
+        ultimo.focus()
+      } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault()
+        primero.focus()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      previo?.focus()
+    }
   }, [onClose])
 
   const tienePayload = detalle && Object.keys(detalle.payload ?? {}).length > 0
@@ -66,10 +92,14 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="bg-white border border-border rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="bg-white border border-border rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden focus:outline-none"
+      >
         <div className="px-6 py-4 border-b border-border flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="font-mono text-xs text-slate-500">{eventId}</p>
+            <p className="font-mono text-xs text-slate-600">{eventId}</p>
             <h4 id="event-detail-title" className="text-lg font-bold text-slate-900 mt-0.5">
               {detalle ? detalle.title : 'Detalle del evento'}
             </h4>
@@ -81,12 +111,16 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
             aria-label="Cerrar detalle"
             onClick={onClose}
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </Button>
         </div>
 
         <div className="p-6 overflow-y-auto space-y-5 text-sm">
-          {cargando && <p className="text-slate-500 text-center py-6">Cargando detalle…</p>}
+          {cargando && (
+            <p role="status" aria-live="polite" className="text-slate-600 text-center py-6">
+              Cargando detalle…
+            </p>
+          )}
 
           {!cargando && error && (
             <div
@@ -113,108 +147,121 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
               </div>
 
               <div className="rounded-lg bg-slate-50 border border-border p-4">
-                <p className="text-xs font-semibold uppercase text-slate-500 mb-1">Mensaje</p>
+                <p className="text-xs font-semibold uppercase text-slate-600 mb-1">Mensaje</p>
                 <p className="text-slate-800 whitespace-pre-wrap">{detalle.message}</p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="rounded-lg border border-border p-3 space-y-1">
-                  <p className="font-semibold text-slate-500 uppercase">Origen y Servicio</p>
+                  <p className="font-semibold text-slate-600 uppercase">Origen y Servicio</p>
                   <p>
-                    <span className="text-slate-500">Origen:</span>{' '}
+                    <span className="text-slate-600">Origen:</span>{' '}
                     {detalle.origin === 'SYSTEM' ? 'Sistema' : 'Usuario'}
                   </p>
                   <p>
-                    <span className="text-slate-500">Fuente:</span> {detalle.source_name ?? '—'}
+                    <span className="text-slate-600">Fuente:</span> {detalle.source_name ?? '—'}
                   </p>
                   <p>
-                    <span className="text-slate-500">Servicio:</span>{' '}
+                    <span className="text-slate-600">Servicio:</span>{' '}
                     {detalle.service
                       ? `${detalle.service.name} (${detalle.service.code} · ${IMPORTANCIA_SERVICIO_LABEL[detalle.service.importance]})`
                       : (detalle.service_code ?? '—')}
                   </p>
                   <p>
-                    <span className="text-slate-500">Ocurrencias:</span> {detalle.occurrence_count}
+                    <span className="text-slate-600">Ocurrencias:</span> {detalle.occurrence_count}
                   </p>
                 </div>
 
                 <div className="rounded-lg border border-border p-3 space-y-1">
-                  <p className="font-semibold text-slate-500 uppercase">Clasificación y Asignación</p>
+                  <p className="font-semibold text-slate-600 uppercase">Clasificación y Asignación</p>
                   <p>
-                    <span className="text-slate-500">Impacto / Urgencia:</span>{' '}
+                    <span className="text-slate-600">Impacto / Urgencia:</span>{' '}
                     {detalle.impact ? IMPACTO_URGENCIA_LABEL[detalle.impact] : '—'} /{' '}
                     {detalle.urgency ? IMPACTO_URGENCIA_LABEL[detalle.urgency] : '—'}
                   </p>
                   <p>
-                    <span className="text-slate-500">Asignado a:</span>{' '}
+                    <span className="text-slate-600">Asignado a:</span>{' '}
                     {detalle.assigned_to_ref ?? 'Sin asignar'}
                   </p>
                   <p>
-                    <span className="text-slate-500">Grupo:</span>{' '}
+                    <span className="text-slate-600">Grupo:</span>{' '}
                     {detalle.assigned_group_ref ?? '—'}
                   </p>
                   <p>
-                    <span className="text-slate-500">Requiere acción:</span>{' '}
+                    <span className="text-slate-600">Requiere acción:</span>{' '}
                     {detalle.action_required ? 'Sí' : 'No'}
                   </p>
                 </div>
 
                 <div className="rounded-lg border border-border p-3 space-y-1">
-                  <p className="font-semibold text-slate-500 uppercase">Tiempos y SLA</p>
+                  <p className="font-semibold text-slate-600 uppercase">Tiempos y SLA</p>
                   <p>
-                    <span className="text-slate-500">Primera detección:</span>{' '}
+                    <span className="text-slate-600">Primera detección:</span>{' '}
                     {fechaHora(detalle.first_seen_at)}
                   </p>
                   <p>
-                    <span className="text-slate-500">Última detección:</span>{' '}
+                    <span className="text-slate-600">Última detección:</span>{' '}
                     {fechaHora(detalle.last_seen_at)}
                   </p>
                   <p>
-                    <span className="text-slate-500">Vencimiento respuesta:</span>{' '}
+                    <span className="text-slate-600">Vencimiento respuesta:</span>{' '}
                     {fechaHora(detalle.response_due_at)}
                   </p>
                   <p>
-                    <span className="text-slate-500">Vencimiento resolución:</span>{' '}
+                    <span className="text-slate-600">Vencimiento resolución:</span>{' '}
                     {fechaHora(detalle.resolution_due_at)}
                   </p>
                 </div>
 
                 <div className="rounded-lg border border-border p-3 space-y-1">
-                  <p className="font-semibold text-slate-500 uppercase">Cierre y Huella</p>
+                  <p className="font-semibold text-slate-600 uppercase">Cierre y Huella</p>
                   <p>
-                    <span className="text-slate-500">Resuelto:</span>{' '}
+                    <span className="text-slate-600">Resuelto:</span>{' '}
                     {fechaHora(detalle.resolved_at)}
                   </p>
                   <p>
-                    <span className="text-slate-500">Cerrado:</span> {fechaHora(detalle.closed_at)}
+                    <span className="text-slate-600">Cerrado:</span> {fechaHora(detalle.closed_at)}
                   </p>
                   <p>
-                    <span className="text-slate-500">Código de cierre:</span>{' '}
+                    <span className="text-slate-600">Código de cierre:</span>{' '}
                     {detalle.closure_code ? CIERRE_LABEL[detalle.closure_code] : '—'}
                   </p>
                   <p className="truncate" title={detalle.fingerprint}>
-                    <span className="text-slate-500">Fingerprint:</span>{' '}
+                    <span className="text-slate-600">Fingerprint:</span>{' '}
                     <span className="font-mono">{detalle.fingerprint.slice(0, 16)}…</span>
                   </p>
                 </div>
               </div>
 
               <div>
-                <p className="text-xs font-semibold uppercase text-slate-500 mb-2">
+                <p className="text-xs font-semibold uppercase text-slate-600 mb-2">
                   Historial de Enrutamiento ({detalle.routing.length})
                 </p>
                 {detalle.routing.length === 0 ? (
-                  <p className="text-xs text-slate-500">Sin registros de enrutamiento.</p>
+                  <p className="text-xs text-slate-600">Sin registros de enrutamiento.</p>
                 ) : (
                   <div className="border border-border rounded-lg overflow-hidden">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 text-slate-500 uppercase border-b border-border">
+                    <table
+                      aria-label="Historial de enrutamiento"
+                      className="w-full text-left text-xs"
+                    >
+                      <thead className="bg-slate-50 text-slate-600 uppercase border-b border-border">
                         <tr>
-                          <th className="px-3 py-2">Destino</th>
-                          <th className="px-3 py-2">Regla</th>
-                          <th className="px-3 py-2">Estado</th>
-                          <th className="px-3 py-2">Ref. remota</th>
-                          <th className="px-3 py-2">Intentos</th>
+                          <th scope="col" className="px-3 py-2">
+                            Destino
+                          </th>
+                          <th scope="col" className="px-3 py-2">
+                            Regla
+                          </th>
+                          <th scope="col" className="px-3 py-2">
+                            Estado
+                          </th>
+                          <th scope="col" className="px-3 py-2">
+                            Ref. remota
+                          </th>
+                          <th scope="col" className="px-3 py-2">
+                            Intentos
+                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -235,7 +282,7 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
 
               {tienePayload && (
                 <div>
-                  <p className="text-xs font-semibold uppercase text-slate-500 mb-1">Payload</p>
+                  <p className="text-xs font-semibold uppercase text-slate-600 mb-1">Payload</p>
                   <pre className="rounded-lg bg-slate-900 text-slate-100 p-3 text-xs overflow-x-auto">
                     {JSON.stringify(detalle.payload, null, 2)}
                   </pre>

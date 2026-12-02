@@ -95,3 +95,25 @@ def identity_config():
     except ValueError:
         raise ImproperlyConfigured("JWKS_URL") from None
     return {"url": url, "issuer": required("JWT_ISSUER"), "company": required("EMPRESA_ID")}
+
+
+def knowledge_config():
+    """Destino fijo de Knowledge (#265). Se lee al usarse, nunca al arrancar el servicio."""
+    url = required("KB_BASE_URL")
+    try:
+        parts = urlsplit(url)
+        if (
+            parts.scheme not in {"http", "https"}
+            or not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+            or "?" in url
+            or "#" in url
+            or parts.port == 0
+            or any(c.isspace() for c in url)
+        ):
+            raise ValueError
+    except ValueError:
+        raise ImproperlyConfigured("KB_BASE_URL") from None
+    timeout = positive_integer("KB_TIMEOUT_SECONDS", 3, maximum=10)
+    return {"base_url": url.rstrip("/"), "timeout": timeout}

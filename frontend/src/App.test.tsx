@@ -26,7 +26,24 @@ function json(data: unknown, status = 200) {
   })
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+/** Simula el ancho de la ventana para `matchMedia` (jsdom no tiene media queries). */
+function pantalla(ancho: number) {
+  return (query: string) => ({
+    matches: ancho >= Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0),
+    media: query,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  })
+}
 
 /** Permisos de cada rol tal como los devuelve Accesos. */
 const PERMISOS: Record<RolId, Permiso[]> = {
@@ -215,5 +232,76 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: /gestión de incidentes/i })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /panel de área operativa/i })).not.toBeInTheDocument()
+  })
+
+  it('en móvil, la hamburguesa abre el menú; se cierra con Escape o al elegir una sección', async () => {
+    vi.stubGlobal('matchMedia', pantalla(375))
+    backendConRol('agente_n2')
+    render(<App />)
+    const user = await entrar()
+
+    const abrir = await screen.findByRole('button', { name: 'Abrir menú' })
+    expect(abrir).toHaveAttribute('aria-expanded', 'false')
+    await user.click(abrir)
+
+    expect(screen.getByRole('dialog', { name: 'Menú' })).toHaveAttribute('aria-modal', 'true')
+    expect(abrir).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Cerrar menú' })).toHaveFocus()
+    expect(document.querySelector('main')).toHaveAttribute('inert')
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument()
+    expect(abrir).toHaveFocus()
+    expect(document.querySelector('main')).not.toHaveAttribute('inert')
+
+    await user.click(abrir)
+    const menu = screen.getByRole('dialog', { name: 'Menú' })
+    await user.click(within(menu).getByRole('button', { name: /incidencias/i }))
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /gestión de incidentes/i }),
+    ).toBeInTheDocument()
+  })
+
+  it('en móvil, elegir «Configuración» (#420) también cierra el menú', async () => {
+    vi.stubGlobal('matchMedia', pantalla(375))
+    backendConRol('administrador')
+    // La página de Configuración (Eventos) no es parte de esta prueba: su API responde con un
+    // error y la página muestra su aviso en lugar de intentar dibujar datos vacíos.
+    const responder = vi.mocked(globalThis.fetch).getMockImplementation()!
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) =>
+      String(input).startsWith('/api/events/')
+        ? json({ detail: 'No disponible' }, 503)
+        : responder(input, init),
+    )
+    render(<App />)
+    const user = await entrar()
+
+    const abrir = await screen.findByRole('button', { name: 'Abrir menú' })
+    await user.click(abrir)
+    const menu = screen.getByRole('dialog', { name: 'Menú' })
+    await user.click(within(menu).getByRole('button', { name: 'Configuración' }))
+
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument()
+    expect(abrir).toHaveAttribute('aria-expanded', 'false')
+    expect(abrir).toHaveFocus()
+    expect(document.querySelector('main')).not.toHaveAttribute('inert')
+    expect(screen.getByRole('heading', { name: 'Configuración de la Empresa' })).toBeInTheDocument()
+    const navegacion = within(screen.getByRole('navigation', { name: /secciones/i }))
+    expect(navegacion.getByRole('button', { name: 'Configuración' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
+  it('en escritorio el menú es fijo: la hamburguesa no abre un panel', async () => {
+    vi.stubGlobal('matchMedia', pantalla(1280))
+    backendConRol('agente_n2')
+    render(<App />)
+    const user = await entrar()
+
+    await user.click(await screen.findByRole('button', { name: 'Abrir menú' }))
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: /secciones/i })).toBeInTheDocument()
   })
 })

@@ -5,7 +5,8 @@ Validan en un navegador real que el camino feliz del Service Desk funciona de pu
 | Archivo | Qué es |
 |---|---|
 | [`../playwright.config.ts`](../playwright.config.ts) | Configuración: modo local o contra un ambiente, reportes y evidencias |
-| [`camino-feliz.spec.ts`](camino-feliz.spec.ts) | Las pruebas |
+| [`camino-feliz.spec.ts`](camino-feliz.spec.ts) | Camino feliz (local y testing) |
+| [`responsive.spec.ts`](responsive.spec.ts) | Diseño responsivo a 375, 768 y 1280 px (#157; solo en local) |
 | [`api-falsa.ts`](api-falsa.ts) | API simulada para el modo local (no se usa contra testing) |
 | [`../Jenkinsfile`](../Jenkinsfile) | Etapa **E2E (testing)** |
 
@@ -23,6 +24,15 @@ Validan en un navegador real que el camino feliz del Service Desk funciona de pu
 | Persistencia | Sale, vuelve a entrar y abre Incidencias | El incidente sigue cerrado y en Nivel 2: los cambios quedaron en el servicio, no solo en pantalla |
 
 Además, **`el login rechaza credenciales incorrectas`** usa un correo inexistente, para no sumar intentos fallidos a la cuenta de pruebas.
+
+**Diseño responsivo** (`responsive.spec.ts`, #157): la misma prueba corre a 375 × 812 (móvil), 768 × 1024 (tablet) y 1280 × 800 (escritorio). Solo corre en local con la API simulada; contra testing se omite.
+
+| Paso | Qué comprueba |
+|---|---|
+| Menú lateral | En móvil y tablet, el menú está oculto y la hamburguesa lo abre como panel (`role="dialog"`) con el foco en **Cerrar menú**. Se cierra con `Escape` y al elegir **Incidencias**, y en los dos casos el foco vuelve a la hamburguesa. En escritorio, el menú es fijo y no hay hamburguesa. |
+| Modal «Abrir ticket» | Se ve completo en la pantalla, incluido el botón **Crear ticket**, y el alta funciona. |
+| Lista de incidentes | En escritorio, la tabla con el botón **Escalar** dentro de la ventana; en móvil y tablet, tarjetas (sin tabla). En los tres, escalar muestra su aviso. |
+| En cada paso | Ni la página ni el contenedor principal tienen scroll horizontal. |
 
 ## 2. Correrlas en local (sin backends)
 

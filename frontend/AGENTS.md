@@ -99,6 +99,7 @@ src/features/
 1. **Cascarón Común Inmutable (`src/components/layout/ServiceDeskLayout.tsx`):**
    - El Sidebar, Header superior, badges del tenant y notificaciones viven en `ServiceDeskLayout`.
    - **PROHIBIDO** reescribir o duplicar el Sidebar o Header dentro de las páginas de cada módulo.
+   - **Responsivo (#157):** desde `lg` (1024 px) el Sidebar es fijo; debajo, se oculta y se abre con la hamburguesa del Header como panel (`role="dialog"`, `Escape`, `inert` en el contenido). Tu página no tiene que hacer nada para el menú, pero sí debe caber sin scroll horizontal a **375, 768 y 1280 px**. Si necesitas cambiar la estructura según el ancho (por ejemplo, tabla → tarjetas), usa `useMediaQuery(ESCRITORIO)` de `@/lib/useMediaQuery`; para lo demás bastan las clases responsivas de Tailwind. Referencia: `frontend/docs/incidents/README.md` §3.
    - Tu módulo debe exportar un componente principal autónomo (ej. `export function IncidentsPage()`).
 2. **Conexión en `src/App.tsx`:**
    - Para registrar o activar un módulo, se añade su clave al tipo `TabKey` en `ServiceDeskLayout.tsx` y se monta condicionalmente en `src/App.tsx`.

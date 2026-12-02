@@ -23,6 +23,7 @@ import type {
   ServiceImportance,
   Urgency,
 } from './types'
+import { useEsEscritorio } from './useEsEscritorio'
 
 const IMPACTOS: Impact[] = ['HIGH', 'MEDIUM', 'LOW']
 const URGENCIAS: Urgency[] = ['HIGH', 'MEDIUM', 'LOW']
@@ -72,6 +73,7 @@ export function EventsConfigPage() {
   const [errorAccion, setErrorAccion] = useState('')
   const [avisoMatriz, setAvisoMatriz] = useState('')
   const [guardandoCelda, setGuardandoCelda] = useState<string | null>(null)
+  const esEscritorio = useEsEscritorio()
 
   const codeId = useId()
   const nameId = useId()
@@ -280,85 +282,136 @@ export function EventsConfigPage() {
               </Button>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table
-                  aria-label="Catálogo de servicios de negocio"
-                  className="w-full min-w-[640px] text-left text-sm"
-                >
-                  <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-y border-border">
-                    <tr>
-                      <th scope="col" className="px-6 py-3 font-semibold">
-                        Código
-                      </th>
-                      <th scope="col" className="px-6 py-3 font-semibold">
-                        Servicio
-                      </th>
-                      <th scope="col" className="px-6 py-3 font-semibold">
-                        Importancia
-                      </th>
-                      <th scope="col" className="px-6 py-3 font-semibold">
-                        Departamento
-                      </th>
-                      <th scope="col" className="px-6 py-3 font-semibold">
-                        Estado
-                      </th>
-                      <th scope="col" className="px-6 py-3 font-semibold text-right">
-                        Acciones
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {servicios.map((srv) => (
-                      <tr key={srv.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-6 py-3.5 font-mono text-xs font-semibold text-slate-800">
-                          {srv.code}
-                        </td>
-                        <td className="px-6 py-3.5">
-                          <p className="font-medium text-slate-900">{srv.name}</p>
-                          {srv.description && (
-                            <p className="text-xs text-slate-600 mt-0.5">{srv.description}</p>
-                          )}
-                        </td>
-                        <td className="px-6 py-3.5">
+              {esEscritorio ? (
+                <div className="overflow-x-auto">
+                  <table
+                    aria-label="Catálogo de servicios de negocio"
+                    className="w-full min-w-[640px] text-left text-sm"
+                  >
+                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-y border-border">
+                      <tr>
+                        <th scope="col" className="px-6 py-3 font-semibold">
+                          Código
+                        </th>
+                        <th scope="col" className="px-6 py-3 font-semibold">
+                          Servicio
+                        </th>
+                        <th scope="col" className="px-6 py-3 font-semibold">
+                          Importancia
+                        </th>
+                        <th scope="col" className="px-6 py-3 font-semibold">
+                          Departamento
+                        </th>
+                        <th scope="col" className="px-6 py-3 font-semibold">
+                          Estado
+                        </th>
+                        <th scope="col" className="px-6 py-3 font-semibold text-right">
+                          Acciones
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {servicios.map((srv) => (
+                        <tr key={srv.id} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="px-6 py-3.5 font-mono text-xs font-semibold text-slate-800">
+                            {srv.code}
+                          </td>
+                          <td className="px-6 py-3.5">
+                            <p className="font-medium text-slate-900">{srv.name}</p>
+                            {srv.description && (
+                              <p className="text-xs text-slate-600 mt-0.5">{srv.description}</p>
+                            )}
+                          </td>
+                          <td className="px-6 py-3.5">
+                            <Badge variant={IMPORTANCIA_BADGE[srv.importance]}>
+                              {IMPORTANCIA_SERVICIO_LABEL[srv.importance]}
+                            </Badge>
+                          </td>
+                          <td className="px-6 py-3.5 text-xs text-slate-600">
+                            {srv.owner_department_ref ?? '—'}
+                          </td>
+                          <td className="px-6 py-3.5">
+                            <Badge variant={srv.is_active ? 'success' : 'outline'}>
+                              {srv.is_active ? 'Activo' : 'Inactivo'}
+                            </Badge>
+                          </td>
+                          <td className="px-6 py-3.5 text-right whitespace-nowrap space-x-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              aria-label={`Editar servicio ${srv.name}`}
+                              onClick={() => abrirEditar(srv)}
+                            >
+                              <Pencil size={14} aria-hidden="true" />
+                              Editar
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Eliminar servicio ${srv.name}`}
+                              onClick={() => borrarServicio(srv)}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                              Eliminar
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <ul aria-label="Catálogo de servicios de negocio" className="divide-y divide-slate-100 border-t border-border">
+                  {servicios.map((srv) => (
+                    <li key={srv.id} className="p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-semibold text-slate-800">{srv.code}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant={IMPORTANCIA_BADGE[srv.importance]}>
                             {IMPORTANCIA_SERVICIO_LABEL[srv.importance]}
                           </Badge>
-                        </td>
-                        <td className="px-6 py-3.5 text-xs text-slate-600">
-                          {srv.owner_department_ref ?? '—'}
-                        </td>
-                        <td className="px-6 py-3.5">
                           <Badge variant={srv.is_active ? 'success' : 'outline'}>
                             {srv.is_active ? 'Activo' : 'Inactivo'}
                           </Badge>
-                        </td>
-                        <td className="px-6 py-3.5 text-right whitespace-nowrap space-x-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            aria-label={`Editar servicio ${srv.name}`}
-                            onClick={() => abrirEditar(srv)}
-                          >
-                            <Pencil size={14} aria-hidden="true" />
-                            Editar
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Eliminar servicio ${srv.name}`}
-                            onClick={() => borrarServicio(srv)}
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
-                            Eliminar
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        </div>
+                      </div>
+                      <div>
+                        <p className="font-medium text-slate-900">{srv.name}</p>
+                        {srv.description && (
+                          <p className="text-xs text-slate-600 mt-0.5">{srv.description}</p>
+                        )}
+                        <p className="text-xs text-slate-600 mt-1">
+                          Departamento: {srv.owner_department_ref ?? '—'}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap justify-end gap-2 pt-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          aria-label={`Editar servicio ${srv.name}`}
+                          onClick={() => abrirEditar(srv)}
+                        >
+                          <Pencil size={14} aria-hidden="true" />
+                          Editar
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Eliminar servicio ${srv.name}`}
+                          onClick={() => borrarServicio(srv)}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                          Eliminar
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {servicios.length === 0 && (
                 <p className="p-6 text-center text-sm text-slate-600">
                   No hay servicios registrados todavía. Crea el primero con «Nuevo servicio».

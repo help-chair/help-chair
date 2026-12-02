@@ -15,7 +15,6 @@ pipeline {
   environment {
     GCP_ZONE = 'us-central1-a'
     VM_NAME  = 'hc-testing'
-    TESTING_IP = credentials('testing-ip')
   }
   stages {
     stage('Checkout') { steps { checkout scm } }

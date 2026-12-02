@@ -124,7 +124,7 @@ export function SatisfactionSurvey({
         </div>
         <div
           aria-hidden="true"
-          className="mt-1.5 flex justify-between text-xs text-slate-500 sm:hidden"
+          className="mt-1.5 flex justify-between text-xs text-slate-600 sm:hidden"
         >
           <span>{RATING_OPTIONS[0].label}</span>
           <span>{RATING_OPTIONS[RATING_OPTIONS.length - 1].label}</span>
@@ -164,13 +164,19 @@ export function SatisfactionSurvey({
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
         {secondaryAction ? (
-          <Button type="button" variant="ghost" size="sm" onClick={secondaryAction.onClick}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={secondaryAction.onClick}
+            aria-describedby={titleId}
+          >
             {secondaryAction.label}
           </Button>
         ) : (
           <span aria-hidden="true" />
         )}
-        <Button type="submit" size="sm" disabled={status === 'saving'}>
+        <Button type="submit" size="sm" disabled={status === 'saving'} aria-describedby={titleId}>
           {status === 'saving'
             ? 'Guardando…'
             : status === 'error'

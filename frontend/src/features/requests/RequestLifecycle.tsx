@@ -101,7 +101,7 @@ export function RequestLifecycle({ status, approvalStatus, className }: RequestL
                 step.state === 'done' && 'border-itil-request bg-itil-request text-white',
                 step.state === 'current' &&
                   'border-itil-request bg-white text-itil-request ring-4 ring-purple-100',
-                step.state === 'pending' && 'border-slate-200 bg-white text-slate-400',
+                step.state === 'pending' && 'border-slate-300 bg-white text-slate-600',
               )}
             >
               {step.state === 'done' ? (
@@ -116,14 +116,14 @@ export function RequestLifecycle({ status, approvalStatus, className }: RequestL
               <span
                 className={cn(
                   'block text-xs font-semibold',
-                  step.state === 'pending' ? 'text-slate-400' : 'text-slate-800',
+                  step.state === 'pending' ? 'text-slate-600' : 'text-slate-900',
                 )}
               >
                 {step.label}
                 <span className="sr-only"> ({SR_STATE_LABEL[step.state]})</span>
               </span>
               {step.state === 'current' && (
-                <span className="block text-xs text-slate-500">{step.description}</span>
+                <span className="block text-xs text-slate-600">{step.description}</span>
               )}
             </span>
           </li>

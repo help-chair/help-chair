@@ -16,7 +16,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       secondary: 'bg-slate-800 text-white hover:bg-slate-700 shadow-sm',
       outline: 'border border-border bg-transparent hover:bg-surface-muted text-slate-700',
       ghost: 'hover:bg-surface-muted text-slate-700',
-      danger: 'bg-itil-exception text-white hover:opacity-90 shadow-sm',
+      // red-700: texto blanco a 6.5:1 (WCAG AA). El rojo ITIL (#ef4444) solo llega a 3.8:1.
+      danger: 'bg-red-700 text-white hover:bg-red-800 shadow-sm',
     }
 
     const sizes = {

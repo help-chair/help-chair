@@ -74,7 +74,23 @@ const peticionCerradaCalificada: ServiceRequestContrato = {
   },
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+/** Simula un ancho de pantalla: `false` = menos de 1024 px (móvil o tablet). */
+function stubEscritorio(esEscritorio: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: esEscritorio,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  )
+}
 
 // --- tests -------------------------------------------------------------
 
@@ -286,6 +302,58 @@ describe('RequestsPage', () => {
     expect(within(table).getByText('REQ-0015')).toBeInTheDocument()
     expect(within(table).getByText('Por aprobar')).toBeInTheDocument()
     expect(within(table).queryByText('REQ-0014')).not.toBeInTheDocument()
+  })
+
+  it('la cola es una tabla accesible en escritorio y anuncia cuántas peticiones hay', async () => {
+    const user = userEvent.setup()
+    stubEscritorio(true)
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(json([peticionNuevaPendiente, peticionEnProceso])),
+    )
+    render(<RequestsPage puedeGestionar />)
+
+    await user.click(await screen.findByRole('button', { name: /cola de atención/i }))
+
+    const table = await screen.findByRole('table', { name: 'Cola de atención de peticiones' })
+    for (const header of within(table).getAllByRole('columnheader')) {
+      expect(header).toHaveAttribute('scope', 'col')
+    }
+    expect(screen.getByText('2 peticiones')).toHaveAttribute('aria-live', 'polite')
+
+    await user.click(screen.getByRole('button', { name: 'En proceso' }))
+    expect(screen.getByText('1 petición de 2')).toBeInTheDocument()
+  })
+
+  it('en móvil y tablet la cola se muestra como tarjetas, sin tabla', async () => {
+    const user = userEvent.setup()
+    stubEscritorio(false)
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(json([peticionNuevaPendiente, peticionEnProceso])),
+    )
+    render(<RequestsPage puedeGestionar />)
+
+    await user.click(await screen.findByRole('button', { name: /cola de atención/i }))
+
+    const list = await screen.findByRole('list', { name: 'Cola de atención de peticiones' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    expect(within(list).getByText('REQ-0015')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('muestra un folio corto para los UUID del backend y lo usa en el botón de cancelar', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(json([{ ...peticionEnProceso, id: '3f2a9c4e-8d1b-4b5a-9e2f-1c7d6a5b4e3f' }])),
+    )
+    render(<RequestsPage />)
+
+    await user.click(await screen.findByRole('button', { name: /mis peticiones/i }))
+
+    const folio = await screen.findByText('REQ-3F2A9C4E')
+    expect(folio).toHaveAttribute('title', '3f2a9c4e-8d1b-4b5a-9e2f-1c7d6a5b4e3f')
+    expect(
+      screen.getByRole('button', { name: 'Cancelar petición REQ-3F2A9C4E' }),
+    ).toBeInTheDocument()
   })
 
   it('muestra el error del servicio y permite reintentar', async () => {

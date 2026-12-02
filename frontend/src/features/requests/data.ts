@@ -398,6 +398,24 @@ const dateFormatter = new Intl.DateTimeFormat('es-MX', {
   year: 'numeric',
 })
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Folio legible de una petición. El backend usa UUID (36 caracteres), que no cabe bien en móvil
+ * ni se puede dictar por teléfono: se muestran sus primeros 8 caracteres (`REQ-3F2A9C4E`).
+ */
+export function displayId(id: string) {
+  return UUID.test(id) ? `REQ-${id.slice(0, 8).toUpperCase()}` : id
+}
+
+/**
+ * Solicitante legible. Mientras la API de Peticiones no devuelva el nombre (solo el UUID de
+ * Accesos), se acorta el UUID a 8 caracteres; el valor completo va en el `title`.
+ */
+export function displayUser(id: string) {
+  return UUID.test(id) ? `${id.slice(0, 8)}…` : id
+}
+
 export function formatDate(date: string | Date) {
   return dateFormatter.format(typeof date === 'string' ? new Date(date) : date)
 }

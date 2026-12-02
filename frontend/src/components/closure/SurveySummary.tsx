@@ -24,7 +24,7 @@ export function SurveySummary({ answer, className }: SurveySummaryProps) {
         <p className="text-sm text-slate-600">
           Calificaste la atención como{' '}
           <strong className="font-semibold text-slate-800">{option.label}</strong>{' '}
-          <span className="text-xs text-slate-500">({answer.rating} de 5)</span>
+          <span className="text-xs text-slate-600">({answer.rating} de 5)</span>
         </p>
         {answer.comment && <p className="text-sm italic text-slate-600">«{answer.comment}»</p>}
       </div>

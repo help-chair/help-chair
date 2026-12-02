@@ -21,6 +21,8 @@ import { cn } from '@/lib/utils'
 import {
   APPROVAL_BADGE,
   canAnswerSurvey,
+  displayId,
+  displayUser,
   formatDate,
   getCategory,
   getStatus,
@@ -85,7 +87,8 @@ export function RequestList({
           const category = getCategory(request.category)
           const approval = APPROVAL_BADGE[request.approvalStatus]
           const isNew = request.id === highlightId
-          const subject = `${request.id} · ${request.serviceName}`
+          const folio = displayId(request.id)
+          const subject = `${folio} · ${request.serviceName}`
           const rejected = request.approvalStatus === 'rechazado'
           return (
             <li key={request.id}>
@@ -93,10 +96,13 @@ export function RequestList({
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-slate-500">
-                        {request.id}
+                      <span
+                        className="font-mono text-xs font-semibold text-slate-600"
+                        title={request.id}
+                      >
+                        {folio}
                       </span>
-                      <span className="text-xs font-medium text-slate-400">{category.label}</span>
+                      <span className="text-xs font-medium text-slate-600">{category.label}</span>
                       {isNew && <Badge variant="request">Nueva</Badge>}
                     </div>
                     <h4
@@ -113,7 +119,7 @@ export function RequestList({
                   </div>
                 </div>
 
-                <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+                <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
                   <div className="flex items-center gap-1.5">
                     <dt>
                       <CalendarDays size={14} aria-hidden="true" />
@@ -126,15 +132,17 @@ export function RequestList({
                       <User size={14} aria-hidden="true" />
                       <span className="sr-only">Solicitante</span>
                     </dt>
-                    <dd>{request.requester}</dd>
+                    <dd title={request.requester}>{displayUser(request.requester)}</dd>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <dt>
-                      <Building2 size={14} aria-hidden="true" />
-                      <span className="sr-only">Departamento</span>
-                    </dt>
-                    <dd>{request.department}</dd>
-                  </div>
+                  {request.department && (
+                    <div className="flex items-center gap-1.5">
+                      <dt>
+                        <Building2 size={14} aria-hidden="true" />
+                        <span className="sr-only">Departamento</span>
+                      </dt>
+                      <dd>{request.department}</dd>
+                    </div>
+                  )}
                   {request.attachmentName && (
                     <div className="flex items-center gap-1.5">
                       <dt>
@@ -203,6 +211,7 @@ export function RequestList({
                       variant="ghost"
                       size="sm"
                       onClick={() => setCancelling(request)}
+                      aria-label={`Cancelar petición ${folio}`}
                       aria-describedby={`${request.id}-titulo`}
                     >
                       <Ban size={14} aria-hidden="true" />
@@ -218,7 +227,7 @@ export function RequestList({
 
       <CancelReasonDialog
         open={cancelling !== null}
-        subject={cancelling ? `${cancelling.id} · ${cancelling.serviceName}` : ''}
+        subject={cancelling ? `${displayId(cancelling.id)} · ${cancelling.serviceName}` : ''}
         onClose={() => setCancelling(null)}
         onConfirm={async (reason) => {
           if (!cancelling) return

@@ -10,7 +10,7 @@ CLUSTER_DIR  := platform/deploy/cluster/scripts
 # Oculta el aviso "Executing external compose provider" de podman compose
 export PODMAN_COMPOSE_WARNING_LOGS ?= false
 
-.PHONY: help up down start logs ps build reset health setup-all test-all lint-all hooks \
+.PHONY: help up down start logs ps build reset health setup-all test-all lint-all hooks test-isolation \
         kube-build kube-up kube-down kube-reset helm-check compose-check deploy-check \
 				testing-up testing-down testing-deploy testing-images testing-reset
 
@@ -86,6 +86,10 @@ deploy-check: compose-check helm-check ## Todo lo que valida el CI de platform/d
 
 helm-check: ## helm lint + helm template de cada ambiente (y kubeconform si está instalado)
 	./platform/deploy/helm/check.sh
+
+test-isolation: ## Comprueba aislamiento y cuotas con recursos temporales (KUBE_CONTEXT obligatorio)
+	@test -n "$(KUBE_CONTEXT)" || { echo "Define KUBE_CONTEXT explícitamente"; exit 1; }
+	python3 platform/deploy/cluster/test_isolation.py --context "$(KUBE_CONTEXT)"
 
 testing-down: ## Apaga la VM de testing para no gastar crédito (GCP)
 	$(CLUSTER_DIR)/50-cluster-down.sh

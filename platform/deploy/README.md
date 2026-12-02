@@ -36,6 +36,7 @@
 | `make kube-build` · `kube-up` · `kube-down` · `kube-reset` | Plan B del entorno local |
 | `make compose-check` | Valida el compose, los manifiestos de kube play y que estén al día |
 | `make helm-check` | `helm lint` + `helm template` de dev, testing y production (y kubeconform) |
+| `make test-isolation KUBE_CONTEXT=...` | [Prueba real de aislamiento y cuotas](cluster/README-isolation.md), con namespaces temporales |
 | `make deploy-check` | Las dos anteriores: lo mismo que ejecuta Jenkins |
 | `make testing-down` · `testing-up` | Apaga y enciende la VM de testing |
 

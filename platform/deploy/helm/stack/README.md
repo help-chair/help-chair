@@ -119,10 +119,16 @@ Sin el Secret, los pods quedan en `CreateContainerConfigError` hasta que exista.
 | Mailpit | sí | sí | no (SMTP real) |
 | Ingress | no | sí (`traefik`) | sí, con TLS (cert-manager) |
 | Broker con volumen | no | no | sí |
-| NetworkPolicy y cuotas | no | no | sí |
+| NetworkPolicy y cuotas | optativo | sí | sí |
 | Almacenamiento de cada BD | 512Mi | 1Gi | 5Gi |
 
 ## Cuánto ocupa un stack (con los valores por defecto)
+
+El aislamiento incluye entrada y salida, DNS e ingress selectivo. Las excepciones
+de gateway/aprovisionador/SMTP y la prueba `make test-isolation` se documentan en
+[aislamiento y cuotas](../../cluster/README-isolation.md). Las cifras históricas
+de la tabla siguiente no incluyen todos los workers actuales; usar el presupuesto
+renderizado y los valores actualizados de esa guía para configurar cuotas.
 
 Calculado sobre el chart renderizado, sin contar el sistema ni otros stacks:
 

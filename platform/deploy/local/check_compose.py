@@ -49,7 +49,12 @@ def main() -> int:
             )
 
     # una base de datos con volumen con nombre por cada servicio de la aplicación
-    apps = [n for n, s in services.items() if "build" in s and n != "frontend"]
+    # frontend y jenkins (CI, guarda sus datos en el volumen jenkins-home) no usan base de datos
+    apps = [
+        n
+        for n, s in services.items()
+        if "build" in s and n not in {"frontend", "jenkins"}
+    ]
     for app in apps:
         db = services.get(f"{app}-db")
         if db is None:

@@ -20,6 +20,7 @@ import { EventDetailModal } from './EventDetailModal'
 import { cargarPaginaEventos } from './api'
 import { CATEGORIA_LABEL, DESTINO_LABEL, ESTADO_LABEL, TIPO_BADGE, TIPO_LABEL, hora } from './data'
 import type { EventCategory, EventListItem, EventState, EventType } from './types'
+import { useEsEscritorio } from './useEsEscritorio'
 
 const PAGE_SIZE = 20
 
@@ -44,6 +45,7 @@ export function EventsPage() {
   const [busquedaAplicada, setBusquedaAplicada] = useState('')
   const [offset, setOffset] = useState(0)
   const [eventoSeleccionado, setEventoSeleccionado] = useState<string | null>(null)
+  const esEscritorio = useEsEscritorio()
 
   useEffect(() => {
     const limpio = busqueda.trim()
@@ -131,7 +133,11 @@ export function EventsPage() {
       </div>
 
       {/* Contadores / Filtros por Severidad */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4" role="group" aria-label="Filtrar por severidad">
+      <div
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+        role="group"
+        aria-label="Filtrar por severidad"
+      >
         <button
           type="button"
           aria-pressed={filtroTipo === 'all'}
@@ -298,96 +304,145 @@ export function EventsPage() {
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <table
-                  aria-label="Lista de eventos operacionales"
-                  className="w-full min-w-[760px] text-left text-sm"
-                >
-                  <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-border">
-                    <tr>
-                      <th scope="col" className="px-6 py-3 font-semibold">
-                        ID / Hora
-                      </th>
-                      <th scope="col" className="px-6 py-3 font-semibold">
-                        Tipo ITIL
-                      </th>
-                      <th scope="col" className="px-6 py-3 font-semibold">
-                        Descripción del Evento
-                      </th>
-                      <th scope="col" className="px-6 py-3 font-semibold">
-                        Origen / Servicio
-                      </th>
-                      <th scope="col" className="px-6 py-3 font-semibold">
-                        Destino
-                      </th>
-                      <th scope="col" className="px-6 py-3 font-semibold">
-                        Estado
-                      </th>
-                      <th scope="col" className="px-6 py-3 font-semibold text-right">
-                        Detalle
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {eventos.map((evt) => (
-                      <tr key={evt.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="font-mono text-xs font-semibold text-slate-700 block">
-                            {evt.id.slice(0, 8)}
-                          </span>
-                          <span className="text-xs text-slate-600 flex items-center gap-1 mt-0.5">
-                            <Clock size={12} aria-hidden="true" /> {hora(evt.last_seen_at)}
-                            {evt.occurrence_count > 1 && <span>· ×{evt.occurrence_count}</span>}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
+              {esEscritorio ? (
+                <div className="overflow-x-auto">
+                  <table
+                    aria-label="Lista de eventos operacionales"
+                    className="w-full min-w-[760px] text-left text-sm"
+                  >
+                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-border">
+                      <tr>
+                        <th scope="col" className="px-6 py-3 font-semibold">
+                          ID / Hora
+                        </th>
+                        <th scope="col" className="px-6 py-3 font-semibold">
+                          Tipo ITIL
+                        </th>
+                        <th scope="col" className="px-6 py-3 font-semibold">
+                          Descripción del Evento
+                        </th>
+                        <th scope="col" className="px-6 py-3 font-semibold">
+                          Origen / Servicio
+                        </th>
+                        <th scope="col" className="px-6 py-3 font-semibold">
+                          Destino
+                        </th>
+                        <th scope="col" className="px-6 py-3 font-semibold">
+                          Estado
+                        </th>
+                        <th scope="col" className="px-6 py-3 font-semibold text-right">
+                          Detalle
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {eventos.map((evt) => (
+                        <tr key={evt.id} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <span className="font-mono text-xs font-semibold text-slate-700 block">
+                              {evt.id.slice(0, 8)}
+                            </span>
+                            <span className="text-xs text-slate-600 flex items-center gap-1 mt-0.5">
+                              <Clock size={12} aria-hidden="true" /> {hora(evt.last_seen_at)}
+                              {evt.occurrence_count > 1 && <span>· ×{evt.occurrence_count}</span>}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <Badge variant={TIPO_BADGE[evt.event_type]}>
+                              {evt.event_type === 'EXCEPTION' && (
+                                <AlertTriangle size={12} aria-hidden="true" />
+                              )}
+                              {TIPO_LABEL[evt.event_type]}
+                            </Badge>
+                          </td>
+                          <td className="px-6 py-4">
+                            <p className="font-medium text-slate-800">{evt.title}</p>
+                            <p className="text-xs text-slate-600 mt-0.5">
+                              {CATEGORIA_LABEL[evt.category]}
+                              {evt.priority ? ` · ${evt.priority}` : ''}
+                            </p>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-xs text-slate-600">
+                            {evt.origin === 'SYSTEM' ? 'Sistema' : 'Usuario'}
+                            {evt.service_code ? ` · ${evt.service_code}` : ''}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            {evt.destination ? (
+                              <Badge variant="request">{DESTINO_LABEL[evt.destination]}</Badge>
+                            ) : (
+                              <span className="text-xs text-slate-600" aria-label="Sin destino">
+                                —
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <Badge variant="outline">{ESTADO_LABEL[evt.state]}</Badge>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-right">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              aria-label={`Ver detalle de ${evt.title}`}
+                              onClick={() => setEventoSeleccionado(evt.id)}
+                            >
+                              <Eye size={14} aria-hidden="true" />
+                              Ver
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <ul aria-label="Lista de eventos operacionales" className="divide-y divide-slate-100">
+                  {eventos.map((evt) => (
+                    <li key={evt.id} className="p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant={TIPO_BADGE[evt.event_type]}>
                             {evt.event_type === 'EXCEPTION' && (
                               <AlertTriangle size={12} aria-hidden="true" />
                             )}
                             {TIPO_LABEL[evt.event_type]}
                           </Badge>
-                        </td>
-                        <td className="px-6 py-4">
-                          <p className="font-medium text-slate-800">{evt.title}</p>
-                          <p className="text-xs text-slate-600 mt-0.5">
-                            {CATEGORIA_LABEL[evt.category]}
-                            {evt.priority ? ` · ${evt.priority}` : ''}
-                          </p>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-xs text-slate-600">
+                          <Badge variant="outline">{ESTADO_LABEL[evt.state]}</Badge>
+                          {evt.destination && (
+                            <Badge variant="request">{DESTINO_LABEL[evt.destination]}</Badge>
+                          )}
+                        </div>
+                        <span className="font-mono text-xs text-slate-600">{evt.id.slice(0, 8)}</span>
+                      </div>
+                      <div>
+                        <p className="font-medium text-slate-900">{evt.title}</p>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          {CATEGORIA_LABEL[evt.category]}
+                          {evt.priority ? ` · ${evt.priority}` : ''} ·{' '}
                           {evt.origin === 'SYSTEM' ? 'Sistema' : 'Usuario'}
                           {evt.service_code ? ` · ${evt.service_code}` : ''}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          {evt.destination ? (
-                            <Badge variant="request">{DESTINO_LABEL[evt.destination]}</Badge>
-                          ) : (
-                            <span className="text-xs text-slate-600" aria-label="Sin destino">
-                              —
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <Badge variant="outline">{ESTADO_LABEL[evt.state]}</Badge>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-right">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            aria-label={`Ver detalle de ${evt.title}`}
-                            onClick={() => setEventoSeleccionado(evt.id)}
-                          >
-                            <Eye size={14} aria-hidden="true" />
-                            Ver
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-xs text-slate-600 flex items-center gap-1">
+                          <Clock size={12} aria-hidden="true" /> {hora(evt.last_seen_at)}
+                          {evt.occurrence_count > 1 && <span>· ×{evt.occurrence_count}</span>}
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          aria-label={`Ver detalle de ${evt.title}`}
+                          onClick={() => setEventoSeleccionado(evt.id)}
+                        >
+                          <Eye size={14} aria-hidden="true" />
+                          Ver
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
 
               {eventos.length === 0 && (
                 <div className="flex flex-col items-center gap-2 p-10 text-center">
@@ -398,7 +453,7 @@ export function EventsPage() {
               )}
 
               {total > 0 && (
-                <div className="px-6 py-3 border-t border-border flex items-center justify-between text-xs text-slate-600">
+                <div className="px-4 sm:px-6 py-3 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600">
                   <span>
                     Página {paginaActual} de {totalPaginas}
                   </span>

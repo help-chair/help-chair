@@ -206,4 +206,32 @@ describe('EventsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     await screen.findByText('Timeout en Gateway de Pagos')
   })
+
+  it('muestra tarjetas en móvil/tablet (< 1024 px) en lugar de la tabla', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    })
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      json({ count: 1, next: null, previous: null, results: [EVENTO_1] }),
+    )
+
+    render(<EventsPage />)
+    await screen.findByText('Timeout en Gateway de Pagos')
+
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Lista de eventos operacionales' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: `Ver detalle de ${EVENTO_1.title}` }),
+    ).toBeInTheDocument()
+
+    delete (window as { matchMedia?: unknown }).matchMedia
+  })
 })

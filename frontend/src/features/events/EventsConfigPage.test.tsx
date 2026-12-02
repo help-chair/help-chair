@@ -135,4 +135,34 @@ describe('EventsConfigPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar servicio Gateway de Pagos' }))
     await screen.findByText('El servicio tiene eventos o políticas asociadas.')
   })
+
+  it('muestra tarjetas de servicios en móvil/tablet (< 1024 px)', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    })
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.includes('/services')) {
+        return Promise.resolve(json({ count: 1, next: null, previous: null, results: [SERVICIO_BASE] }))
+      }
+      return Promise.resolve(json({ items: MATRIZ_BASE }))
+    })
+
+    render(<EventsConfigPage />)
+    await screen.findByText('Gateway de Pagos')
+
+    expect(screen.queryByRole('table', { name: 'Catálogo de servicios de negocio' })).not.toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Catálogo de servicios de negocio' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Editar servicio Gateway de Pagos' })).toBeInTheDocument()
+
+    delete (window as { matchMedia?: unknown }).matchMedia
+  })
 })

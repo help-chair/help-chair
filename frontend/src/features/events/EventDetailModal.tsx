@@ -97,10 +97,10 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
         tabIndex={-1}
         className="bg-white border border-border rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden focus:outline-none"
       >
-        <div className="px-6 py-4 border-b border-border flex items-start justify-between gap-4">
+        <div className="px-4 sm:px-6 py-4 border-b border-border flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="font-mono text-xs text-slate-600">{eventId}</p>
-            <h4 id="event-detail-title" className="text-lg font-bold text-slate-900 mt-0.5">
+            <p className="font-mono text-xs text-slate-600 truncate">{eventId}</p>
+            <h4 id="event-detail-title" className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 break-words">
               {detalle ? detalle.title : 'Detalle del evento'}
             </h4>
           </div>
@@ -115,7 +115,7 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
           </Button>
         </div>
 
-        <div className="p-6 overflow-y-auto space-y-5 text-sm">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 text-sm">
           {cargando && (
             <p role="status" aria-live="polite" className="text-slate-600 text-center py-6">
               Cargando detalle…
@@ -240,10 +240,10 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
                 {detalle.routing.length === 0 ? (
                   <p className="text-xs text-slate-600">Sin registros de enrutamiento.</p>
                 ) : (
-                  <div className="border border-border rounded-lg overflow-hidden">
+                  <div className="border border-border rounded-lg overflow-x-auto">
                     <table
                       aria-label="Historial de enrutamiento"
-                      className="w-full text-left text-xs"
+                      className="w-full min-w-[460px] text-left text-xs"
                     >
                       <thead className="bg-slate-50 text-slate-600 uppercase border-b border-border">
                         <tr>
@@ -292,7 +292,7 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
           )}
         </div>
 
-        <div className="px-6 py-3 border-t border-border flex justify-end">
+        <div className="px-4 sm:px-6 py-3 border-t border-border flex justify-end">
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Cerrar
           </Button>

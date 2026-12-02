@@ -10,13 +10,17 @@ from rest_framework.test import APIClient
 
 from problems.models import Problem
 from problems.serializers import ProblemUpdateSerializer
+from tests import test_transition_guards as signed_tests
 from tests.factories import ProblemFactory
 
 pytestmark = pytest.mark.django_db
+# JWT RS256 firmado con clave efímera y JWKS simulado, más el permiso de ensayo de PATCH.
+signed = signed_tests.signed
+allowed = signed_tests.allowed
 
 
 @pytest.mark.django_db(transaction=True)
-def test_patch_waits_for_row_lock_and_preserves_other_committed_fields():
+def test_patch_waits_for_row_lock_and_preserves_other_committed_fields(allowed):
     assert connection.vendor == "postgresql"
     problem = ProblemFactory(priority="baja")
     started = Event()
@@ -24,6 +28,10 @@ def test_patch_waits_for_row_lock_and_preserves_other_committed_fields():
     def edit():
         close_old_connections()
         try:
+            # Cada hilo usa su propio cliente con el mismo Bearer RS256 firmado (fixtures de #394):
+            # la petición pasa por la validación real del JWT antes de pedir el bloqueo.
+            other = APIClient()
+            other.credentials(**allowed._credentials)
             with connection.cursor() as cursor:
                 cursor.execute("SET lock_timeout = '5s'")
 
@@ -33,7 +41,7 @@ def test_patch_waits_for_row_lock_and_preserves_other_committed_fields():
                 return execute(sql, params, many, context)
 
             with connection.execute_wrapper(before_query):
-                response = APIClient().patch(
+                response = other.patch(
                     f"/api/problems/v1/problemas/{problem.pk}/", {"titulo": "Nuevo"}, format="json"
                 )
             return response.status_code, response.json()

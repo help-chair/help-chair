@@ -10,10 +10,31 @@ from rest_framework.test import APIClient
 
 from problems.models import KnownError
 from problems.serializers import KnownErrorUpdateSerializer
+from tests import test_transition_guards as signed_tests
 from tests.factories import KnownErrorFactory, ProblemFactory
 
 pytestmark = pytest.mark.django_db
 URL = "/api/problems/v1/errores-conocidos/"
+# JWT RS256 firmado con clave efímera y JWKS simulado (fixture de #394).
+signed = signed_tests.signed
+
+
+@pytest.fixture
+def editor(signed, monkeypatch):
+    """Como ``allowed`` de #394, pero con el permiso de ensayo de editar errores conocidos."""
+    client, policy = signed
+    from problems.views import KnownErrorViewSet
+
+    # Solo fixtures: conserva has_permission real y no aprueba ninguna política de producción.
+    class TestPolicy(policy.OperationPermission):
+        def has_object_permission(self, request, view, obj):
+            return self.has_permission(request, view)
+
+    monkeypatch.setattr(KnownErrorViewSet, "permission_classes", [TestPolicy])
+    monkeypatch.setitem(
+        policy.OPERATION_PERMISSIONS, "known_errors.partial_update", frozenset({"tickets:ver"})
+    )
+    return client()
 
 
 def payload(problem):
@@ -92,13 +113,17 @@ def test_stale_serializer_saves_only_submitted_fields():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_patch_waits_for_row_lock_and_keeps_other_committed_fields():
+def test_patch_waits_for_row_lock_and_keeps_other_committed_fields(editor):
     assert connection.vendor == "postgresql"
     entry, attempted = KnownErrorFactory(), Event()
 
     def edit():
         close_old_connections()
         try:
+            # Cada hilo usa su propio cliente con el mismo Bearer RS256 firmado (fixtures de #394):
+            # la petición pasa por la validación real del JWT antes de pedir el bloqueo.
+            other = APIClient()
+            other.credentials(**editor._credentials)
             with connection.cursor() as cursor:
                 cursor.execute("SET lock_timeout = '5s'")
 
@@ -108,11 +133,9 @@ def test_patch_waits_for_row_lock_and_keeps_other_committed_fields():
                 return run(sql, params, many, context)
 
             with connection.execute_wrapper(execute):
-                return (
-                    APIClient()
-                    .patch(f"{URL}{entry.pk}/", {"titulo": "Editado"}, format="json")
-                    .status_code
-                )
+                return other.patch(
+                    f"{URL}{entry.pk}/", {"titulo": "Editado"}, format="json"
+                ).status_code
         finally:
             close_old_connections()
 

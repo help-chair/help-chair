@@ -128,7 +128,8 @@ def test_same_incident_can_be_linked_to_two_different_problems(api):
     [
         {},
         {"incidente_id": ""},
-        {"incidente_id": "   "},
+        # Solo espacios no es inválido: la referencia se guarda literal, como pide el contrato
+        # (minLength 1, sin patrón); lo cubre test_incident_reference_inputs (#388).
         {"incidente_id": "x" * 65},
         {"incidente_id": None},
     ],

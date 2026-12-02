@@ -14,6 +14,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 BACKENDS = ("events", "access", "requests", "incidents", "problems", "knowledge")
 PROFILES = {name: f"services/{name}" for name in BACKENDS} | {"frontend": "frontend"}
+EVENTS_DATABASE_IMAGE = (
+    "docker.io/timescale/timescaledb@sha256:"
+    "177aa65c01ff0ce2c4c5aacae7708f26112f69c40da646c5b34e0a0f214609af"
+)
 
 
 def safe_env():
@@ -130,7 +134,9 @@ def checks(component, phase):
                 "POSTGRES_PASSWORD",
                 "-p",
                 "127.0.0.1::5432",
-                "docker.io/library/postgres:16",
+                EVENTS_DATABASE_IMAGE
+                if component == "events"
+                else "docker.io/library/postgres:16",
             ],
             ROOT,
             db_env,

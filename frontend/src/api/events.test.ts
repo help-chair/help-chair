@@ -50,9 +50,7 @@ describe('api events', () => {
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(json({ id: 'a1b2c3d4-0000-4000-8000-000000000001' }))
     await obtenerEvento('a1b2c3d4-0000-4000-8000-000000000001')
-    expect(spy.mock.calls[0][0]).toBe(
-      '/api/events/v1/events/a1b2c3d4-0000-4000-8000-000000000001',
-    )
+    expect(spy.mock.calls[0][0]).toBe('/api/events/v1/events/a1b2c3d4-0000-4000-8000-000000000001')
   })
 
   it('envía PATCH al actualizar un evento', async () => {
@@ -63,9 +61,7 @@ describe('api events', () => {
       assigned_to_ref: 'agente-01',
       impact: 'HIGH',
     })
-    expect(spy.mock.calls[0][0]).toBe(
-      '/api/events/v1/events/a1b2c3d4-0000-4000-8000-000000000002',
-    )
+    expect(spy.mock.calls[0][0]).toBe('/api/events/v1/events/a1b2c3d4-0000-4000-8000-000000000002')
     expect((spy.mock.calls[0][1] as RequestInit).method).toBe('PATCH')
   })
 
@@ -79,9 +75,7 @@ describe('api events', () => {
 
   it('marca una notificación como leída con PATCH', async () => {
     const id = 'aaaaaaaa-0000-4000-8000-000000000001'
-    const spy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(json({ id, read: true }))
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ id, read: true }))
     await marcarNotificacionLeida(id, true)
     expect(spy.mock.calls[0][0]).toBe(`/api/events/v1/events/notifications/${id}`)
     expect((spy.mock.calls[0][1] as RequestInit).method).toBe('PATCH')

@@ -10,6 +10,8 @@ workflow-aggregator
 workflow-multibranch
 # Descubrir ramas y PR de GitHub; recibir webhooks cuando haya URL pública
 github-branch-source
+# Ejecutar tags descubiertos sin desactivar builds de ramas y PR
+basic-branch-build-strategies
 # Guardar tokens cifrados
 credentials
 # Inyectar tokens en un pipeline sin imprimirlos en el log

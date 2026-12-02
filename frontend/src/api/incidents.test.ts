@@ -22,7 +22,9 @@ describe('api incidents', () => {
   it('pasa los filtros como query', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(VACIO))
     await listarIncidentes({ status: 'asignado', priority: 'P1' })
-    expect(String(spy.mock.calls[0][0])).toBe('/api/incidents/v1/incidents/?status=asignado&priority=P1')
+    expect(String(spy.mock.calls[0][0])).toBe(
+      '/api/incidents/v1/incidents/?status=asignado&priority=P1',
+    )
   })
 
   it('crea y actualiza un incidente contra el contrato v1', async () => {

@@ -22,6 +22,11 @@ lo retira en finally junto con volúmenes anónimos. SIGTERM interrumpe hijos y
 activa limpieza; caída abrupta del agente requiere retirar sus recursos externos.
 No ejecutar prune global ni usar bases del operador.
 
+Events usa TimescaleDB sobre PostgreSQL 16, fijado por digest en el helper:
+sus migraciones requieren esa extensión. Los demás backends mantienen la imagen
+PostgreSQL genérica. La imagen comprobada ofrece PostgreSQL 16.16 y TimescaleDB
+2.32.2; no se omiten sus migraciones ni pruebas para usar un motor incompatible.
+
 SECRET_KEY, DATABASE_URL y ALLOWED_HOSTS son explícitos en el entorno del ensayo.
 JWKS_URL, JWT_ISSUER y EMPRESA_ID también se generan en memoria para el bootstrap
 de pruebas de identidad, sin heredar configuración o secretos del operador.
@@ -47,7 +52,7 @@ de suite cuando existe reporte; reporte ausente o vacío falla. Se conserva el
 umbral del servicio. Los tests offline cubren limpieza, fallo, cobertura,
 redacción, rechazo de .env/fases de publicación e inyección explícita.
 No acreditan Jenkins, adopción de los otros cinco componentes o publicación.
-Events puede necesitar TimescaleDB; PostgreSQL genérico no acredita su extensión.
+Events requiere TimescaleDB; PostgreSQL genérico no ofrece esa extensión.
 QA local en export del commit c495baba: nueve pruebas offline, lint y 453 pruebas
 Problems, lint y 333 Knowledge. En otro export con solo los catorce archivos KB
 de activación 6e3f082, lint y 372 pruebas Knowledge; los seis campos de ensayo

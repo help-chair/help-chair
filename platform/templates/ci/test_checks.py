@@ -15,6 +15,30 @@ import checks as runner
 
 
 class Checks(unittest.TestCase):
+    def test_events_requires_timescaledb_without_changing_other_databases(self):
+        for component in ("events", "knowledge"):
+            calls = []
+
+            def execute(args, cwd, env, calls=calls, **kwargs):
+                calls.append(args)
+                if args[1] == "run":
+                    raise RuntimeError("offline stop after image selection")
+                return ""
+
+            with (
+                patch.object(runner, "engine", return_value="podman"),
+                patch.object(runner.shutil, "which", return_value="uv"),
+                patch.object(runner, "run", side_effect=execute),
+                self.assertRaises(RuntimeError),
+            ):
+                runner.checks(component, "test")
+            expected = (
+                runner.EVENTS_DATABASE_IMAGE
+                if component == "events"
+                else "docker.io/library/postgres:16"
+            )
+            self.assertEqual(calls[0][-1], expected)
+
     def test_no_operator_runtime_or_registry_inheritance(self):
         names = (
             "GHCR_TOKEN",

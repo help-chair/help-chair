@@ -56,16 +56,8 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
   const [notice, setNotice] = useState<{ requestId: string; message: string } | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
 
-  const {
-    carga,
-    errorCarga,
-    recargar,
-    requests,
-    enviar,
-    responderEncuesta,
-    reabrir,
-    cancelar,
-  } = useRequests(CATALOG, solicitanteId, puedeGestionar)
+  const { carga, errorCarga, recargar, requests, enviar, responderEncuesta, reabrir, cancelar } =
+    useRequests(CATALOG, solicitanteId, puedeGestionar)
 
   // Al cambiar de sección, vuelve arriba para que se vea el inicio (y el aviso de «¡Listo!»).
   useEffect(() => {
@@ -144,7 +136,9 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
     { id: 'catalogo', label: 'Catálogo de servicios', icon: LayoutGrid },
     { id: 'mis-peticiones', label: 'Mis peticiones', icon: ClipboardList, count: requests.length },
     ...(puedeGestionar
-      ? ([{ id: 'cola', label: 'Cola de atención', icon: Inbox, count: requests.length }] as TabDef[])
+      ? ([
+          { id: 'cola', label: 'Cola de atención', icon: Inbox, count: requests.length },
+        ] as TabDef[])
       : []),
   ]
   const activeTab =

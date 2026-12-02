@@ -65,9 +65,7 @@ describe('api client JWT refresh', () => {
 
   it('throws after a failed refresh', async () => {
     // @ts-expect-error -- intentional global.fetch mock for test
-    global.fetch = vi.fn(() =>
-      Promise.resolve({ ok: false, status: 401, json: () => ({}) }),
-    )
+    global.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 401, json: () => ({}) }))
 
     const access = await import('@/api/access')
     vi.mocked(access.refreshSession).mockRejectedValueOnce(new Error('refresh fail'))
@@ -80,9 +78,7 @@ describe('api client JWT refresh', () => {
 
   it('no intenta refrescar si no hay token de refresco guardado', async () => {
     // @ts-expect-error -- intentional global.fetch mock for test
-    global.fetch = vi.fn(() =>
-      Promise.resolve({ ok: false, status: 401, json: () => ({}) }),
-    )
+    global.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 401, json: () => ({}) }))
 
     const access = await import('@/api/access')
     vi.mocked(access.getRefreshToken).mockReturnValue(null)
@@ -98,7 +94,11 @@ describe('api client JWT refresh', () => {
   it('does not attempt refresh for login endpoint', async () => {
     // @ts-expect-error -- intentional global.fetch mock for test
     global.fetch = vi.fn(() =>
-      Promise.resolve({ ok: false, status: 401, json: () => ({ codigo: 'credenciales_invalidas' }) }),
+      Promise.resolve({
+        ok: false,
+        status: 401,
+        json: () => ({ codigo: 'credenciales_invalidas' }),
+      }),
     )
 
     const access = await import('@/api/access')
@@ -203,7 +203,9 @@ describe('api client: red, tiempos y formatos de error', () => {
 
   it('DELETE acepta 204 sin cuerpo', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
-    await expect(apiDelete('/api/problems/v1/problemas/1/incidentes/INC-1/')).resolves.toBeUndefined()
+    await expect(
+      apiDelete('/api/problems/v1/problemas/1/incidentes/INC-1/'),
+    ).resolves.toBeUndefined()
     expect(spy.mock.calls[0][1]?.method).toBe('DELETE')
   })
 })

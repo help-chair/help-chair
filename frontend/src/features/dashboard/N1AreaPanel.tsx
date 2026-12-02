@@ -39,7 +39,9 @@ export function N1AreaPanel({ onNavigate }: N1AreaPanelProps) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card className="p-5 bg-white border-border">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase text-slate-500">Incidencias por Atender</p>
+            <p className="text-xs font-semibold uppercase text-slate-500">
+              Incidencias por Atender
+            </p>
             <Flame size={18} className="text-red-600" />
           </div>
           <p className="text-2xl font-bold text-slate-800 mt-2">6 Activas</p>

@@ -244,7 +244,10 @@ export function EventsConfigPage() {
       </div>
 
       {errorCarga && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700"
+        >
           <p className="font-semibold">No se pudo cargar la configuración.</p>
           <p className="mt-1 text-xs">{errorCarga}</p>
           <Button size="sm" variant="outline" className="mt-3" onClick={cargar}>
@@ -254,7 +257,10 @@ export function EventsConfigPage() {
       )}
 
       {errorAccion && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
           {errorAccion}
         </div>
       )}
@@ -363,11 +369,16 @@ export function EventsConfigPage() {
                   </table>
                 </div>
               ) : (
-                <ul aria-label="Catálogo de servicios de negocio" className="divide-y divide-slate-100 border-t border-border">
+                <ul
+                  aria-label="Catálogo de servicios de negocio"
+                  className="divide-y divide-slate-100 border-t border-border"
+                >
                   {servicios.map((srv) => (
                     <li key={srv.id} className="p-4 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-semibold text-slate-800">{srv.code}</span>
+                        <span className="font-mono text-xs font-semibold text-slate-800">
+                          {srv.code}
+                        </span>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant={IMPORTANCIA_BADGE[srv.importance]}>
                             {IMPORTANCIA_SERVICIO_LABEL[srv.importance]}
@@ -449,7 +460,10 @@ export function EventsConfigPage() {
                   <tbody className="divide-y divide-slate-100">
                     {IMPACTOS.map((imp) => (
                       <tr key={imp}>
-                        <th scope="row" className="px-4 py-3 font-semibold text-slate-800 bg-slate-50/50 text-left">
+                        <th
+                          scope="row"
+                          className="px-4 py-3 font-semibold text-slate-800 bg-slate-50/50 text-left"
+                        >
                           Impacto {IMPACTO_URGENCIA_LABEL[imp]}
                         </th>
                         {URGENCIAS.map((urg) => {
@@ -511,7 +525,10 @@ export function EventsConfigPage() {
       >
         <form onSubmit={guardarServicio} className="space-y-4">
           {errorForm && (
-            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+            >
               {errorForm}
             </div>
           )}

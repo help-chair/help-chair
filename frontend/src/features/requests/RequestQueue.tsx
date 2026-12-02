@@ -45,8 +45,8 @@ export function RequestQueue({ requests }: RequestQueueProps) {
             Cola de atención
           </h3>
           <p className="text-sm text-slate-600">
-            Vista previa con datos simulados, hasta que <code className="font-mono">services/requests</code>{' '}
-            publique su API.
+            Vista previa con datos simulados, hasta que{' '}
+            <code className="font-mono">services/requests</code> publique su API.
           </p>
         </div>
         <Badge variant="outline">Vista previa · datos simulados</Badge>

@@ -34,11 +34,13 @@ esquema.config.checks.positive_data_acceptance.enabled = False
 solo_implementadas = esquema.include(path_regex=r"/(login|refresh)$")
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 @solo_implementadas.parametrize()
 @settings(
     max_examples=25,
     deadline=None,
+    # WSGI cierra conexiones entre peticiones. Autocommit real evita cerrar la
+    # conexión dentro del atomic de pytest-django y romper el siguiente ejemplo.
     # La base de pytest-django es una fixture por función y hypothesis avisa de
     # que la reusa entre ejemplos. Aquí da igual: ninguna de estas peticiones
     # llega a crear un usuario.

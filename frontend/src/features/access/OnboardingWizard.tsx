@@ -261,7 +261,9 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                       placeholder="Sistemas"
                       disabled={guardandoDepartamento}
                       invalid={Boolean(errorDepartamentos)}
-                      aria-describedby={errorDepartamentos ? `${idBase}-dep-description` : undefined}
+                      aria-describedby={
+                        errorDepartamentos ? `${idBase}-dep-description` : undefined
+                      }
                       onChange={(event) => {
                         setNombreDepartamento(event.target.value)
                         setErrorDepartamentos(null)
@@ -289,9 +291,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                 </div>
 
                 {cargandoDepartamentos ? (
-                  <p className="py-6 text-center text-sm text-slate-500">
-                    Cargando departamentos…
-                  </p>
+                  <p className="py-6 text-center text-sm text-slate-500">Cargando departamentos…</p>
                 ) : departamentos.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-slate-500">
                     Todavía no hay departamentos. Agrega al menos el área que atenderá el Service
@@ -328,7 +328,12 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                     className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
                   >
                     <span>{errorRoles}</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => void cargarRoles()}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void cargarRoles()}
+                    >
                       Reintentar
                     </Button>
                   </div>
@@ -389,7 +394,11 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                       ))}
                     </Select>
                   </Field>
-                  <Button type="button" onClick={() => void enviarInvitacion()} disabled={invitando}>
+                  <Button
+                    type="button"
+                    onClick={() => void enviarInvitacion()}
+                    disabled={invitando}
+                  >
                     {invitando ? (
                       <Loader2 size={16} aria-hidden="true" className="animate-spin" />
                     ) : (

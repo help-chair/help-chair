@@ -44,7 +44,9 @@ if (!statusField) {
 }
 
 // 3) Buscar el issue en el tablero.
-const items = listJson(`project item-list ${PROJECT_NUMBER} --owner ${OWNER} --format json --limit 100`)
+const items = listJson(
+  `project item-list ${PROJECT_NUMBER} --owner ${OWNER} --format json --limit 100`,
+)
 const item = items?.items?.find((it) => it.content?.number === issue)
 
 if (!item) {

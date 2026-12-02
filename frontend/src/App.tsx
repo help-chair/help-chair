@@ -25,7 +25,10 @@ export default function App() {
 
   // Hooks MUST be called unconditionally (before any early return).
   const userRole = sesion?.usuario?.rol
-  const canViewRequests = useHasRole(['administrador', 'usuario_final', 'agente_n1', 'agente_n2'], userRole)
+  const canViewRequests = useHasRole(
+    ['administrador', 'usuario_final', 'agente_n1', 'agente_n2'],
+    userRole,
+  )
 
   if (!sesion) {
     return (
@@ -55,7 +58,9 @@ export default function App() {
   }
 
   const secciones = seccionesVisibles(sesion.usuario.permisos)
-  const tabActual = secciones.includes(activeTab) ? activeTab : seccionInicial(sesion.usuario.permisos)
+  const tabActual = secciones.includes(activeTab)
+    ? activeTab
+    : seccionInicial(sesion.usuario.permisos)
 
   function salir() {
     if (sesion) void cerrarSesionEnAccesos(sesion.refresco).catch(() => undefined)
@@ -81,16 +86,17 @@ export default function App() {
         <DashboardPage onNavigate={setActiveTab} secciones={secciones} rolId={sesion.usuario.rol} />
       )}
       {tabActual === 'events' && <EventsPage />}
-      {tabActual === 'requests' && (
-        canViewRequests ? (
+      {tabActual === 'requests' &&
+        (canViewRequests ? (
           <RequestsPage
             puedeGestionar={sesion.usuario.permisos.includes('tickets:atender')}
             solicitanteId={sesion.usuario.id}
           />
         ) : (
-          <div className="p-4 text-center text-red-600">No tienes permiso para ver solicitudes.</div>
-        )
-      )}
+          <div className="p-4 text-center text-red-600">
+            No tienes permiso para ver solicitudes.
+          </div>
+        ))}
       {tabActual === 'access' && <UsersPage usuario={sesion.usuario} />}
       {tabActual === 'settings' &&
         (sesion.usuario.permisos.includes('empresa:configurar') ? (

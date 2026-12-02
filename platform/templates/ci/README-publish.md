@@ -78,7 +78,7 @@ Requiere agente Linux con Git, Python 3.12, uv, Make, Node/npm para frontend y
 motor OCI operativo (Podman o Docker), red hacia dependencias/GHCR y espacio
 aislado para PostgreSQL efímero. La presencia de herramientas en WSL no acredita
 su disponibilidad en el agente Jenkins. Events debe verificar su requisito de
-TimescaleDB: el PostgreSQL genérico del helper no demuestra esa extensión.
+TimescaleDB: el helper selecciona una imagen con la extensión, fijada por digest.
 
 ## Evidencia necesaria antes de declarar la entrega completada
 
@@ -117,3 +117,60 @@ Impide acreditar desde esta sesión la validación real del servidor, ejecucione
 CI y pushes GHCR. Para completar la matriz hace falta un endpoint accesible,
 acceso autorizado y agentes/credenciales habilitados con la separación descrita.
 La evidencia histórica de otras issues no sustituye estas ejecuciones de #88.
+
+## Validación local del ajuste integral
+
+La versión candidata `966f7f6` se ejecutó en Jenkins 2.580.2 con los siete
+Jenkinsfiles originales y un agente nativo WSL de un ejecutor. El controlador
+tenía cero ejecutores. No había credencial GHCR en el entorno de las pruebas.
+Los jobs usaron un perfil de PR controlado localmente: no representan un PR
+activo de GitHub ni una release. Todos omitieron Build/Push por su condición,
+después de superar lint y pruebas, y archivaron cobertura reducida:
+
+| Componente | Pruebas correctas | Cobertura en Jenkins |
+|---|---:|---:|
+| events | 553 | 92.80 % |
+| access | 169 | 92.74 % |
+| requests | 65 | 92.46 % |
+| incidents | 36 | 98.08 % |
+| problems | 849 | 96.44 % |
+| knowledge | 544 | 94.17 % |
+| frontend | 238 | 95.63 % |
+
+Events conserva cuatro skips y once casos excluidos por su configuración
+existente; no se añadieron exclusiones para conseguir el resultado.
+Knowledge tuvo un 401 en la primera suite ejecutada fuera de Jenkins, antes
+de mutar la empresa en la prueba de propiedad. No volvió a reproducirse en la
+segunda suite completa ni en Jenkins; la corrección de formato no se presenta
+como solución de ese fallo intermitente.
+
+Los ajustes de prueba conservan las aserciones: las peticiones WSGI de Accesos
+usan transacciones reales entre ejemplos; los hilos de concurrencia de Problems
+usan la identidad sintética ya definida por sus fixtures, sin habilitar
+permisos de producción; las referencias externas de espacios se prueban como
+texto literal, de acuerdo con el contrato vigente, sin añadir un trim nuevo.
+
+Dos clones privados adicionales introdujeron fallos controlados, sin cambiar
+los Jenkinsfiles: el error de sintaxis falló en Lint y omitió Test/Build/Push;
+la prueba que lanza AssertionError pasó Lint, produjo exactamente una prueba
+fallida y 36 correctas, archivó cobertura 98.08 % y omitió Build/Push. Los
+primeros intentos del arnés que no alcanzaron la etapa prevista se descartaron
+y no se cuentan como evidencia. Controladores, agentes y credenciales efímeras
+se retiraron al terminar.
+
+La imagen frontend se construyó con Podman tras calificar sus imágenes base
+con el registro completo. Las rutas `/`, `/health/live`, `/health/ready` y
+`/config.json` respondieron 200 y el proceso ejecutó con UID 101. Esa imagen
+solo se construyó localmente; no se publicó en GHCR durante el ensayo.
+
+La ruta GitHub Actions ahora prepara siete componentes con checks previos y
+permite `validate_only=true` para validar una rama sin autenticar/publicar.
+La publicación SHA solo se admite desde `develop`. Esto no sustituye las
+comprobaciones de tags propios sobre `main` del pipeline Jenkins.
+
+Persisten pendientes de evidencia remota: integración del ajuste, ejecución
+del PR/develop reales y publicación autenticada SHA/SemVer de los siete
+componentes. No crear tags artificiales ni alterar `origin/main` para satisfacer
+la política de revisiones: esa rama debe contener realmente el código liberado.
+`casc.yaml` se conservó intacto y no se aplicó como configuración del servidor
+durante el ensayo; sus jobs se tomaron como referencia.

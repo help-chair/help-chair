@@ -58,9 +58,7 @@ describe('listarPeticiones', () => {
   })
 
   it('agrega query params cuando se pasan filtros', async () => {
-    const spy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(() => Promise.resolve(json([])))
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(json([])))
 
     await listarPeticiones({ solicitante_id: 'usr-5', estado: 'nuevo' })
 
@@ -128,7 +126,9 @@ describe('cambiarEstadoPeticion', () => {
     const spy = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(() =>
-        Promise.resolve(json({ ...peticionBase, estado: 'cancelado', motivo_cancelacion: 'Ya no aplica' })),
+        Promise.resolve(
+          json({ ...peticionBase, estado: 'cancelado', motivo_cancelacion: 'Ya no aplica' }),
+        ),
       )
 
     const res = await cambiarEstadoPeticion('uuid-1', {
@@ -149,11 +149,16 @@ describe('cambiarEstadoPeticion', () => {
 
 describe('enviarEncuestaPeticion', () => {
   it('llama a POST /api/requests/v1/peticiones/{id}/encuesta/', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      Promise.resolve(
-        json({ calificacion: 5, comentario: 'Excelente', respondida_en: '2026-11-28T12:00:00Z' }, 201),
-      ),
-    )
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() =>
+        Promise.resolve(
+          json(
+            { calificacion: 5, comentario: 'Excelente', respondida_en: '2026-11-28T12:00:00Z' },
+            201,
+          ),
+        ),
+      )
 
     const encuesta = await enviarEncuestaPeticion('uuid-1', 5, 'Excelente')
 
@@ -166,9 +171,13 @@ describe('enviarEncuestaPeticion', () => {
 
 describe('listarServicios', () => {
   it('llama a GET /api/requests/v1/servicios/', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      Promise.resolve(json([{ id: 1, nombre: 'Acceso VPN', descripcion: '', activo: true, creado_en: '' }])),
-    )
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() =>
+        Promise.resolve(
+          json([{ id: 1, nombre: 'Acceso VPN', descripcion: '', activo: true, creado_en: '' }]),
+        ),
+      )
 
     const servicios = await listarServicios()
 

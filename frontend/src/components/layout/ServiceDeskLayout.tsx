@@ -107,9 +107,7 @@ export function ServiceDeskLayout({
   const getHeaderTitle = () => {
     switch (activeTab) {
       case 'dashboard':
-        return usuario?.rolId === 'usuario_final'
-          ? 'Mi espacio'
-          : 'Service Desk · Vista Operativa'
+        return usuario?.rolId === 'usuario_final' ? 'Mi espacio' : 'Service Desk · Vista Operativa'
       case 'events':
         return 'Consola de Monitoreo de Eventos'
       case 'requests':
@@ -291,7 +289,11 @@ export function ServiceDeskLayout({
                     aria-current={activeTab === 'access' ? 'page' : undefined}
                     className={claseBoton(activeTab === 'access')}
                   >
-                    <KeyRound size={18} aria-hidden="true" className={activeTab === 'access' ? '' : 'text-indigo-300'} />
+                    <KeyRound
+                      size={18}
+                      aria-hidden="true"
+                      className={activeTab === 'access' ? '' : 'text-indigo-300'}
+                    />
                     <span>Accesos</span>
                   </button>
                 )}
@@ -301,7 +303,11 @@ export function ServiceDeskLayout({
                     aria-current={activeTab === 'settings' ? 'page' : undefined}
                     className={claseBoton(activeTab === 'settings')}
                   >
-                    <Settings size={18} aria-hidden="true" className={activeTab === 'settings' ? '' : 'text-indigo-300'} />
+                    <Settings
+                      size={18}
+                      aria-hidden="true"
+                      className={activeTab === 'settings' ? '' : 'text-indigo-300'}
+                    />
                     <span>Configuración</span>
                   </button>
                 )}
@@ -370,7 +376,9 @@ export function ServiceDeskLayout({
                 {iniciales}
               </div>
               <div className="hidden text-left text-xs md:block">
-                <p className="font-semibold text-slate-700">{usuario?.nombre ?? 'Admin Help Desk'}</p>
+                <p className="font-semibold text-slate-700">
+                  {usuario?.nombre ?? 'Admin Help Desk'}
+                </p>
                 <p className="text-slate-600">{usuario?.rol ?? 'Service Desk Lead'}</p>
               </div>
               {onLogout && (

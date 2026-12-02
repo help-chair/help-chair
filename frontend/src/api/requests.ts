@@ -56,14 +56,7 @@ export interface ServiceRequestPatchInput {
 }
 
 export interface StatusChangeInput {
-  estado:
-    | 'nuevo'
-    | 'asignado'
-    | 'en_proceso'
-    | 'resuelto'
-    | 'cerrado'
-    | 'reabierto'
-    | 'cancelado'
+  estado: 'nuevo' | 'asignado' | 'en_proceso' | 'resuelto' | 'cerrado' | 'reabierto' | 'cancelado'
   motivo_cancelacion?: string
 }
 
@@ -76,7 +69,9 @@ export interface FiltrosPeticiones {
 }
 
 /** GET /api/requests/v1/peticiones/ — lista las peticiones con filtros opcionales. */
-export function listarPeticiones(filtros: FiltrosPeticiones = {}): Promise<ServiceRequestContrato[]> {
+export function listarPeticiones(
+  filtros: FiltrosPeticiones = {},
+): Promise<ServiceRequestContrato[]> {
   const params = new URLSearchParams()
   if (filtros.solicitante_id) params.set('solicitante_id', filtros.solicitante_id)
   if (filtros.asignado_a_id) params.set('asignado_a_id', filtros.asignado_a_id)

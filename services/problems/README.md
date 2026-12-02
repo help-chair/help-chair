@@ -143,7 +143,8 @@ admin es local Django; la identidad de negocio corresponde a Accesos.
   filtra con `true`/`false` y `q` busca en título, descripción, causa raíz y
   workaround sin distinguir mayúsculas (un `q` vacío no filtra). En el alta,
   `problema_id` inexistente responde **400** (no 404), como pide el contrato, y
-  `articulo_kb_id` se guarda como texto sin consultar Knowledge. En PATCH un error
+  `articulo_kb_id` se guarda como texto sin consultar Knowledge
+  ([validación propuesta, sin conectar](docs/kb-reference-validation.md)). En PATCH un error
   conocido no cambia de problema: `problema_id`, `id` y las fechas se ignoran, y si el
   cuerpo no trae ningún campo modificable responde 400 (`minProperties: 1`).
 - **Pruebas.** `tests/factories.py` (factory_boy) ofrece `ProblemFactory`, coherente

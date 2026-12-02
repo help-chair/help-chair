@@ -105,3 +105,10 @@ testing-images: ## Construye y publica las imágenes en GHCR (GHCR_USER, GHCR_TO
 testing-reset: ## BORRA el namespace empresa-demo (datos incluidos; pide confirmación)
 	@printf 'Esto borra empresa-demo y sus datos. Escribe "si": '; read ans; [ "$$ans" = "si" ] || exit 1
 	kubectl delete namespace empresa-demo
+
+.PHONY: tenant-create tenant-create-check
+tenant-create: ## Instala una empresa nueva (EMPRESA, SUBDOMINIO y entorno explícitos; ver runbook)
+	python3 platform/deploy/cluster/tenant_create.py
+
+tenant-create-check: ## Pruebas críticas del instalador manual, sin acceso a Kubernetes
+	uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover -s platform/deploy/cluster/tests -p test_tenant_create.py -v

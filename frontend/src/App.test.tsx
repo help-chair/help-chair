@@ -243,6 +243,9 @@ describe('App', () => {
 
     const abrir = await screen.findByRole('button', { name: 'Abrir menú' })
     expect(abrir).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      within(document.querySelector('main')!).getByRole('heading', { level: 1, name: 'Help Chair' }),
+    ).toBeInTheDocument()
     await user.click(abrir)
 
     expect(screen.getByRole('dialog', { name: 'Menú' })).toHaveAttribute('aria-modal', 'true')

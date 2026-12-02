@@ -55,7 +55,9 @@ describe('EventsConfigPage', () => {
         )
       }
       if (url.includes('/services')) {
-        return Promise.resolve(json({ count: 1, next: null, previous: null, results: [SERVICIO_BASE] }))
+        return Promise.resolve(
+          json({ count: 1, next: null, previous: null, results: [SERVICIO_BASE] }),
+        )
       }
       if (url.includes('/priority-matrix')) {
         return Promise.resolve(json({ items: MATRIZ_BASE }))
@@ -84,7 +86,9 @@ describe('EventsConfigPage', () => {
       const url = String(input)
       const method = init?.method ?? 'GET'
       if (url.includes('/services')) {
-        return Promise.resolve(json({ count: 1, next: null, previous: null, results: [SERVICIO_BASE] }))
+        return Promise.resolve(
+          json({ count: 1, next: null, previous: null, results: [SERVICIO_BASE] }),
+        )
       }
       if (url.includes('/priority-matrix/LOW/LOW') && method === 'PUT') {
         return Promise.resolve(json({ impact: 'LOW', urgency: 'LOW', priority: 'P3' }))
@@ -121,7 +125,9 @@ describe('EventsConfigPage', () => {
         )
       }
       if (url.includes('/services')) {
-        return Promise.resolve(json({ count: 1, next: null, previous: null, results: [SERVICIO_BASE] }))
+        return Promise.resolve(
+          json({ count: 1, next: null, previous: null, results: [SERVICIO_BASE] }),
+        )
       }
       if (url.includes('/priority-matrix')) {
         return Promise.resolve(json({ items: MATRIZ_BASE }))
@@ -151,7 +157,9 @@ describe('EventsConfigPage', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)
       if (url.includes('/services')) {
-        return Promise.resolve(json({ count: 1, next: null, previous: null, results: [SERVICIO_BASE] }))
+        return Promise.resolve(
+          json({ count: 1, next: null, previous: null, results: [SERVICIO_BASE] }),
+        )
       }
       return Promise.resolve(json({ items: MATRIZ_BASE }))
     })
@@ -159,9 +167,15 @@ describe('EventsConfigPage', () => {
     render(<EventsConfigPage />)
     await screen.findByText('Gateway de Pagos')
 
-    expect(screen.queryByRole('table', { name: 'Catálogo de servicios de negocio' })).not.toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'Catálogo de servicios de negocio' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Editar servicio Gateway de Pagos' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('table', { name: 'Catálogo de servicios de negocio' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('list', { name: 'Catálogo de servicios de negocio' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Editar servicio Gateway de Pagos' }),
+    ).toBeInTheDocument()
 
     delete (window as { matchMedia?: unknown }).matchMedia
   })

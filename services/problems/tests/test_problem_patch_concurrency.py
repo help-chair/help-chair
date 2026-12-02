@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 import pytest
 from django.db import close_old_connections, connection, transaction
-from rest_framework.test import APIClient
 
 from problems.models import Problem
 from problems.serializers import ProblemUpdateSerializer
@@ -16,7 +15,7 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.mark.django_db(transaction=True)
-def test_patch_waits_for_row_lock_and_preserves_other_committed_fields():
+def test_patch_waits_for_row_lock_and_preserves_other_committed_fields(api):
     assert connection.vendor == "postgresql"
     problem = ProblemFactory(priority="baja")
     started = Event()
@@ -33,7 +32,7 @@ def test_patch_waits_for_row_lock_and_preserves_other_committed_fields():
                 return execute(sql, params, many, context)
 
             with connection.execute_wrapper(before_query):
-                response = APIClient().patch(
+                response = api.patch(
                     f"/api/problems/v1/problemas/{problem.pk}/", {"titulo": "Nuevo"}, format="json"
                 )
             return response.status_code, response.json()

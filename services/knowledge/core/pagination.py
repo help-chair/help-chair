@@ -32,6 +32,7 @@ class StandardPagination(PageNumberPagination):
         paginated = super().get_paginated_response_schema(schema)
         paginated["required"] = ["count", "next", "previous", "results"]
         return paginated
+
     def get_page_number(self, request, paginator):
         number = super().get_page_number(request, paginator)
         # int() cuenta también los ceros iniciales para su límite de dígitos.

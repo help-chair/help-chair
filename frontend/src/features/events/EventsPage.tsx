@@ -74,9 +74,7 @@ export function EventsPage() {
         setCarga('lista')
       },
       (error: unknown) => {
-        setErrorCarga(
-          mensajeDeError(error, 'Verifica tu conexión con el servicio de Eventos.'),
-        )
+        setErrorCarga(mensajeDeError(error, 'Verifica tu conexión con el servicio de Eventos.'))
         setCarga('error')
       },
     )
@@ -299,7 +297,11 @@ export function EventsPage() {
           </div>
 
           {carga === 'cargando' ? (
-            <div role="status" aria-live="polite" className="p-8 text-center text-sm text-slate-600">
+            <div
+              role="status"
+              aria-live="polite"
+              className="p-8 text-center text-sm text-slate-600"
+            >
               Cargando eventos…
             </div>
           ) : (
@@ -396,7 +398,10 @@ export function EventsPage() {
                   </table>
                 </div>
               ) : (
-                <ul aria-label="Lista de eventos operacionales" className="divide-y divide-slate-100">
+                <ul
+                  aria-label="Lista de eventos operacionales"
+                  className="divide-y divide-slate-100"
+                >
                   {eventos.map((evt) => (
                     <li key={evt.id} className="p-4 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -412,7 +417,9 @@ export function EventsPage() {
                             <Badge variant="request">{DESTINO_LABEL[evt.destination]}</Badge>
                           )}
                         </div>
-                        <span className="font-mono text-xs text-slate-600">{evt.id.slice(0, 8)}</span>
+                        <span className="font-mono text-xs text-slate-600">
+                          {evt.id.slice(0, 8)}
+                        </span>
                       </div>
                       <div>
                         <p className="font-medium text-slate-900">{evt.title}</p>

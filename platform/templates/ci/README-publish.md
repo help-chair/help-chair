@@ -78,7 +78,7 @@ Requiere agente Linux con Git, Python 3.12, uv, Make, Node/npm para frontend y
 motor OCI operativo (Podman o Docker), red hacia dependencias/GHCR y espacio
 aislado para PostgreSQL efímero. La presencia de herramientas en WSL no acredita
 su disponibilidad en el agente Jenkins. Events debe verificar su requisito de
-TimescaleDB: el PostgreSQL genérico del helper no demuestra esa extensión.
+TimescaleDB: el helper selecciona una imagen con la extensión, fijada por digest.
 
 ## Evidencia necesaria antes de declarar la entrega completada
 

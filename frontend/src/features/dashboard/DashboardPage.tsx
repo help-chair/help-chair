@@ -108,7 +108,9 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
               className="p-5 flex items-center justify-between cursor-pointer hover:border-red-300 transition-all hover:shadow-md"
             >
               <div>
-                <p className="text-xs font-semibold uppercase text-slate-500">Incidencias Abiertas</p>
+                <p className="text-xs font-semibold uppercase text-slate-500">
+                  Incidencias Abiertas
+                </p>
                 <p className="text-2xl font-bold text-red-600 mt-1">4</p>
                 <p className="text-xs text-slate-500 mt-1">1 P1 Crítica activa</p>
               </div>
@@ -140,7 +142,9 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
               className="p-5 flex items-center justify-between cursor-pointer hover:border-emerald-300 transition-all hover:shadow-md"
             >
               <div>
-                <p className="text-xs font-semibold uppercase text-slate-500">Base de Conocimiento</p>
+                <p className="text-xs font-semibold uppercase text-slate-500">
+                  Base de Conocimiento
+                </p>
                 <p className="text-2xl font-bold text-emerald-600 mt-1">14 Guías</p>
                 <p className="text-xs text-slate-500 mt-1">Artículos de autoservicio</p>
               </div>
@@ -336,7 +340,9 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                     <span className="text-xs px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium border border-emerald-100">
                       Conectividad & Red
                     </span>
-                    <p className="font-medium text-slate-800 mt-1">¿Cómo solicitar y configurar acceso a VPN para trabajo remoto?</p>
+                    <p className="font-medium text-slate-800 mt-1">
+                      ¿Cómo solicitar y configurar acceso a VPN para trabajo remoto?
+                    </p>
                   </div>
                   <ArrowRight size={16} className="text-slate-400 shrink-0" />
                 </div>
@@ -349,7 +355,9 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                     <span className="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium border border-blue-100">
                       Cuentas y Seguridad
                     </span>
-                    <p className="font-medium text-slate-800 mt-1">Guía para restablecer contraseña y activar verificación en dos pasos</p>
+                    <p className="font-medium text-slate-800 mt-1">
+                      Guía para restablecer contraseña y activar verificación en dos pasos
+                    </p>
                   </div>
                   <ArrowRight size={16} className="text-slate-400 shrink-0" />
                 </div>
@@ -362,7 +370,9 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                     <span className="text-xs px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-medium border border-purple-100">
                       Equipamiento
                     </span>
-                    <p className="font-medium text-slate-800 mt-1">Solicitud de cambio de periféricos, teclado y monitor secundario</p>
+                    <p className="font-medium text-slate-800 mt-1">
+                      Solicitud de cambio de periféricos, teclado y monitor secundario
+                    </p>
                   </div>
                   <ArrowRight size={16} className="text-slate-400 shrink-0" />
                 </div>

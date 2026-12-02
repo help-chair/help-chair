@@ -25,13 +25,7 @@ export type Urgency = 'HIGH' | 'MEDIUM' | 'LOW'
 export type ClosureCode = 'AUTO_LOGGED' | 'KB_RESOLVED' | 'SOLVED' | 'NOT_APPLICABLE'
 export type ServiceImportance = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
 export type Destination =
-  | 'LOG_ONLY'
-  | 'SOLUTION_AUTHOR'
-  | 'EVENTS'
-  | 'ACCESS'
-  | 'REQUESTS'
-  | 'INCIDENTS'
-  | 'PROBLEMS'
+  'LOG_ONLY' | 'SOLUTION_AUTHOR' | 'EVENTS' | 'ACCESS' | 'REQUESTS' | 'INCIDENTS' | 'PROBLEMS'
 
 /** Elemento de la lista (`GET /events`), esquema `EventListItem`. */
 export interface EventListItem {

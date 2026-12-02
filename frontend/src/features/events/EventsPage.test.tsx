@@ -81,7 +81,9 @@ describe('EventsPage', () => {
             count: 25,
             next: null,
             previous: 'http://test/events?limit=20&offset=0',
-            results: [{ ...EVENTO_1, id: 'b2c3d4e5-0000-4000-8000-000000000002', title: 'Evento página 2' }],
+            results: [
+              { ...EVENTO_1, id: 'b2c3d4e5-0000-4000-8000-000000000002', title: 'Evento página 2' },
+            ],
           }),
         )
       }
@@ -110,7 +112,9 @@ describe('EventsPage', () => {
 
     // Filtrar por estado y categoría
     fireEvent.change(screen.getByLabelText('Filtrar por estado'), { target: { value: 'ASSIGNED' } })
-    fireEvent.change(screen.getByLabelText('Filtrar por categoría'), { target: { value: 'FAILURE' } })
+    fireEvent.change(screen.getByLabelText('Filtrar por categoría'), {
+      target: { value: 'FAILURE' },
+    })
     await waitFor(() => {
       const urls = spy.mock.calls.map(([u]) => String(u))
       expect(urls.some((u) => u.includes('state=ASSIGNED') && u.includes('category=FAILURE'))).toBe(

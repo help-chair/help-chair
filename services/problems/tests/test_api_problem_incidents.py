@@ -107,7 +107,7 @@ def test_read_only_fields_in_the_body_are_ignored(api):
     assert not other.incidents.exists()
 
 
-@pytest.mark.parametrize("incident_id", ["cualquier-texto 123", "x" * 64, "123"])
+@pytest.mark.parametrize("incident_id", ["cualquier-texto 123", "x" * 64, "123", "   "])
 def test_incident_id_is_stored_as_text_without_checking_incidencias(api, incident_id):
     problem = ProblemFactory()
     response = api.post(incidents_url(problem.pk), {"incidente_id": incident_id}, format="json")
@@ -128,7 +128,6 @@ def test_same_incident_can_be_linked_to_two_different_problems(api):
     [
         {},
         {"incidente_id": ""},
-        {"incidente_id": "   "},
         {"incidente_id": "x" * 65},
         {"incidente_id": None},
     ],

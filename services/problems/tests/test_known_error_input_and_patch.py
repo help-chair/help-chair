@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 import pytest
 from django.db import close_old_connections, connection, transaction
-from rest_framework.test import APIClient
 
 from problems.models import KnownError
 from problems.serializers import KnownErrorUpdateSerializer
@@ -92,7 +91,7 @@ def test_stale_serializer_saves_only_submitted_fields():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_patch_waits_for_row_lock_and_keeps_other_committed_fields():
+def test_patch_waits_for_row_lock_and_keeps_other_committed_fields(api):
     assert connection.vendor == "postgresql"
     entry, attempted = KnownErrorFactory(), Event()
 
@@ -108,11 +107,9 @@ def test_patch_waits_for_row_lock_and_keeps_other_committed_fields():
                 return run(sql, params, many, context)
 
             with connection.execute_wrapper(execute):
-                return (
-                    APIClient()
-                    .patch(f"{URL}{entry.pk}/", {"titulo": "Editado"}, format="json")
-                    .status_code
-                )
+                return api.patch(
+                    f"{URL}{entry.pk}/", {"titulo": "Editado"}, format="json"
+                ).status_code
         finally:
             close_old_connections()
 

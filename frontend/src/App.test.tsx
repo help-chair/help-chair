@@ -112,8 +112,9 @@ describe('App', () => {
     const user = await entrar()
 
     await user.click(await screen.findByRole('button', { name: 'Accesos' }))
-    expect(screen.getByRole('heading', { name: /gestión de accesos \(access management\)/i }))
-      .toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: /gestión de accesos \(access management\)/i }),
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /salir/i }))
     expect(screen.getByRole('heading', { name: /inicia sesión/i })).toBeInTheDocument()
@@ -169,9 +170,7 @@ describe('App', () => {
     expect(
       screen.getByRole('heading', { name: /portal unificado de gestión de servicios/i }),
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole('heading', { name: /panel de primera línea/i }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /panel de primera línea/i })).toBeInTheDocument()
     expect(menu.getByRole('button', { name: /gestión de eventos/i })).toBeInTheDocument()
     expect(menu.getByRole('button', { name: /incidencias/i })).toBeInTheDocument()
     expect(menu.queryByRole('button', { name: /problemas/i })).not.toBeInTheDocument()
@@ -186,9 +185,7 @@ describe('App', () => {
       screen.getByRole('heading', { name: /portal unificado de gestión de servicios/i }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /catálogo de servicios/i })).toBeInTheDocument()
-    expect(
-      screen.getByRole('heading', { name: /panel de área operativa/i }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /panel de área operativa/i })).toBeInTheDocument()
     expect(menu.getByRole('button', { name: /problemas/i })).toBeInTheDocument()
     expect(menu.queryByRole('button', { name: 'Accesos' })).not.toBeInTheDocument()
   })
@@ -230,8 +227,12 @@ describe('App', () => {
 
     await user.click(menu.getByRole('button', { name: /incidencias/i }))
 
-    expect(await screen.findByRole('heading', { name: /gestión de incidentes/i })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: /panel de área operativa/i })).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /gestión de incidentes/i }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: /panel de área operativa/i }),
+    ).not.toBeInTheDocument()
   })
 
   it('en móvil, la hamburguesa abre el menú; se cierra con Escape o al elegir una sección', async () => {

@@ -162,7 +162,9 @@ describe('OnboardingWizard', () => {
 
     const resumen = screen.getByRole('region', { name: /esto es lo que quedó configurado/i })
     expect(within(resumen).getByText('2')).toBeInTheDocument()
-    expect(within(resumen).getByText(/catálogo de servicios y la matriz de sla/i)).toBeInTheDocument()
+    expect(
+      within(resumen).getByText(/catálogo de servicios y la matriz de sla/i),
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /terminar configuración/i }))
 
@@ -174,7 +176,10 @@ describe('OnboardingWizard', () => {
   it('avisa si el servicio rechaza el cierre del onboarding', async () => {
     mockAccesos([sistemas], (url, init) =>
       url === '/api/access/v1/me/onboarding' && init?.method === 'PATCH'
-        ? json({ codigo: 'permiso_denegado', detalle: 'Tu rol no puede configurar la empresa.' }, 403)
+        ? json(
+            { codigo: 'permiso_denegado', detalle: 'Tu rol no puede configurar la empresa.' },
+            403,
+          )
         : null,
     )
     render(<OnboardingWizard usuario={admin} onCompletado={vi.fn()} onOmitir={vi.fn()} />)

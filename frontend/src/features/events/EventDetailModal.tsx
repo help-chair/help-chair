@@ -65,7 +65,10 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
       if (enfocables.length === 0) return
       const primero = enfocables[0]
       const ultimo = enfocables[enfocables.length - 1]
-      if (e.shiftKey && (document.activeElement === primero || document.activeElement === dialogRef.current)) {
+      if (
+        e.shiftKey &&
+        (document.activeElement === primero || document.activeElement === dialogRef.current)
+      ) {
         e.preventDefault()
         ultimo.focus()
       } else if (!e.shiftKey && document.activeElement === ultimo) {
@@ -100,7 +103,10 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
         <div className="px-4 sm:px-6 py-4 border-b border-border flex items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="font-mono text-xs text-slate-600 truncate">{eventId}</p>
-            <h4 id="event-detail-title" className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 break-words">
+            <h4
+              id="event-detail-title"
+              className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 break-words"
+            >
               {detalle ? detalle.title : 'Detalle del evento'}
             </h4>
           </div>
@@ -173,7 +179,9 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
                 </div>
 
                 <div className="rounded-lg border border-border p-3 space-y-1">
-                  <p className="font-semibold text-slate-600 uppercase">Clasificación y Asignación</p>
+                  <p className="font-semibold text-slate-600 uppercase">
+                    Clasificación y Asignación
+                  </p>
                   <p>
                     <span className="text-slate-600">Impacto / Urgencia:</span>{' '}
                     {detalle.impact ? IMPACTO_URGENCIA_LABEL[detalle.impact] : '—'} /{' '}

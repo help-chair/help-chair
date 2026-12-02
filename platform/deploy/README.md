@@ -35,7 +35,8 @@ Runbooks de operación
 - Qué hacer si la plataforma falla: [`docs/runbooks/falla-plataforma.md`](../../docs/runbooks/falla-plataforma.md)
 - Jenkins: [`docs/runbooks/jenkins.md`](../../docs/runbooks/jenkins.md)
 - Alta manual de empresa: [`docs/runbooks/alta-empresa.md`](../../docs/runbooks/alta-empresa.md)
-- Pendientes (escalado, suspensión y reactivación): issue #364
+- Escalado de un stack: [`docs/runbooks/escalado.md`](../../docs/runbooks/escalado.md)
+- Suspender y reactivar un stack: [`docs/runbooks/suspension-reactivacion.md`](../../docs/runbooks/suspension-reactivacion.md)
 
 ### Comandos desde la raíz del repositorio
 

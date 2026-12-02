@@ -337,6 +337,7 @@ export function ServiceDeskLayout({
         {/* Header superior */}
         <header className="h-16 bg-white border-b border-border px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sticky top-0 z-10 shrink-0">
           <div className="flex min-w-0 items-center gap-3">
+            {!escritorio && <h1 className="sr-only">Help Chair</h1>}
             <button
               ref={botonMenuRef}
               type="button"

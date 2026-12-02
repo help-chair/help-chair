@@ -91,7 +91,7 @@ jenkins:
             entries:
               - user: "team-frontend"
 
-    globalNodeProperties:
+  globalNodeProperties:
     - envVars:
         env:
           - key: GCP_PROJECT_ID

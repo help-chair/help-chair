@@ -3,7 +3,7 @@
 # La configuración de tiempo de ejecución (BASE_DOMAIN) se genera al arrancar en /config.json
 # (ver docker/40-hc-config.sh) y la API se consume con rutas relativas (/api/...).
 #   podman run -p 8080:8080 -e BASE_DOMAIN=help-chair.com ghcr.io/help-chair/hc-frontend:dev
-FROM node:22-alpine AS build
+FROM docker.io/library/node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -11,7 +11,7 @@ COPY . .
 RUN npm run build
 
 # nginx-unprivileged: corre como usuario no root y escucha en un puerto > 1024
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM docker.io/nginxinc/nginx-unprivileged:1.27-alpine
 USER root
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html

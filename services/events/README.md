@@ -378,6 +378,15 @@ uv run python manage.py publish_outbox --loop    # worker continuo; termina con 
 
 ### Consumo de eventos de Accesos
 
+Tanto el consumidor de Accesos como el publicador JetStream admiten TLS mutuo opcional.
+`BROKER_TLS_ENABLED=true` exige `BROKER_URL` con `tls://` y hostname del certificado.
+`BROKER_TLS_CA`, `BROKER_TLS_CERT` y `BROKER_TLS_KEY` indican archivos absolutos montados
+en ejecución: CA de confianza, certificado del cliente y clave privada sin contraseña
+interactiva. Se verifica servidor y hostname, con TLS 1.2 o superior y handshake TLS antes
+de NATS. Una configuración inválida impide conectar sin fallback. Ausente o `false`
+conserva el transporte previo; `tls://` exige habilitación explícita. Inyectar valores
+desde el entorno real; no guardar contenidos en Git, imágenes, logs o argumentos de build.
+
 `manage.py consume_access_events` consume de forma durable el stream JetStream configurado en
 `ACCESS_EVENTS_STREAM` (por defecto `ACCESS`) con subject `access.>`. La infraestructura debe
 provisionar ese stream y conservar los mensajes hasta su confirmación. Ejecuta el consumidor

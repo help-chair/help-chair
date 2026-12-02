@@ -1,14 +1,15 @@
 # Entorno del proceso de Problems y Knowledge
 
-Aporte parcial #255 para el Compose global. Solo cambian APIs problems/knowledge
-y sus PostgreSQL propios. No cambia anchors, Access, otros servicios/BD o Plan B.
-No se acredita arranque real, despliegue o cumplimiento operativo completo.
+Configuración propia de las APIs problems/knowledge y sus PostgreSQL en el
+Compose base. El modo de observaciones y el Plan B se documentan por separado.
+Esta guía no acredita arranque real, despliegue o cumplimiento operativo completo.
 
 Los nombres de la tabla existen por cada prefijo PROBLEMS_ y KNOWLEDGE_.
-Los valores proceden del entorno real del proceso o gestor privado; no se
-versionan valores, ejemplos, secretos o URLs con credenciales. No crear/cargar
-.env: desactivar su lectura implícita en el proveedor Compose al invocarlo,
-por ejemplo con --env-file /dev/null si el proveedor admite esa opción.
+Los valores proceden de un `.env` privado o gestor privado; no se versionan
+valores, ejemplos, secretos o URLs con credenciales. Usar `--env-file` con la
+ruta del archivo privado para interpolación Compose; los contenedores reciben
+solo las variables declaradas. Los servicios también admiten su `.env` privado
+local junto a `manage.py`; no montarlo ni copiarlo dentro de las imágenes.
 No imprimir entorno, config resuelto o argumentos con secretos como evidencia.
 
 | Sufijo del nombre de proceso | Destino | Propósito y formato | Obligatoriedad |
@@ -45,8 +46,9 @@ defaults incluso antes de reutilizar un volumen existente.
 Los healthchecks heredados ya consultan POSTGRES_USER y POSTGRES_DB del contenedor;
 no se cambia el anchor. Revisar por separado la transición de credenciales de
 volúmenes existentes, sin resetear, borrar datos o rotar valores por este archivo.
-El resto del stack conserva su configuración original y requiere revisión de sus
-responsables; este cambio no corrige sus defaults ni modifica el generador Plan B.
+El Compose base conserva la configuración original de los demás equipos.
+El Plan B actualizado exige Secrets externos para Problems/Knowledge y el modo
+opt-in de observaciones añade mTLS; consultar [su guía](README-observations.md).
 
 Pruebas con Python 3, PyYAML y /bin/sh, desde la raíz:
 
@@ -57,6 +59,6 @@ python3 -m unittest discover -s platform/deploy/local -p test_module_process_env
 Prueban la guarda real con campos ausentes/vacíos y un delegado de ensayo; no
 resuelven entorno, imprimen valores o levantan contenedores. El cotejo externo
 debe confirmar que el árbol YAML restante coincide exactamente con la base.
-Para validar el proveedor, usar --env-file /dev/null config con captura privada;
+Para validar el proveedor, usar `--env-file` privado y `config` con captura privada;
 no guardar su salida resuelta en logs o artefactos públicos. Cualquier prueba real
 de dos BD nuevas debe usar puertos efímeros y volúmenes propios autorizados.

@@ -10,6 +10,7 @@ from django.core.management.base import BaseCommand, CommandError
 from nats.js.api import StreamConfig
 from nats.js.errors import NotFoundError
 
+from events.broker_tls import BrokerTLSConfigurationError, broker_tls_options
 from events.services.access_ingestion import InvalidAccessMessage, process_access_message
 
 logger = logging.getLogger(__name__)
@@ -35,7 +36,20 @@ class Command(BaseCommand):
         import nats
         from nats.errors import TimeoutError as NatsTimeoutError
 
-        connection = await nats.connect(servers=[settings.BROKER_URL])
+        try:
+            tls_options = broker_tls_options(settings.BROKER_URL)
+        except BrokerTLSConfigurationError as error:
+            raise CommandError(str(error)) from None
+
+        async def on_error(_error):
+            logger.warning("access_consumer_broker_client_error")
+
+        try:
+            connection = await nats.connect(
+                servers=[settings.BROKER_URL], error_cb=on_error, **tls_options
+            )
+        except Exception:
+            raise CommandError("No se pudo conectar al broker de Accesos.") from None
         try:
             js = connection.jetstream()
             try:

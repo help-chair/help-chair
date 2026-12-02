@@ -27,11 +27,44 @@ spec:
         - {name: SERVICE_NAME, value: "knowledge"}
         - {name: PORT, value: "8006"}
         - {name: DEBUG, value: "true"}
-        - {name: SECRET_KEY, value: "solo-desarrollo-local"}
-        - {name: ALLOWED_HOSTS, value: "*"}
         - {name: LOG_LEVEL, value: "INFO"}
         - {name: WEB_CONCURRENCY, value: "2"}
-        - {name: DATABASE_URL, value: "postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge"}
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: knowledge-runtime
+              key: SECRET_KEY
+              optional: false
+        - name: ALLOWED_HOSTS
+          valueFrom:
+            secretKeyRef:
+              name: knowledge-runtime
+              key: ALLOWED_HOSTS
+              optional: false
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: knowledge-runtime
+              key: DATABASE_URL
+              optional: false
+        - name: JWKS_URL
+          valueFrom:
+            secretKeyRef:
+              name: knowledge-runtime
+              key: JWKS_URL
+              optional: false
+        - name: JWT_ISSUER
+          valueFrom:
+            secretKeyRef:
+              name: knowledge-runtime
+              key: JWT_ISSUER
+              optional: false
+        - name: EMPRESA_ID
+          valueFrom:
+            secretKeyRef:
+              name: knowledge-runtime
+              key: EMPRESA_ID
+              optional: false
       ports:
         - containerPort: 8006
           hostPort: 8006
@@ -56,9 +89,24 @@ spec:
       image: docker.io/library/postgres:16-alpine
       args: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=50"]
       env:
-        - {name: POSTGRES_USER, value: "knowledge"}
-        - {name: POSTGRES_PASSWORD, value: "knowledge"}
-        - {name: POSTGRES_DB, value: "knowledge"}
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: knowledge-runtime
+              key: POSTGRES_USER
+              optional: false
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: knowledge-runtime
+              key: POSTGRES_PASSWORD
+              optional: false
+        - name: POSTGRES_DB
+          valueFrom:
+            secretKeyRef:
+              name: knowledge-runtime
+              key: POSTGRES_DB
+              optional: false
       ports:
         - containerPort: 5432
           hostPort: 5446
@@ -72,7 +120,7 @@ spec:
           memory: 256Mi
       readinessProbe:
         exec:
-          command: ["pg_isready", "-U", "knowledge", "-d", "knowledge"]
+          command: ["sh", "-ec", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
         periodSeconds: 5
         timeoutSeconds: 3
   volumes:

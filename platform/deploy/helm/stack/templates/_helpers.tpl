@@ -57,17 +57,33 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
 {{- $svc := .svc -}}
 {{- $cfg := dict "SERVICE_NAME" .name "PORT" (toString (int $svc.port)) "DEBUG" (toString $svc.debug) "LOG_LEVEL" $svc.logLevel "ALLOWED_HOSTS" $svc.allowedHosts "WEB_CONCURRENCY" (toString (int $svc.workers)) "TENANT_ID" $root.Values.global.tenantId "EMPRESA_ID" $root.Values.global.tenantId -}}
 {{- if $root.Values.broker.enabled -}}
-{{- $_ := set $cfg "BROKER_URL" "nats://broker:4222" -}}
+{{- $url := default "nats://broker:4222" $root.Values.broker.url -}}
+{{- if $root.Values.broker.tls.enabled -}}
+{{- $url = default "tls://broker:4222" $root.Values.broker.url -}}
+{{- if not (hasPrefix "tls://" $url) -}}{{- fail "broker.url requiere tls:// cuando TLS está activo" -}}{{- end -}}
+{{- end -}}
+{{- $_ := set $cfg "BROKER_URL" $url -}}
+
 {{- end -}}
 {{- if $root.Values.mailpit.enabled -}}
 {{- $_ := set $cfg "EMAIL_HOST" "mailpit" -}}
 {{- $_ := set $cfg "EMAIL_PORT" "1025" -}}
 {{- else if $root.Values.smtp.host -}}
 {{- $_ := set $cfg "EMAIL_HOST" $root.Values.smtp.host -}}
-{{- $_ := set $cfg "EMAIL_PORT" (toString (int $svc.port)) -}}
+{{- $_ := set $cfg "EMAIL_PORT" (toString (int $root.Values.smtp.port)) -}}
 {{- end -}}
 {{- range $k, $v := (default dict $svc.env) -}}
 {{- $_ := set $cfg $k (toString $v) -}}
+{{- end -}}
+{{- if and $root.Values.broker.enabled $root.Values.broker.tls.enabled $svc.brokerClient -}}
+{{- if not (hasPrefix "tls://" (get $cfg "BROKER_URL")) -}}{{- fail "BROKER_URL requiere tls:// en modo seguro" -}}{{- end -}}
+{{- end -}}
+{{- if and $root.Values.broker.tls.enabled $svc.brokerClient -}}
+{{- $_ := required (printf "%s: brokerTlsSecret obligatorio" .name) $svc.brokerTlsSecret -}}
+{{- $_ := set $cfg "BROKER_TLS_ENABLED" "true" -}}
+{{- $_ := set $cfg "BROKER_TLS_CA" "/etc/broker-tls/ca.crt" -}}
+{{- $_ := set $cfg "BROKER_TLS_CERT" "/etc/broker-tls/tls.crt" -}}
+{{- $_ := set $cfg "BROKER_TLS_KEY" "/etc/broker-tls/tls.key" -}}
 {{- end -}}
 {{- toYaml $cfg -}}
 {{- end -}}
@@ -87,7 +103,14 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
       name: {{ $secret }}
       key: POSTGRES_PASSWORD
 - name: DATABASE_URL
+  {{- if .svc.externalRuntimeSecret }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: DATABASE_URL
+  {{- else }}
   value: {{ printf "postgresql://%s:$(POSTGRES_PASSWORD)@%s-db:5432/%s" (include "stack.dbUser" .) .name (include "stack.dbName" .) | quote }}
+  {{- end }}
 {{- end }}
 {{- if .svc.serviceAccount }}
 - name: SERVICE_ACCOUNT_PASSWORD

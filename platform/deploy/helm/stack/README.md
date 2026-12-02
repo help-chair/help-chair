@@ -47,7 +47,7 @@ Los mapas se combinan en profundidad: si `events.yaml` solo cambia `db.resources
 | initContainer `migrate` | | Corre `manage.py migrate` antes de arrancar; reintenta hasta que la BD responda. Se desactiva con `migrate: false` |
 | Service | `<servicio>` | ClusterIP en el puerto del servicio |
 | ConfigMap | `<servicio>-config` | `SERVICE_NAME`, `PORT`, `DEBUG`, `LOG_LEVEL`, `ALLOWED_HOSTS`, `WEB_CONCURRENCY`, `TENANT_ID`, `EMPRESA_ID`, `BROKER_URL`, `EMAIL_HOST`, `EMAIL_PORT` y el `env` del servicio |
-| Secret (referencia) | `<servicio>-secret` | Claves `SECRET_KEY` y `POSTGRES_PASSWORD`; `DATABASE_URL` se arma en el pod |
+| Secret (referencia) | `<servicio>-secret` | Claves `SECRET_KEY` y `POSTGRES_PASSWORD`; Problems/Knowledge requieren además `DATABASE_URL` externa |
 | StatefulSet + PVC | `<servicio>-db` | Una PostgreSQL por servicio, con volumen propio |
 | Service headless | `<servicio>-db` | La app se conecta a `<servicio>-db:5432` |
 
@@ -94,14 +94,14 @@ Para quitar un servicio de un solo ambiente sin borrar su archivo: `serviceOverr
 
 ## Secretos
 
-Cada servicio necesita `<servicio>-secret` con `SECRET_KEY` y `POSTGRES_PASSWORD`.
+Cada servicio necesita `<servicio>-secret` con `SECRET_KEY` y `POSTGRES_PASSWORD`. Problems y Knowledge requieren además `DATABASE_URL` completa y siempre usan Secret externo; consultar su sección específica abajo.
 
-- **dev y testing:** `secrets.create: true` los genera aleatorios al instalar y los conserva en cada `helm upgrade`.
+- **dev y testing:** `secrets.create: true` genera los Secret de servicios sin `externalRuntimeSecret`, los conserva en cada `helm upgrade` y omite Problems/Knowledge.
 - **producción:** `secrets.create: false`; el aprovisionador los crea **antes** de instalar el chart. Usa solo hexadecimal para que la contraseña viaje sin problemas dentro de la URL de la BD:
 
   ```bash
   NS=empresa-12
-  for s in events access requests incidents problems knowledge; do
+  for s in events access requests incidents; do
     kubectl -n "$NS" create secret generic "$s-secret" \
       --from-literal=SECRET_KEY="$(openssl rand -hex 32)" \
       --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 24)"
@@ -115,7 +115,7 @@ Sin el Secret, los pods quedan en `CreateContainerConfigError` hasta que exista.
 | | `dev` | `testing` | `production` |
 |---|---|---|---|
 | Etiqueta de imagen | `dev` | `develop` (Jenkins pone el SHA) | obligatoria (`--set`) |
-| Secretos | los crea el chart | los crea el chart | los crea el aprovisionador |
+| Secretos | chart; Problems/KB externos | chart; Problems/KB externos | los crea el aprovisionador |
 | Mailpit | sí | sí | no (SMTP real) |
 | Ingress | no | sí (`traefik`) | sí, con TLS (cert-manager) |
 | Broker con volumen | no | no | sí |
@@ -161,3 +161,77 @@ Plataforma es dueña del chart y cada equipo de su propio archivo (en `CODEOWNER
 - **El gateway y el directorio de empresas** son globales y tampoco van por empresa.
 - **Respaldos** (`pg_dump` en un CronJob), **HPA** y **cert-manager** llegan en la fase 3.
 - La imagen de Eventos (`timescale/timescaledb:latest-pg16`) es mutable: fija una versión concreta cuando se decida.
+
+## Broker mTLS y recurrencia optativos
+
+El comportamiento anterior se conserva con `broker.tls.enabled=false` y los
+nuevos workers desactivados. Para activar TLS se requiere persistencia y
+`broker.tls.configSecret` externo, con `nats.conf` y certificados montados
+solo lectura en `/etc/nats`. El archivo administrado por Plataforma debe exigir
+`handshake_first: true` y mTLS (verify/verify_and_map), mapear identidades
+por certificado y limitar permisos por servicio y subject exacto. Configurar
+JetStream persistente en `/data` y monitor HTTP interno en 8222; no publicar
+monitor mediante ingress. El chart no puede inspeccionar ni validar el Secret.
+No contiene CA, certificados o claves privadas, ni genera el Secret de NATS.
+
+`broker.url` permite el hostname cubierto por el certificado; con TLS debe
+usar `tls://`. Access y Events declaran `brokerClient: true`; necesitan cada
+uno `serviceOverrides.<servicio>.brokerTlsSecret` externo distinto, con
+`ca.crt`, `tls.crt` y `tls.key`. Se montan en `/etc/broker-tls` con modo
+0440 y grupo del proceso. Sus API y workers reciben las variables
+`BROKER_TLS_ENABLED/CA/CERT/KEY`. Los demás servicios no adquieren identidad
+broker. Revisar estos cambios con CODEOWNERS de Plataforma y consumidores.
+
+`problemsObservations.enabled` crea el consumidor con la misma imagen
+Problems; `problemsObservations.provision.enabled` crea un Job explícito que
+ejecuta `manage.py provision_observations`. Ambos requieren TLS habilitado,
+URL TLS, subject exacto, stream y consumer configurados expresamente. El Secret
+`problemsObservations.tlsSecret` pertenece solo al consumidor Problems; el
+aprovisionador usa otro Secret en `provision.tlsSecret` y los límites explícitos
+`maxBytes/maxAgeSeconds/ackWaitSeconds/maxDeliver`. La identidad normal no debe
+tener permisos de administración JetStream. El Job no es un hook ni un init de
+API: ejecutarlo/completarlo antes de activar el consumidor; para reprovisionar
+configuración, retirar/recrear únicamente ese Job completado mediante operación
+aprobada. No desplegar productor Incidencias ni inventar su ACL aquí.
+
+`recurrence.enabled` crea CronJob `run_recurrence` con `suspend: true` por
+defecto y concurrencia Forbid, sin reintentos del Job. Requiere `schedule` UTC,
+`threshold`, `windowDays` y `policy` expresos, sin valores de negocio por
+defecto. Empresa proviene del ConfigMap Problems (`global.tenantId`), tanto
+para el consumidor como para la tarea. Activar solo con política y frecuencia
+aprobadas y después de migraciones y aprovisionamiento. Las referencias y
+renderizados no acreditan despliegue, funcionamiento TLS ni aceptación funcional.
+
+La configuración segura separa las cuentas LEGACY y OBSERVATIONS. Adoptarla sobre
+un broker existente requiere revisar y preservar sus streams/durables: no mover
+ni borrar automáticamente datos al cambiar de cuentas. La configuración externa
+debe usar las mismas rutas de certificados y subject que la guía de broker.
+
+## Secret externo obligatorio de Problems y Knowledge
+
+Problems y Knowledge declaran `externalRuntimeSecret: true`. Incluso cuando
+`secrets.create: true` en dev/testing, el chart omite generar sus Secret y
+conserva la generación anterior de los otros servicios. Antes de instalar,
+Plataforma debe suministrar un Secret externo por servicio, con nombres según
+`secretName` (por defecto `problems-secret` y `knowledge-secret`) y tres claves:
+`SECRET_KEY`, `POSTGRES_PASSWORD` y `DATABASE_URL`. API, migraciones, seeds,
+consumidor, aprovisionador y CronJob leen referencias al mismo Secret; PostgreSQL
+lee su contraseña desde `POSTGRES_PASSWORD`.
+
+El origen local es el `.env` privado administrado fuera de Git. Transferir sus
+claves mediante el mecanismo de secretos autorizado, sin imprimir valores,
+ponerlos en argumentos de comandos ni guardarlos en values o manifests. No
+copiar mecánicamente una URL local: la `DATABASE_URL` del Secret de Kubernetes
+debe usar PostgreSQL, usuario y base efectivos del servicio (`db.user/db.name`,
+por defecto el nombre del servicio), hostname interno `<servicio>-db` y puerto
+5432 en el namespace de la empresa. Si se usa un FQDN, debe corresponder a ese
+namespace. Codificar correctamente usuario y contraseña como componentes URI;
+la contraseña decodificada debe coincidir con `POSTGRES_PASSWORD`. La URL
+completa es un secreto y nunca se ensambla por sustitución sin codificación para
+estos dos servicios. El chart no puede comprobar el contenido del Secret.
+
+Mantener la misma contraseña que el volumen PostgreSQL existente: cambiar un
+Secret no rota automáticamente la contraseña de una base ya inicializada.
+No desactivar `externalRuntimeSecret` para evitar este requisito. Rotación y
+aprovisionamiento privados requieren procedimiento operativo acordado; ninguna
+validación estática acredita que el Secret existe ni que sus valores coinciden.

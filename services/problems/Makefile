@@ -19,7 +19,7 @@ else
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help setup run migrate makemigrations test lint format build seed openapi lock clean consume-observations
+.PHONY: help setup run migrate makemigrations test lint format build seed openapi lock clean consume-observations provision-observations
 
 help: ## Muestra esta ayuda
 	@echo "Servicio $(SERVICE) · modo: $(MODE)"
@@ -34,6 +34,9 @@ run: ## Arranca el servidor de desarrollo
 
 consume-observations: ## Receptor JetStream; exige mTLS y recursos/ACL provisionados
 	$(RUN) python manage.py consume_observations
+
+provision-observations: ## Prepara JetStream con identidad administrativa separada
+	$(RUN) python manage.py provision_observations
 
 migrate: ## Aplica migraciones
 	$(RUN) python manage.py migrate --noinput

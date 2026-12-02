@@ -18,6 +18,7 @@ env:
   ROUTING_RETRY_DELAY: "5"
   JWT_JWKS_URL: http://access:8002/api/access/v1/.well-known/jwks.json
   SERVICE_ACCOUNT_EMAIL: events-service@local.test
+brokerClient: true
 serviceAccount: true
 initCommand: [sh, -c, "python manage.py migrate --noinput && python manage.py seed_defaults"]
 jobs:

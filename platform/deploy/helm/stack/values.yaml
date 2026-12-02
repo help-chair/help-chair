@@ -23,7 +23,10 @@ defaults:
   logLevel: INFO
   allowedHosts: "*"               # el ingress ya filtra por Host
   migrate: true                   # initContainer que corre `manage.py migrate` antes de arrancar
+  brokerClient: false              # cliente existente de BROKER_URL
+  brokerTlsSecret: ""              # identidad mTLS propia, externa
   env: {}                         # variables propias del servicio (todas se convierten en texto)
+  externalRuntimeSecret: false     # no generar secretos; DATABASE_URL completa externa
   secretName: ""                  # por defecto <servicio>-secret (claves SECRET_KEY y POSTGRES_PASSWORD)
   resources:                      # requests de CPU bajos a propósito: en una VM pequeña son los requests, no el uso real,
     requests: {cpu: 50m, memory: 128Mi}   # los que limitan cuántas empresas caben. Mide con `kubectl top pods`.
@@ -75,10 +78,39 @@ broker:
   enabled: true
   image: docker.io/library/nats:2-alpine
   args: ["-js", "-sd", "/data", "-m", "8222"]
+  url: ""                         # vacío: URL interna según tls.enabled
+  tls:
+    enabled: false
+    configSecret: ""              # nats.conf y certificados externos
+    image: docker.io/library/nats@sha256:a7d440bf0240e664ed74fc17c70d616e6ff4bb9890dc26f7276589daedd1e196
   persistence: {enabled: false, size: 1Gi, storageClass: ""}
   resources:
     requests: {cpu: 50m, memory: 32Mi}
     limits: {cpu: 250m, memory: 128Mi}
+
+# Recursos optativos, sin elegir subject, política ni frecuencia de negocio.
+problemsObservations:
+  enabled: false
+  tlsSecret: ""                    # ca.crt/tls.crt/tls.key del consumidor Problems
+  url: ""
+  subject: ""
+  stream: ""
+  consumer: ""
+  provision:
+    enabled: false
+    tlsSecret: ""                  # identidad administrativa distinta
+    maxBytes: ""
+    maxAgeSeconds: ""
+    ackWaitSeconds: ""
+    maxDeliver: ""
+
+recurrence:
+  enabled: false
+  suspend: true
+  schedule: ""
+  threshold: ""
+  windowDays: ""
+  policy: ""
 
 mailpit:                          # buzón de pruebas: solo en dev y testing
   enabled: false

@@ -9,3 +9,7 @@ mailpit:
 ingress:
   enabled: true
   className: traefik
+networkPolicy:
+  enabled: true
+quota:
+  enabled: true

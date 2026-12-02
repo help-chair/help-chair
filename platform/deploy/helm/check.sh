@@ -38,4 +38,11 @@ elif [[ "${REQUIRE_KUBECONFORM:-}" == "true" ]]; then
 else
   echo "(kubeconform no está instalado: se omite la validación contra el esquema de Kubernetes)"
 fi
+echo "== regresiones de aislamiento y presupuesto de cuotas"
+if command -v uv >/dev/null 2>&1; then
+  uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover \
+    -s "$CHART/../tests" -p test_isolation.py -v
+else
+  python3 -m unittest discover -s "$CHART/../tests" -p test_isolation.py -v
+fi
 echo "OK: el chart es válido en dev, testing y production."

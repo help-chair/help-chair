@@ -134,19 +134,29 @@ ingress:
 frontend:                         # el frontend es global y se despliega aparte; aquí solo se enruta "/"
   externalName: ""                # p. ej. frontend.frontend.svc.cluster.local
 
-networkPolicy:                    # aísla el namespace: solo entran pods del mismo namespace y del ingress
+networkPolicy:                    # entrada y salida denegadas salvo excepciones explícitas
   enabled: false
-  ingressControllerNamespace: kube-system   # traefik (k3s); con ingress-nginx: ingress-nginx
-  allowFromNamespaces: []         # p. ej. [platform] para el aprovisionador y el gateway
+  allowFromNamespaces: []         # legado: no se permite si no está vacío
+  ingressController:
+    enabled: true
+    namespace: kube-system
+    podLabels: {app.kubernetes.io/name: traefik}
+  dns:
+    namespace: kube-system
+    podLabels: {k8s-app: kube-dns}
+    ipBlocks: []                  # solo si NodeLocal DNS exige un destino IP explícito
+  ingressExceptions: []           # {podSelector, from, ports}; gateway/aprovisionador
+  egressExceptions: []            # {to, ports}; por ejemplo SMTP externo autorizado
 
 quota:                            # ResourceQuota + LimitRange del namespace de la empresa
   enabled: false
   hard:
     requests.cpu: "4"
     requests.memory: 6Gi
-    limits.cpu: "8"
-    limits.memory: 8Gi
+    limits.cpu: "20"              # RollingUpdate + seeds/jobs; presupuesto, no reserva física
+    limits.memory: 12Gi
     persistentvolumeclaims: "12"
+    requests.storage: 40Gi        # seis BD de 5Gi + broker y margen; ajustar al perfil
     pods: "40"
   containerDefault:
     limits: {cpu: 500m, memory: 256Mi}

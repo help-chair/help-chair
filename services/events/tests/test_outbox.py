@@ -1,7 +1,10 @@
 """Outbox, primera mitad: los mensajes se escriben en la misma transacción que el evento."""
 
+from datetime import timedelta
+
 import pytest
 from django.db import transaction
+from django.utils import timezone
 
 from events.models import (
     ActorType,
@@ -11,10 +14,11 @@ from events.models import (
     EventState,
     OutboxMessage,
     OutboxStatus,
+    RecurrencePolicy,
     ServiceImportance,
 )
 from events.models.choices import Destination
-from events.outbox import ROUTED, STATE_CHANGED, enqueue_routed, envelope
+from events.outbox import ROUTED, STATE_CHANGED, THRESHOLD_REACHED, enqueue_routed, envelope
 from events.services import register_event, registration, transition_event
 from tests.factories import ENVELOPE_SCHEMA, envelope_errors, make_event
 
@@ -71,6 +75,53 @@ def test_a_duplicate_occurrence_does_not_change_state_and_writes_no_message():
 
     assert created is False
     assert OutboxMessage.objects.count() == 1
+
+
+def test_warning_threshold_is_enqueued_once_per_crossing_with_outbox_id():
+    policy = RecurrencePolicy.objects.create(event_type="WARNING", threshold_count=2, window_days=7)
+    event, _ = register_event(WARNING)
+    register_event(WARNING)
+
+    message = OutboxMessage.objects.get(message_type=THRESHOLD_REACHED)
+    data = envelope(message)
+    assert message.subject == "events.threshold_reached"
+    assert data["id"] == str(message.id)
+    assert envelope_errors(data) == []
+    assert data["payload"] == {
+        "event_id": str(event.id),
+        "occurrence_count": 2,
+        "threshold_count": 2,
+        "window_days": 7,
+        "policy": f"policy:{policy.id}",
+    }
+
+    register_event(WARNING)
+    assert OutboxMessage.objects.filter(message_type=THRESHOLD_REACHED).count() == 1
+
+
+def test_threshold_message_rolls_back_with_the_registration_transaction():
+    RecurrencePolicy.objects.create(event_type="WARNING", threshold_count=1, window_days=7)
+
+    with pytest.raises(RuntimeError), transaction.atomic():
+        register_event(WARNING)
+        raise RuntimeError("rollback after threshold crossing")
+
+    assert Event.objects.count() == 0
+    assert OutboxMessage.objects.count() == 0
+
+
+def test_warning_threshold_can_be_crossed_again_after_the_window_drops_below_it(monkeypatch):
+    RecurrencePolicy.objects.create(event_type="WARNING", threshold_count=2, window_days=7)
+    clock = [timezone.now()]
+    monkeypatch.setattr(registration.timezone, "now", lambda: clock[0])
+
+    register_event(WARNING)
+    register_event(WARNING)
+    clock[0] += timedelta(days=8)
+    register_event(WARNING)
+    register_event(WARNING)
+
+    assert OutboxMessage.objects.filter(message_type=THRESHOLD_REACHED).count() == 2
 
 
 def test_each_transition_writes_its_message():

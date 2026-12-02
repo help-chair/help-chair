@@ -5,8 +5,9 @@ mensaje existe si y solo si se confirmó el cambio que lo originó: nunca hay un
 mensaje ni un mensaje de algo que se revirtió. Publicar es trabajo de `manage.py publish_outbox`.
 
 Forma de los mensajes: contracts/messages/event-envelope.json (dueño: Equipo 1).
-Subjects de NATS: `events.state_changed` y `events.routed.<destino>` (p. ej.
-`events.routed.incidents`); todos caen en el stream de JetStream que cubre `events.>`.
+Subjects de NATS: `events.state_changed`, `events.threshold_reached` y
+`events.routed.<destino>` (p. ej. `events.routed.incidents`); todos caen en el stream de
+JetStream que cubre `events.>`.
 """
 
 import json
@@ -22,6 +23,7 @@ SUBJECT_PREFIX = "events"
 
 STATE_CHANGED = "event.state_changed"
 ROUTED = "event.routed"
+THRESHOLD_REACHED = "event.threshold_reached"
 
 # event.routed solo se publica cuando el destino es otro servicio (contrato, EventRoutedPayload).
 ROUTABLE_DESTINATIONS = (
@@ -133,6 +135,44 @@ def enqueue_routed(event, *, destination, rule_code: str) -> OutboxMessage:
         subject=f"{SUBJECT_PREFIX}.routed.{destination.lower()}",
         aggregate_id=event.id,
         payload=routed_payload(event, destination=destination, rule_code=rule_code),
+    )
+
+
+# --- event.threshold_reached ----------------------------------------------------------
+def threshold_reached_payload(
+    event, *, occurrence_count: int, threshold_count: int, window_days: int, policy: str
+) -> dict:
+    return {
+        "event_id": str(event.id),
+        "occurrence_count": occurrence_count,
+        "threshold_count": threshold_count,
+        "window_days": window_days,
+        "policy": policy,
+    }
+
+
+def enqueue_threshold_reached(
+    event,
+    *,
+    occurrence_count: int,
+    threshold_count: int,
+    window_days: int,
+    policy: str,
+    occurred_at,
+) -> OutboxMessage:
+    """Encola el cruce de umbral dentro de la transacción que registra la ocurrencia."""
+    return enqueue(
+        THRESHOLD_REACHED,
+        subject=f"{SUBJECT_PREFIX}.threshold_reached",
+        aggregate_id=event.id,
+        occurred_at=occurred_at,
+        payload=threshold_reached_payload(
+            event,
+            occurrence_count=occurrence_count,
+            threshold_count=threshold_count,
+            window_days=window_days,
+            policy=policy,
+        ),
     )
 
 

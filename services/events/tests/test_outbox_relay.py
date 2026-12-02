@@ -10,8 +10,8 @@ from django.core.management import CommandError, call_command
 from django.utils import timezone
 
 from events.management.commands import publish_outbox
-from events.models import OutboxMessage, OutboxStatus
-from events.outbox import TransientPublishError, drain, publish_pending
+from events.models import OutboxMessage, OutboxStatus, RecurrencePolicy
+from events.outbox import THRESHOLD_REACHED, TransientPublishError, drain, publish_pending
 from events.outbox.jetstream import BrokerUnavailable
 from events.outbox.relay import backoff_seconds
 from events.services import register_event
@@ -96,6 +96,28 @@ def test_broker_down_keeps_messages_pending_and_sends_them_later_in_order():
     assert up.published == 3
     assert statuses() == [OutboxStatus.PUBLISHED] * 3
     assert [s["message_id"] for s in publisher.sent] == [str(m.id) for m in messages]
+
+
+def test_threshold_message_survives_broker_outage_and_is_retried_with_same_id():
+    RecurrencePolicy.objects.create(event_type="WARNING", threshold_count=2, window_days=7)
+    data = {"origin": "SYSTEM", "title": "Umbral", "message": "latencia"}
+    register_event(data)
+    publish_pending(FakePublisher())
+    register_event(data)
+    message = OutboxMessage.objects.get(message_type=THRESHOLD_REACHED)
+
+    down = publish_pending(FakePublisher(fail=TransientPublishError("broker unavailable")))
+    message.refresh_from_db()
+    assert down.broker_unavailable
+    assert message.status == OutboxStatus.PENDING
+
+    publisher = FakePublisher()
+    up = publish_pending(publisher)
+    message.refresh_from_db()
+    assert up.published >= 1
+    assert message.status == OutboxStatus.PUBLISHED
+    sent = next(item for item in publisher.sent if item["body"]["type"] == THRESHOLD_REACHED)
+    assert sent["message_id"] == str(message.id) == sent["body"]["id"]
 
 
 def test_a_long_outage_never_marks_messages_as_failed():

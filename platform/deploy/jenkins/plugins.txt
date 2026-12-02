@@ -23,3 +23,5 @@ role-strategy
 configuration-as-code
 # Jobs como código: casc.yaml crea un job multibranch por servicio
 job-dsl
+# Publicar resultados de pruebas en el build
+junit

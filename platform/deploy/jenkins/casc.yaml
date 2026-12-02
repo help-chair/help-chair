@@ -91,13 +91,15 @@ jenkins:
             entries:
               - user: "team-frontend"
 
-    globalNodeProperties:
+  globalNodeProperties:
     - envVars:
         env:
           - key: GCP_PROJECT_ID
             value: "${GCP_PROJECT_ID:-pendiente}"
           - key: TESTING_IP
             value: "${TESTING_IP:-pendiente}"
+          - key: TESTING_FRONTEND_SERVICE
+            value: "${TESTING_FRONTEND_SERVICE:-}"
 
 # Credenciales cifradas dentro de Jenkins; el valor real viene del .env
 credentials:
@@ -116,6 +118,12 @@ credentials:
               description: "GHCR: publicar imágenes ghcr.io/help-chair/hc-*"
               username: "${GHCR_USER}"
               password: "${GHCR_TOKEN}"
+          - usernamePassword:
+              scope: GLOBAL
+              id: "e2e-testing-user"
+              description: "Cuenta de pruebas Playwright en testing"
+              username: "${E2E_TESTING_USER:-}"
+              password: "${E2E_TESTING_PASSWORD:-}"
           - file:
               scope: GLOBAL
               id: "kubeconfig-deployer"

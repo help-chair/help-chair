@@ -63,6 +63,22 @@ curl --fail-with-body --user "$JENKINS_USER" \
 
 Debe responder `Jenkinsfile successfully validated.`. Lo que sí se comprobó localmente: las llaves del archivo, que contiene las mismas opciones que la plantilla, y que los cuatro comandos de las etapas pasan en un entorno con esas herramientas. **No** se ejecutó en un Jenkins real.
 
+### Verificación después del despliegue de testing (Issue #98)
+
+El job `hc-deploy-testing` se lanza a mano con el `IMAGE_TAG` publicado para los seis servicios y el `NAMESPACE` de la empresa de pruebas. Tras Helm, consulta `/health/ready` de los seis Services de Kubernetes a través del túnel IAP. Si todos responden con HTTP 2xx, ejecuta el [camino feliz de Playwright](../../frontend/e2e/README.md) contra `http://<namespace>.<TESTING_IP>.sslip.io`. Una falla de smoke o E2E deja el job en fallo.
+
+| Configuración de Jenkins | Uso |
+|---|---|
+| `GCP_PROJECT_ID`, `TESTING_IP` | Proyecto del túnel IAP e IPv4 pública de la VM de testing |
+| `TESTING_FRONTEND_SERVICE` | DNS del Service del frontend ya desplegado, por ejemplo `frontend.frontend.svc.cluster.local`. Debe servir en el puerto 8080 y el frontend debe usar `BASE_DOMAIN=<TESTING_IP>.sslip.io`. |
+| `ghcr-push` | Usuario y token con acceso de lectura a las imágenes de GHCR |
+| `gcp-deployer-key`, `kubeconfig-deployer` | Credenciales de archivo para el túnel IAP y el namespace de pruebas; el token del kubeconfig caduca |
+| `e2e-testing-user` | Usuario y contraseña de una cuenta activa de pruebas con permiso `tickets:atender` en ese namespace |
+
+[La plantilla de configuración de Jenkins](jenkins/.env.example) lista las variables que consume JCasC. El agente que ejecuta este job debe usar la [imagen de Jenkins de Plataforma](jenkins/Dockerfile) o contar con Node.js 22, npm y las librerías de Chromium. El job descarga la versión de Chromium que corresponde al lockfile del frontend. Para el smoke local simulado, ejecuta `bash platform/deploy/test-smoke-local.sh` desde la raíz.
+
+En el build de Jenkins, **Artifacts** contiene `smoke-ready.log` y, si Playwright alcanza a generarlos, `frontend/playwright-report/index.html`, `frontend/test-results/e2e-junit.xml` y las capturas o videos de fallo. Jenkins también publica el XML en **Test Result**. El job oculta las credenciales en los reportes y desactiva las trazas de Playwright, que pueden incluir datos de sesión.
+
 ### Decisiones aplicadas
 - Broker NATS con JetStream, GHCR, k3s en una VM de Google Cloud: ADR-87 / D-19 (propuesta pendiente de aprobación).
 - **Ingress:** Traefik (incluido en k3s), porque ingress-nginx se retiró en marzo de 2026. Detalle y cómo cambiar en `cluster/README.md`.

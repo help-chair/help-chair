@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Despliega el stack completo en testing, migra y siembra la empresa de demostración.
 #   TESTING_IP=<ip> IMAGE_TAG=<sha> ./60-deploy-testing.sh      (túnel IAP abierto y KUBECONFIG definido)
-# Opcional: GHCR_USER y GHCR_TOKEN (read:packages) si las imágenes son privadas.
+# GHCR_USER y GHCR_TOKEN: credenciales con acceso de lectura a los paquetes.
+# Opcional, TESTING_FRONTEND_SERVICE: DNS del Service frontend en testing (puerto 8080).
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -12,7 +13,15 @@ TESTING_IP="${TESTING_IP:-}"
 need "${KUBECTL}"; need helm; need openssl
 [[ -n "${GHCR_USER:-}" && -n "${GHCR_TOKEN:-}" ]] || die "Paquetes privados: define GHCR_USER y GHCR_TOKEN (read:packages)"
 if [[ -z "$TESTING_IP" ]]; then
-  [[ "$DRY_RUN" == "1" ]] && TESTING_IP="203.0.113.10" || die "Define TESTING_IP (IP pública de la VM)"
+  [[ "$DRY_RUN" == "1" ]] || die "Define TESTING_IP (IP pública de la VM)"
+  TESTING_IP="203.0.113.10"
+fi
+
+frontend_args=()
+if [[ -n "${TESTING_FRONTEND_SERVICE:-}" ]]; then
+  [[ "$TESTING_FRONTEND_SERVICE" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.svc\.cluster\.local$ ]] ||
+    die "TESTING_FRONTEND_SERVICE debe ser el DNS interno del Service frontend"
+  frontend_args=(--set-string "frontend.externalName=$TESTING_FRONTEND_SERVICE")
 fi
 
 log "Acceso al namespace ${NS} (lo crea 32-make-deployer-kubeconfig.sh)"
@@ -35,7 +44,7 @@ run helm upgrade --install "$NS" "$ROOT/platform/deploy/helm/stack" -n "$NS" \
   --set global.tenantId="$NS" --set global.imageTag="$IMAGE_TAG" \
   --set "global.baseDomain=${TESTING_IP}.sslip.io" --set seed.enabled=true \
   --set "global.imagePullSecrets[0].name=ghcr-pull" \
-  --wait --timeout 15m
+  "${frontend_args[@]}" --wait --timeout 15m
 
 log "Pods"
 run "${KUBECTL}" -n "$NS" get pods

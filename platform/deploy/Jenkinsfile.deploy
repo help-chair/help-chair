@@ -67,10 +67,42 @@ pipeline {
             for _ in $(seq 1 20); do kubectl get --raw=/readyz >/dev/null 2>&1 && break; sleep 3; done
             kubectl get --raw=/readyz >/dev/null || { cat "$CLOUDSDK_CONFIG/iap.log"; echo "Sin acceso a la API por el túnel IAP"; exit 1; }
             NS="$NAMESPACE" make testing-deploy TESTING_IP="$TESTING_IP" IMAGE_TAG="$IMAGE_TAG"
-            SMOKE_NAMESPACE="$NAMESPACE" make -C services/events smoke-k8s
+            SMOKE_NAMESPACE="$NAMESPACE" bash platform/deploy/smoke-ready.sh
           '''
         }
       }
     }
-  }
+
+    stage('E2E (testing)') {
+      steps {
+        dir('frontend') {
+          script {
+            if (!env.TESTING_IP?.trim()) {
+              error('Falta configurar TESTING_IP')
+            }
+            env.E2E_BASE_URL = "http://${params.NAMESPACE}.${env.TESTING_IP}.sslip.io"
+          }
+
+          sh 'node --version && npm --version'
+          sh 'npm ci --no-audit --no-fund'
+          sh 'npx playwright install chromium'
+
+          withCredentials([usernamePassword(
+            credentialsId: 'e2e-testing-user',
+            usernameVariable: 'E2E_USER',
+            passwordVariable: 'E2E_PASSWORD'
+          )]) {
+            sh 'CI=true npm run e2e'
+          }
+        }
+      }
+      post {
+        always {
+          archiveArtifacts artifacts: 'frontend/playwright-report/**,frontend/test-results/**', allowEmptyArchive: true
+          junit testResults: 'frontend/test-results/e2e-junit.xml', allowEmptyResults: true
+        }
+      }
+    }
+
+}
 }

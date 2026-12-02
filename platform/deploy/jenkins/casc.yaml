@@ -166,7 +166,21 @@ jobs:
                   traits {
                     gitHubBranchDiscovery { strategyId(1) }
                     gitHubPullRequestDiscovery { strategyId(1) }
+                    gitHubTagDiscovery {}
                   }
+                }
+              }
+              // Descubrir tags no los ejecuta por defecto (Branch API).
+              // Con estrategias explícitas hay que conservar también ramas y PR.
+              buildStrategies {
+                buildRegularBranches {}
+                buildChangeRequests {
+                  ignoreTargetOnlyChanges(false)
+                  ignoreUntrustedChanges(false)
+                }
+                buildTags {
+                  atLeastDays('-1')
+                  atMostDays('-1')
                 }
               }
             }

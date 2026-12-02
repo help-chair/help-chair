@@ -110,7 +110,9 @@ Al asignar, Eventos busca primero una política SLA aplicable a la prioridad y a
 Si no la encuentra, usa la prioridad global configurada en
 `EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY` (por defecto `P3`) y la política global para esa
 prioridad. Si tampoco existe una política global válida, la operación falla con `422` y se
-revierte: no quedan cambios parciales, notificación ni mensaje en el outbox.
+revierte: no quedan cambios parciales, notificación ni mensaje en el outbox. Las políticas
+globales P1–P4 las siembra `manage.py seed_defaults` (`make seed` y el initContainer de Helm),
+así que un stack recién aprovisionado ya puede asignar.
 
 Las fechas de respuesta y resolución se calculan sumando minutos corridos a `first_seen_at`,
 no desde el momento del triage. Por eso pueden estar vencidas cuando se asigna un evento que
@@ -260,7 +262,9 @@ On assignment, Events first looks for an SLA policy applicable to the priority a
 If none applies, it uses the global priority configured by
 `EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY` (default `P3`) and the global policy for that
 priority. If no valid global policy exists either, the operation fails with `422` and rolls
-back: no partial changes, notification, or outbox message are retained.
+back: no partial changes, notification, or outbox message are retained. The global P1–P4
+policies are seeded by `manage.py seed_defaults` (`make seed` and the Helm initContainer), so a
+newly provisioned stack can already assign events.
 
 Response and resolution deadlines are calculated by adding calendar minutes to `first_seen_at`,
 not from the time of triage. Therefore, a deadline may already have passed when an event has

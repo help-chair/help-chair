@@ -72,6 +72,13 @@ def assert_delivered(entry, rule):
             assert entry["last_error"]
 
 
+def assert_published_to_requests(api, event_id, rule):
+    data = detail(api, event_id)
+    assert not [r for r in data["routing"] if r["destination"] == "REQUESTS"]  # sin envío HTTP
+    page = api.get(f"/api/v1/events/{event_id}/history").json()
+    assert any(e["rule_code"] == rule for e in page["results"]), page["results"]
+
+
 def test_r1_system_info_auto_closes(api):
     event = post(api, origin="SYSTEM", event_type="INFORMATION", action_required=False)
     data = detail(api, event["id"])
@@ -106,7 +113,7 @@ def test_r4_security_reclassified_and_published_to_outbox(api):
 
 def test_r5_catalog_request_routes_to_requests(api):
     event = post(api, origin="USER", event_type="INFORMATION", category="REQUEST")
-    assert_delivered(wait_routing(api, event["id"], "REQUESTS"), "R5")
+    assert_published_to_requests(api, event["id"], "R5")
 
 
 def test_r6_failure_routes_to_incidents(api):
@@ -138,7 +145,7 @@ def test_r7_repeated_pattern_routes_to_problems(api):
 
 def test_r8_change_routes_to_requests(api):
     event = post(api, origin="USER", event_type="INFORMATION", category="CHANGE")
-    assert_delivered(wait_routing(api, event["id"], "REQUESTS"), "R8")
+    assert_published_to_requests(api, event["id"], "R8")
 
 
 def test_r9_unmatched_routes_to_incidents_for_manual_triage(api):

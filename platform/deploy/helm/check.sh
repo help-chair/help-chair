@@ -25,6 +25,10 @@ for env in dev testing production; do
   echo "   $(grep -c '^kind:' "$OUT/${env}.yaml") recursos renderizados"
 done
 
+helm template hc-stack "$CHART" -n empresa-ci -f "$CHART/values-testing.yaml" \
+  --set global.imageTag=ci --set seed.enabled=true > "$OUT/testing-seed.yaml"
+echo "   testing + seed: $(grep -c '^kind: Job' "$OUT/testing-seed.yaml") Jobs de siembra (esperados: 6)"
+
 # 3) esquema de Kubernetes (opcional)
 if command -v kubeconform >/dev/null; then
   kubeconform -strict -summary -kubernetes-version "${K8S_VERSION:-1.35.0}" "$OUT"/*.yaml

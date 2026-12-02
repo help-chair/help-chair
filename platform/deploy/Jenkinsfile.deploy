@@ -1,0 +1,76 @@
+// Despliegue de testing. Job aparte (Script Path: platform/deploy/Jenkinsfile.deploy), lanzado a mano.
+// Credenciales: ghcr-push (usuario/token), gcp-deployer-key (archivo JSON), kubeconfig-deployer
+// (archivo, generado con 32-make-deployer-kubeconfig.sh) y testing-ip (texto).
+pipeline {
+  agent any
+  options {
+    disableConcurrentBuilds()
+    timeout(time: 40, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '15'))
+  }
+  parameters {
+    string(name: 'IMAGE_TAG', defaultValue: '', description: 'SHA ya publicado en GHCR (obligatorio)')
+    string(name: 'NAMESPACE', defaultValue: 'empresa-demo', description: 'Empresa de ejemplo')
+  }
+  environment {
+    GCP_ZONE = 'us-central1-a'
+    VM_NAME  = 'hc-testing'
+  }
+  stages {
+    stage('Checkout') { steps { checkout scm } }
+
+    stage('Validar') {
+      steps {
+        script { if (!params.IMAGE_TAG?.trim()) { error('IMAGE_TAG es obligatorio') } }
+        sh 'helm version --short && kubectl version --client && gcloud --version | head -1 && openssl version'
+        sh 'make helm-check'
+      }
+    }
+
+    stage('Imágenes en GHCR') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'ghcr-push', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN')]) {
+          sh '''
+            set +x
+            missing=0
+            for s in events access requests incidents problems knowledge; do
+              tok="$(curl -fsS -u "$GHCR_USER:$GHCR_TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:help-chair/hc-$s:pull" | sed -n 's/.*"token":"\\([^"]*\\)".*/\\1/p')"
+              code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $tok" \
+                -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+                "https://ghcr.io/v2/help-chair/hc-$s/manifests/$IMAGE_TAG")"
+              echo "hc-$s:$IMAGE_TAG -> HTTP $code"
+              [ "$code" = 200 ] || missing=1
+            done
+            [ "$missing" = 0 ] || { echo "Faltan imágenes: publícalas (workflow o make testing-images)"; exit 1; }
+          '''
+        }
+      }
+    }
+
+    stage('Desplegar y verificar') {
+      steps {
+        withCredentials([
+          usernamePassword(credentialsId: 'ghcr-push', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN'),
+          file(credentialsId: 'gcp-deployer-key', variable: 'GCP_KEY'),
+          file(credentialsId: 'kubeconfig-deployer', variable: 'KUBECONFIG')
+        ]) {
+          sh '''
+            set +x
+            set -eu
+            export CLOUDSDK_CONFIG="$(mktemp -d)"   # la clave no se queda en el volumen de Jenkins
+            TUNNEL=""
+            trap '[ -z "$TUNNEL" ] || kill "$TUNNEL" 2>/dev/null || true; rm -rf "$CLOUDSDK_CONFIG"' EXIT
+            gcloud auth activate-service-account --key-file="$GCP_KEY" --quiet
+            gcloud compute start-iap-tunnel "$VM_NAME" 6443 --local-host-port=localhost:6443 \
+              --zone "$GCP_ZONE" --project "$GCP_PROJECT_ID" >"$CLOUDSDK_CONFIG/iap.log" 2>&1 &
+            TUNNEL=$!
+            for _ in $(seq 1 20); do kubectl get --raw=/readyz >/dev/null 2>&1 && break; sleep 3; done
+            kubectl get --raw=/readyz >/dev/null || { cat "$CLOUDSDK_CONFIG/iap.log"; echo "Sin acceso a la API por el túnel IAP"; exit 1; }
+            NS="$NAMESPACE" make testing-deploy TESTING_IP="$TESTING_IP" IMAGE_TAG="$IMAGE_TAG"
+            SMOKE_NAMESPACE="$NAMESPACE" make -C services/events smoke-k8s
+          '''
+        }
+      }
+    }
+  }
+}

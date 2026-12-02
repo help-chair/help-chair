@@ -98,13 +98,13 @@ def test_generated_schema_matches_v1_1_contract(generated_schema, contract_schem
         ("/events/{id}/transitions", "post"): [{"bearerAuth": []}],
         ("/events/notifications", "get"): [{"bearerAuth": []}],
         ("/events/notifications/{id}", "patch"): [{"bearerAuth": []}],
-        ("/services", "get"): [{"bearerAuth": []}, {}],
+        ("/services", "get"): [{"bearerAuth": []}],
         ("/services", "post"): [{"bearerAuth": []}],
-        ("/services/{id}", "get"): [{"bearerAuth": []}, {}],
+        ("/services/{id}", "get"): [{"bearerAuth": []}],
         ("/services/{id}", "put"): [{"bearerAuth": []}],
         ("/services/{id}", "patch"): [{"bearerAuth": []}],
         ("/services/{id}", "delete"): [{"bearerAuth": []}],
-        ("/priority-matrix", "get"): [{"bearerAuth": []}, {}],
+        ("/priority-matrix", "get"): [{"bearerAuth": []}],
         ("/priority-matrix/{impact}/{urgency}", "put"): [{"bearerAuth": []}],
     }
     for (path, method), expected in security_by_operation.items():

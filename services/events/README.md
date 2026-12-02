@@ -70,7 +70,7 @@ Work **only inside this folder**. If you must change another one, open a separat
 | `GET /health/live` | `core` | Liveness: el proceso responde (`{"status": "ok"}`). |
 | `GET /health/ready` | `core` | Readiness: ejecuta `SELECT 1` en la BD. Devuelve `{"status": "ok", "database": "up"}` o `503` con `"database": "down"`. |
 | `GET /api/v1/events` | `events` | Lista eventos. |
-| `POST /api/v1/events` | `events` | Registra y deduplica eventos. |
+| `POST /api/v1/events` | `events` | Registra y deduplica eventos; el JWT es opcional. |
 | `GET /api/v1/events/{id}` | `events` | Devuelve el detalle de un evento. |
 | `PATCH /api/v1/events/{id}` | `events` | Reclasifica y asigna; requiere JWT con `tickets:atender`. |
 | `POST /api/v1/events/{id}/transitions` | `events` | Cambia el estado; requiere JWT con `tickets:atender`. |
@@ -78,6 +78,12 @@ Work **only inside this folder**. If you must change another one, open a separat
 | `POST /api/v1/events/{id}/kb-survey` | `events` | Responde la encuesta de la regla 2; requiere el JWT de quien reportó el evento. |
 | `GET /api/v1/events/notifications` | `events` | Lista las notificaciones del usuario autenticado. |
 | `PATCH /api/v1/events/notifications/{id}` | `events` | Marca como leída una notificación propia. |
+| `GET /api/v1/services` | `events` | Lista el catálogo de servicios; requiere JWT de cualquier rol. |
+| `POST /api/v1/services` | `events` | Crea un servicio; requiere JWT con `empresa:configurar`. |
+| `GET /api/v1/services/{id}` | `events` | Devuelve un servicio; requiere JWT de cualquier rol. |
+| `PUT`, `PATCH`, `DELETE /api/v1/services/{id}` | `events` | Reemplaza, modifica o elimina un servicio; requiere JWT con `empresa:configurar`. |
+| `GET /api/v1/priority-matrix` | `events` | Devuelve las nueve celdas de la matriz de prioridad; requiere JWT de cualquier rol. |
+| `PUT /api/v1/priority-matrix/{impact}/{urgency}` | `events` | Cambia la prioridad base de una celda; requiere JWT con `empresa:configurar`. |
 | `/api/schema/`, `/api/docs/` | `config` | Esquema OpenAPI y Swagger UI (drf-spectacular). |
 | `/admin/` | `config` | Admin de Django. |
 
@@ -95,10 +101,114 @@ No subas tu clave real al repositorio: el `.env` está ignorado por git.
 
 Para validar JWT de Accesos, configura `JWT_PUBLIC_KEY` (PEM con saltos de línea escapados
 como `\n`) o `JWT_JWKS_URL`, pero no ambos. `JWT_ISSUER` debe coincidir con el emisor de
-Accesos. El JWT de creación es opcional; las operaciones de gestión y las notificaciones
-requieren Bearer. `EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY` elige la prioridad global de
-respaldo (por defecto `P3`); debe existir una `SlaPolicy` global para esa prioridad o la
-asignación falla con `422`.
+Accesos, `JWT_ALGORITHM` con su algoritmo (por defecto `RS256`) y `EMPRESA_ID` con la empresa
+del stack (vacío = no se compara). Qué operaciones piden JWT y con qué permiso está en
+[Autenticación y permisos](#autenticación-y-permisos-jwt-de-accesos).
+`EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY` elige la prioridad global de respaldo (por defecto
+`P3`); debe existir una `SlaPolicy` global para esa prioridad o la asignación falla con `422`.
+
+### Autenticación y permisos (JWT de Accesos)
+
+Eventos no tiene tabla de usuarios: identifica a quien llama con el JWT que emite Accesos y lo
+valida por su cuenta con la clave pública, sin llamar a Accesos en cada petición. El historial
+y la huella de auditoría guardan el `sub` del token, y ninguna cabecera puede reemplazarlo: la
+cabecera temporal `X-Actor-Ref` y su interruptor `ALLOW_ACTOR_HEADER` se retiraron porque
+cualquiera podía falsificarlos.
+
+**Cómo se valida el token.** `EventsJWTAuthentication` (`events/authentication.py`) lee
+`Authorization: Bearer <jwt>` y rechaza el token si falla cualquiera de estas comprobaciones:
+
+1. **Firma**, con la clave pública de Accesos (`JWT_PUBLIC_KEY` o `JWT_JWKS_URL`) y el algoritmo
+   de `JWT_ALGORITHM`. El token debe declarar exactamente ese algoritmo: uno sin firma
+   (`alg: none`) o firmado con HS256 usando la clave pública como secreto no pasa.
+2. **Vencimiento** (`exp`) y **emisor** (`iss` igual a `JWT_ISSUER`).
+3. **Claims de Accesos:** `sub` (texto de hasta 64 caracteres), `empresa`, `rol`, `permisos`
+   (lista de textos) y `token_type = access`. Un token de refresco no sirve.
+4. **Empresa del stack:** si `EMPRESA_ID` tiene valor, el claim `empresa` debe coincidir. Vacío
+   = no se compara.
+
+Cambiar cualquier parte del contenido del token (rol, permisos, `sub` o vencimiento) invalida la
+firma, así que no se puede escalar de rol editando el JWT.
+
+**Qué expone la petición.** Con un token válido, `request.user` es un `AccessTokenUser` y
+`request.auth` conserva los claims:
+
+| Atributo | Claim | Ejemplo |
+|---|---|---|
+| `request.user.id` | `sub` | `"3f9a…"` |
+| `request.user.role` | `rol` | `"agente_n1"` |
+| `request.user.company` | `empresa` | `"empresa-demo"` |
+| `request.user.permissions` | `permisos` | `{"tickets:ver", "tickets:atender"}` |
+
+`get_actor_ref(request)` (`events/actors.py`) devuelve `request.user.id`, o vacío si la petición
+es anónima. Es el valor que se guarda en `event_history.actor_ref` y en
+`created_by_ref`/`updated_by_ref`.
+
+**Quién puede hacer qué.** Se pregunta por permiso y no por rol, como pide la guía de Accesos
+(`services/access/docs/validar-el-token.md`); hoy solo el rol `administrador` tiene
+`empresa:configurar`.
+
+| Operación | Requisito |
+|---|---|
+| `GET /events`, `GET /events/{id}`, `GET /events/{id}/history`, `GET /events/{id}/transitions` | Ninguno (anónimo) |
+| `POST /events` | Anónimo o JWT válido; un Bearer inválido responde `401` |
+| `PATCH /events/{id}`, `POST /events/{id}/transitions` | JWT con `tickets:atender` |
+| `GET /events/notifications`, `PATCH /events/notifications/{id}` | JWT de cualquier rol (solo las notificaciones propias) |
+| `POST /events/{id}/kb-survey` | JWT de quien reportó el evento |
+| `GET /services`, `GET /services/{id}`, `GET /priority-matrix` | JWT de cualquier rol |
+| `POST /services`, `PUT`/`PATCH`/`DELETE /services/{id}`, `PUT /priority-matrix/{impact}/{urgency}` | JWT con `empresa:configurar` |
+
+**Respuestas de error.** Siguen el esquema `Error` del contrato (`{code, detail}`):
+
+| Código | `code` | Cuándo |
+|---|---|---|
+| `401` | `not_authenticated` | Falta el JWT en una operación que lo exige |
+| `401` | `token_not_valid` | El JWT no pasa la validación: firma, algoritmo, vencimiento, emisor, claims o empresa |
+| `401` | `authentication_failed` | En `POST /events`, `Authorization` no usa el esquema Bearer |
+| `403` | `permission_denied` | El JWT es válido pero no trae el permiso requerido |
+
+```json
+{"code": "permission_denied", "detail": "Se requiere el permiso empresa:configurar."}
+```
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `JWT_PUBLIC_KEY` | vacío | Clave pública PEM de Accesos, con los saltos de línea escapados como `\n` |
+| `JWT_JWKS_URL` | vacío | URL del JWKS de Accesos; compose y Helm usan `http://access:8002/api/access/v1/.well-known/jwks.json`. Configura esta o `JWT_PUBLIC_KEY`, no ambas |
+| `JWT_ALGORITHM` | `RS256` | Algoritmo acordado con Accesos. Solo asimétricos (`RS256/384/512`, `PS256/384/512`, `ES256/384/512`); con otro valor el servicio no arranca |
+| `JWT_ISSUER` | `help-chair-access` | Emisor esperado (`iss`) |
+| `EMPRESA_ID` | vacío | Empresa del stack (claim `empresa`). Helm la inyecta desde `global.tenantId` |
+
+`JWT_ALGORITHM` no acepta HS256, HS384 ni HS512 porque con un algoritmo simétrico la clave de
+verificación también firma: como la clave pública de Accesos no es secreta, cualquiera podría
+fabricar tokens válidos.
+
+**Pruebas.**
+
+- `tests/test_authentication.py`: tokens válidos, vencidos, firmados con otra llave, manipulados
+  (rol, `sub` y vencimiento), sin firma, HS256 con la clave pública, de otro emisor, de
+  refresco, sin empresa o de otra empresa. También cubre la lectura de la configuración por rol,
+  el `403` de escritura sin `empresa:configurar`, que la cabecera `X-Actor-Ref` se ignora y la
+  lectura de `JWT_ALGORITHM` y `EMPRESA_ID` desde el entorno.
+- `tests/test_configuration_api.py`, `tests/test_lifecycle_api.py` y
+  `tests/test_triage_notifications.py`: permisos por operación. Las pruebas del ciclo de vida
+  envían una cabecera `X-Actor-Ref` falsa y el historial conserva el `sub` del token.
+- Los tokens de prueba se firman con una llave RSA nueva en cada prueba (fixture `jwt_tokens` de
+  `tests/conftest.py`), con `empresa = empresa-test`.
+
+**Dependencias y límites.**
+
+- Leer la configuración requiere sesión. El panel de servicios y matriz del Frontend ya envía el
+  Bearer de la sesión.
+- El compose local no le pasa `EMPRESA_ID` a Eventos, así que en local la empresa no se compara.
+  Para compararla, Plataforma debe agregar la variable al servicio `events` del compose.
+- Si el JWKS de Accesos no responde, los tokens se rechazan con `401` (`token_not_valid`).
+
+**Código:** `events/authentication.py` (validación, `AccessTokenUser` y los permisos
+`CanAttendTickets` y `CanConfigureCompany`), `events/actors.py` (actor del historial),
+`events/views/configuration.py` (permisos de la configuración), `config/settings.py`
+(`JWT_ALGORITHM`, `EMPRESA_ID` y `SIMPLE_JWT`) y `contracts/events/openapi.yaml` (seguridad por
+operación).
 
 ### Triage manual, SLA y notificaciones
 
@@ -107,7 +217,8 @@ El triage manual se hace sobre el evento original: `PATCH /events/{id}` requiere
 alternativa `POST /events/{id}/transitions` aplica la misma validación. Ambos flujos calculan
 el SLA desde `first_seen_at` en minutos corridos; por eso una fecha objetivo puede estar
 vencida si el evento permaneció mucho tiempo en triage. Si no hay una política aplicable ni
-la política global de respaldo, toda la operación se revierte.
+la política global de respaldo, toda la operación se revierte. Las políticas globales P1–P4
+las crea `make seed` (ver [Valores por defecto de la empresa](#valores-por-defecto-de-la-empresa-seed_defaults)).
 
 Al asignar o cambiar responsable estando `ASSIGNED`, se guarda una notificación in-app con
 el estado y las fechas SLA. Solo el `sub` destinatario puede consultarla o marcarla como
@@ -126,6 +237,7 @@ Desde `services/events`:
 cp .env.example .env
 uv sync
 uv run python manage.py migrate --noinput
+uv run python manage.py seed_defaults            # valores por defecto de la empresa (`make seed`)
 uv run python manage.py runserver 0.0.0.0:8001   # equivalente a `make run`
 uv run python manage.py publish_outbox           # publica los mensajes pendientes al broker
 uv run pytest                                    # equivalente a `make test`
@@ -133,6 +245,90 @@ uv run pytest                                    # equivalente a `make test`
 
 - Sin `DATABASE_URL` se usa SQLite (`db.sqlite3`), no hace falta PostgreSQL en desarrollo.
 - El puerto por defecto es `8001` (en el Makefile: `make run PORT=8080`).
+
+### Valores por defecto de la empresa (`seed_defaults`)
+
+Un stack nuevo nace con la base vacía: sin matriz de prioridad, SLA ni umbral, el registro de
+eventos no calcula prioridad ni vencimientos y la asignación falla con `422`. El comando
+`manage.py seed_defaults` siembra la configuración inicial de la empresa para que el stack
+funcione desde el primer evento.
+
+**Qué siembra.**
+
+| Configuración | Filas | Valores |
+|---|---|---|
+| Matriz impacto × urgencia (`priority_matrix`) | 9 | La tabla de [Prioridad de eventos](docs/README.md#prioridad-de-eventos) |
+| Modificadores de prioridad (`priority_modifier`) | 3 | `servicio-critico` (+1), `servicio-baja-importancia` (−1) y `recurrencia-10` (+1) |
+| SLA globales (`sla_policy`, sin servicio) | 4 | Respuesta / resolución, 24×7: P1 15 min / 4 h · P2 30 min / 8 h · P3 2 h / 24 h · P4 8 h / 72 h |
+| Umbral de recurrencia (`recurrence_policy`) | 1 | `WARNING` sin categoría ni servicio: `EVENT_THRESHOLD_DEFAULT` veces en `EVENT_WINDOW_DAYS_DEFAULT` días (3 en 7), acción `WATCH_ALERT` |
+
+La matriz y los modificadores los siembra el `seed_priority` existente, que `seed_defaults`
+ejecuta primero; `seed_priority` sigue disponible por separado. Los valores viven en
+`events/priority_defaults.py` (`DEFAULT_MATRIX` y `DEFAULT_SLA_MINUTES`) y en
+`seed_priority.py` (`DEFAULT_MODIFIERS`). El umbral toma las mismas variables que usa la regla 3
+cuando no hay política, así que sembrarlo no cambia el comportamiento: deja una fila que la
+empresa puede editar desde `/admin/`.
+
+**Idempotencia y `--reset`.**
+
+- Sin opciones, solo crea lo que falta. Si la empresa editó un valor sembrado, se respeta; si
+  borró una fila sembrada, se vuelve a crear. Si ya existe una política de `WARNING` sin
+  categoría ni servicio, no se crea otra.
+- `--reset` regresa a sus valores iniciales las filas que siembra el comando: las 9 celdas, los
+  3 modificadores, los 4 SLA globales y el umbral de `WARNING` (los modificadores y el umbral
+  vuelven a quedar activos). No borra lo que la empresa agregó: SLA por servicio,
+  modificadores o políticas de recurrencia propias.
+- Todo corre en una sola transacción: si algo falla, no queda una siembra a medias.
+- Las filas sembradas quedan con `created_by_ref = system`, y con `updated_by_ref = system`
+  cuando se usa `--reset`.
+
+**Cuándo se ejecuta.**
+
+```powershell
+uv run python manage.py seed_defaults           # crea lo que falta
+uv run python manage.py seed_defaults --reset   # vuelve a los valores iniciales
+```
+
+| Entorno | Cómo |
+|---|---|
+| Local | `make seed`, que corre `migrate` y después `seed_defaults` |
+| Helm (cada stack) | El initContainer `migrate` corre `migrate --noinput && seed_defaults` cada vez que arranca un pod (`initCommand` en `platform/deploy/helm/stack/services/events.yaml`) |
+| Compose local | Pendiente de Plataforma: agregar `seed_defaults` al comando del servicio `events` en `platform/deploy/local/compose.yaml`. Mientras tanto, corre `make seed` o el comando a mano |
+
+El comando informa cuántas filas creó. En un stack vacío y en las ejecuciones siguientes:
+
+```text
+Matriz: 9 celdas nuevas de 9. Modificadores: 3 nuevos de 3.
+SLA: 4 políticas nuevas de 4. Umbral: 1 política nueva de 1.
+
+Matriz: 0 celdas nuevas de 9. Modificadores: 0 nuevos de 3.
+SLA: 0 políticas nuevas de 4. Umbral: 0 política nueva de 1.
+```
+
+**Pruebas.**
+
+- `tests/test_seed_defaults.py`: siembra completa en un stack vacío, varias ejecuciones sin
+  duplicar, respeto de lo que la empresa editó, recreación de lo que falta, política de
+  `WARNING` previa, umbral tomado de la configuración, `--reset` (restablece lo sembrado y
+  conserva lo agregado), un evento nuevo que ya recibe prioridad y vencimientos, y que
+  `make seed` llama al comando.
+- `tests/test_priority.py` sigue cubriendo `seed_priority`.
+
+**Dependencias y límites.**
+
+- `--reset` nunca corre en automático: el initContainer solo crea lo que falta, así que un
+  despliegue no pisa la configuración de la empresa.
+- Una vez sembrado, el umbral de las advertencias sale de esa fila y no de las variables.
+  Cambiar `EVENT_THRESHOLD_DEFAULT` o `EVENT_WINDOW_DAYS_DEFAULT` después no la modifica: usa
+  `--reset` o edítala en `/admin/`. Para los demás tipos sigue aplicando el valor de las
+  variables.
+- Los SLA sembrados son 24×7; el horario laboral y los festivos (opcional de la fase 4) no están
+  implementados.
+
+**Código:** `events/management/commands/seed_defaults.py` (comando),
+`events/management/commands/seed_priority.py` (matriz y modificadores),
+`events/priority_defaults.py` (valores por defecto), `Makefile` (`make seed`) y
+`platform/deploy/helm/stack/services/events.yaml` (`initCommand`).
 
 ### Publicación al broker (outbox)
 

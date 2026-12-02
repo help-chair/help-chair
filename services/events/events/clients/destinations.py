@@ -79,7 +79,6 @@ class RequestsClient(BaseClient):
 
 
 _CLIENTS = {
-    Destination.REQUESTS: RequestsClient,
     Destination.INCIDENTS: IncidentsClient,
     Destination.PROBLEMS: ProblemsClient,
 }

@@ -6,3 +6,6 @@ image:
   repository: hc-requests              # ghcr.io/help-chair/hc-requests:<global.imageTag>
 ingress:
   path: /api/requests                  # prefijo público del ingress (el servicio debe responder bajo /api/requests/v1)
+jobs:
+  - name: consumer
+    command: [python, manage.py, consume_events]

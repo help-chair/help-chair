@@ -74,22 +74,25 @@ export function ServiceDeskLayout({
     if (escritorio) setMenuAbierto(false)
   }, [escritorio])
 
-  // Con el panel abierto, el foco va a «Cerrar menú» y Escape lo cierra.
+  // Con el panel abierto, el foco va a «Cerrar menú» y Escape lo cierra. Al cerrarse, el foco
+  // vuelve a la hamburguesa en la limpieza del efecto: para entonces el contenido ya no es `inert`
+  // (el navegador no enfoca nada dentro de un bloque inert).
   useEffect(() => {
     if (!panelMovil) return
+    const hamburguesa = botonMenuRef.current
     cerrarMenuRef.current?.focus()
     const alPresionar = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      setMenuAbierto(false)
-      botonMenuRef.current?.focus()
+      if (event.key === 'Escape') setMenuAbierto(false)
     }
     document.addEventListener('keydown', alPresionar)
-    return () => document.removeEventListener('keydown', alPresionar)
+    return () => {
+      document.removeEventListener('keydown', alPresionar)
+      hamburguesa?.focus()
+    }
   }, [panelMovil])
 
   function cerrarMenu() {
     setMenuAbierto(false)
-    botonMenuRef.current?.focus()
   }
 
   /** Cambia de sección; en móvil también cierra el panel del menú. */
@@ -158,8 +161,12 @@ export function ServiceDeskLayout({
         id="menu-lateral"
         {...(panelMovil && { role: 'dialog', 'aria-modal': true, 'aria-label': 'Menú' })}
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col justify-between overflow-y-auto bg-slate-900 text-slate-200 shadow-xl transition-[transform,visibility] duration-200 lg:visible lg:static lg:z-auto lg:translate-x-0',
-          menuAbierto ? 'visible translate-x-0' : 'invisible -translate-x-full',
+          'fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col justify-between overflow-y-auto bg-slate-900 text-slate-200 shadow-xl transition-[transform,visibility] lg:visible lg:static lg:z-auto lg:translate-x-0',
+          // Al abrir, `visibility` cambia sin transición (0s) para poder enfocar «Cerrar menú» de
+          // inmediato; al cerrar, espera los 200 ms del deslizamiento antes de ocultar el panel.
+          menuAbierto
+            ? 'visible translate-x-0 [transition-duration:200ms,0s]'
+            : 'invisible -translate-x-full duration-200',
         )}
       >
         <div>

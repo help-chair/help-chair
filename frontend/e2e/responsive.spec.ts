@@ -62,9 +62,18 @@ for (const pantalla of PANTALLAS) {
           await expect(menu).toBeHidden()
           await hamburguesa.click()
           await expect(page.getByRole('dialog', { name: 'Menú' })).toBeVisible()
+          await expect(page.getByRole('button', { name: 'Cerrar menú' })).toBeFocused()
+          // Escape cierra el panel y el foco vuelve a la hamburguesa (el contenido ya no es inert).
+          await page.keyboard.press('Escape')
+          await expect(menu).toBeHidden()
+          await expect(hamburguesa).toBeFocused()
+          await hamburguesa.click()
         }
         await menu.getByRole('button', { name: /incidencias/i }).click()
-        if (!pantalla.escritorio) await expect(menu).toBeHidden()
+        if (!pantalla.escritorio) {
+          await expect(menu).toBeHidden()
+          await expect(hamburguesa).toBeFocused()
+        }
         await expect(page.getByRole('heading', { name: 'Gestión de Incidentes' })).toBeVisible()
         await sinDesbordeHorizontal(page)
       })

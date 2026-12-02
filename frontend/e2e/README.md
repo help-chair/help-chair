@@ -29,7 +29,7 @@ Además, **`el login rechaza credenciales incorrectas`** usa un correo inexisten
 
 | Paso | Qué comprueba |
 |---|---|
-| Menú lateral | En móvil y tablet, el menú está oculto y la hamburguesa lo abre como panel (`role="dialog"`); al elegir **Incidencias** se cierra. En escritorio, el menú es fijo y no hay hamburguesa. |
+| Menú lateral | En móvil y tablet, el menú está oculto y la hamburguesa lo abre como panel (`role="dialog"`) con el foco en **Cerrar menú**. Se cierra con `Escape` y al elegir **Incidencias**, y en los dos casos el foco vuelve a la hamburguesa. En escritorio, el menú es fijo y no hay hamburguesa. |
 | Modal «Abrir ticket» | Se ve completo en la pantalla, incluido el botón **Crear ticket**, y el alta funciona. |
 | Lista de incidentes | En escritorio, la tabla con el botón **Escalar** dentro de la ventana; en móvil y tablet, tarjetas (sin tabla). En los tres, escalar muestra su aviso. |
 | En cada paso | Ni la página ni el contenedor principal tienen scroll horizontal. |

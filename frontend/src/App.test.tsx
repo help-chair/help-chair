@@ -263,6 +263,37 @@ describe('App', () => {
     ).toBeInTheDocument()
   })
 
+  it('en móvil, elegir «Configuración» (#420) también cierra el menú', async () => {
+    vi.stubGlobal('matchMedia', pantalla(375))
+    backendConRol('administrador')
+    // La página de Configuración (Eventos) no es parte de esta prueba: su API responde con un
+    // error y la página muestra su aviso en lugar de intentar dibujar datos vacíos.
+    const responder = vi.mocked(globalThis.fetch).getMockImplementation()!
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) =>
+      String(input).startsWith('/api/events/')
+        ? json({ detail: 'No disponible' }, 503)
+        : responder(input, init),
+    )
+    render(<App />)
+    const user = await entrar()
+
+    const abrir = await screen.findByRole('button', { name: 'Abrir menú' })
+    await user.click(abrir)
+    const menu = screen.getByRole('dialog', { name: 'Menú' })
+    await user.click(within(menu).getByRole('button', { name: 'Configuración' }))
+
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument()
+    expect(abrir).toHaveAttribute('aria-expanded', 'false')
+    expect(abrir).toHaveFocus()
+    expect(document.querySelector('main')).not.toHaveAttribute('inert')
+    expect(screen.getByRole('heading', { name: 'Configuración de la Empresa' })).toBeInTheDocument()
+    const navegacion = within(screen.getByRole('navigation', { name: /secciones/i }))
+    expect(navegacion.getByRole('button', { name: 'Configuración' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
   it('en escritorio el menú es fijo: la hamburguesa no abre un panel', async () => {
     vi.stubGlobal('matchMedia', pantalla(1280))
     backendConRol('agente_n2')

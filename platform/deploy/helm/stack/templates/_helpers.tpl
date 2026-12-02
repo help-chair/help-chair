@@ -73,6 +73,9 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
 {{- $_ := set $cfg "EMAIL_PORT" (toString (int $root.Values.smtp.port)) -}}
 {{- end -}}
 {{- range $k, $v := (default dict $svc.env) -}}
+{{- if or (has $k (list "DATABASE_URL" "SECRET_KEY" "POSTGRES_PASSWORD" "JWT_PRIVATE_KEY" "EMAIL_HOST_USER" "EMAIL_HOST_PASSWORD" "SERVICE_ACCOUNT_PASSWORD")) (regexMatch "(?i)(password|secret|token|private_key)$" $k) -}}
+{{- fail (printf "%s: %s debe usar secretEnv/Secret externo, nunca env/ConfigMap" .name $k) -}}
+{{- end -}}
 {{- $_ := set $cfg $k (toString $v) -}}
 {{- end -}}
 {{- if and $root.Values.broker.enabled $root.Values.broker.tls.enabled $svc.brokerClient -}}
@@ -125,5 +128,15 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
     secretKeyRef:
       name: access-jwt
       key: JWT_PRIVATE_KEY
+{{- end }}
+{{- range (.svc.secretEnv | default list) }}
+{{- if has .name (list "SECRET_KEY" "DATABASE_URL" "POSTGRES_PASSWORD" "JWT_PRIVATE_KEY" "SERVICE_ACCOUNT_PASSWORD") }}
+{{- fail "secretEnv no debe duplicar las variables reservadas del chart" }}
+{{- end }}
+- name: {{ required "secretEnv.name obligatorio" .name | quote }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "secretEnv.secret obligatorio" .secret | quote }}
+      key: {{ required "secretEnv.key obligatorio" .key | quote }}
 {{- end }}
 {{- end -}}

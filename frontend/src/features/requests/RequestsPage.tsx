@@ -164,14 +164,14 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
             </p>
           </div>
         </div>
-        <dl className="grid grid-cols-3 gap-3 lg:w-96">
+        <dl aria-live="polite" className="grid grid-cols-3 gap-3 lg:w-96">
           {[
             { label: 'En trámite', value: inProgress, tone: 'text-purple-700' },
             { label: 'Por aprobar', value: awaitingApproval, tone: 'text-amber-800' },
             { label: 'Resueltas', value: resolved, tone: 'text-emerald-700' },
           ].map((stat) => (
             <div key={stat.label} className="rounded-lg border border-border bg-slate-50 p-3">
-              <dt className="text-xs font-medium text-slate-500">{stat.label}</dt>
+              <dt className="text-xs font-medium text-slate-600">{stat.label}</dt>
               <dd className={cn('text-2xl font-bold', stat.tone)}>{stat.value}</dd>
             </div>
           ))}
@@ -180,7 +180,7 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
 
       {/* Estado de carga / error del servicio */}
       {carga === 'cargando' && (
-        <div className="flex items-center gap-2 text-sm text-slate-500">
+        <div role="status" className="flex items-center gap-2 text-sm text-slate-600">
           <Loader2 size={16} className="animate-spin" aria-hidden="true" />
           Cargando peticiones…
         </div>
@@ -211,7 +211,7 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
       {/* Navegación del módulo */}
       <nav
         aria-label="Secciones de Peticiones"
-        className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-white p-1 shadow-sm"
+        className="flex w-full flex-wrap gap-1 rounded-lg border border-border bg-white p-1 shadow-sm sm:inline-flex sm:w-auto"
       >
         {tabs.map((tab) => {
           const active = activeTab === tab.id
@@ -223,6 +223,7 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
               size="sm"
               aria-current={active ? 'page' : undefined}
               onClick={() => goTo({ name: tab.id })}
+              className="w-full justify-start sm:w-auto sm:justify-center"
             >
               <Icon size={16} aria-hidden="true" />
               {tab.label}
@@ -230,7 +231,8 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
                 <span
                   className={cn(
                     'rounded-full px-1.5 text-xs',
-                    active ? 'bg-white/20' : 'bg-slate-100 text-slate-600',
+                    // Blanco con texto índigo: 6.1:1 (con bg-white/20 el texto blanco quedaba en 4.1:1).
+                    active ? 'bg-white text-primary' : 'bg-slate-100 text-slate-600',
                   )}
                 >
                   {tab.count}

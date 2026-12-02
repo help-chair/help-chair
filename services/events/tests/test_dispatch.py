@@ -9,6 +9,7 @@ from events.models import (
     EventRouting,
     EventState,
     EventType,
+    OutboxMessage,
     RoutingStatus,
 )
 from events.services import dispatch, register_event
@@ -44,10 +45,8 @@ def fake(monkeypatch):
 @pytest.mark.parametrize(
     "overrides, destination, rule",
     [
-        ({"category": EventCategory.REQUEST}, "REQUESTS", "R5"),
         ({"event_type": EventType.EXCEPTION, "category": EventCategory.FAILURE}, "INCIDENTS", "R6"),
         ({"event_type": EventType.WARNING, "occurrence_count": 3}, "PROBLEMS", "R7"),
-        ({"category": EventCategory.CHANGE}, "REQUESTS", "R8"),
     ],
 )
 def test_rules_4_to_8_deliver_and_store_remote_id(fake, overrides, destination, rule):
@@ -70,6 +69,27 @@ def test_rule_4_is_published_to_the_outbox_not_sent_by_http(fake):
     event = make_event(event_type=EventType.EXCEPTION, category=EventCategory.SECURITY)
     assert dispatch.dispatch_event(event.pk) is None
     assert not EventRouting.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "category, rule",
+    [(EventCategory.REQUEST, "R5"), (EventCategory.CHANGE, "R8")],
+)
+def test_rules_5_and_8_are_published_to_the_outbox(fake, category, rule):
+    event = make_event(category=category)
+    assert dispatch.dispatch_event(event.pk) is None
+    assert not EventRouting.objects.exists()  # sin envío HTTP
+
+    message = OutboxMessage.objects.get(aggregate_id=event.pk, message_type="event.routed")
+    assert message.subject == "events.routed.requests"
+    assert message.payload["rule_code"] == rule
+    assert message.payload["category"] == category
+
+    dispatch.dispatch_event(event.pk)  # repetir no duplica
+    assert (
+        OutboxMessage.objects.filter(aggregate_id=event.pk, message_type="event.routed").count()
+        == 1
+    )
 
 
 def test_rule_9_goes_to_incidents_as_manual_triage(fake):

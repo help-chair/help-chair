@@ -106,6 +106,13 @@ testing-images: ## Construye y publica las imágenes en GHCR (GHCR_USER, GHCR_TO
 	@tag="$${IMAGE_TAG:-$$(git rev-parse HEAD)}"; for s in $(SERVICES); do \
 	  $(MAKE) -C services/$$s build TAG=$$tag && podman push ghcr.io/help-chair/hc-$$s:$$tag || exit 1; done
 
+.PHONY: tenant-provision tenant-provision-check
+tenant-provision: ## Aprovisiona una solicitud verificada (ver runbook; dependencias #351/#359)
+	uv run --no-project --quiet --with pyyaml==6.0.2 python platform/deploy/cluster/tenant_provision.py
+
+tenant-provision-check: ## Regresiones críticas del controlador, sin clúster
+	uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover -s platform/deploy/cluster/tests -p test_tenant_provision.py -v
+
 testing-reset: ## BORRA el namespace empresa-demo (datos incluidos; pide confirmación)
 	@printf 'Esto borra empresa-demo y sus datos. Escribe "si": '; read ans; [ "$$ans" = "si" ] || exit 1
 	kubectl delete namespace empresa-demo

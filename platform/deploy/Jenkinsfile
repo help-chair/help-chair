@@ -84,6 +84,7 @@ pipeline {
           steps {
             sh 'make helm-check'
             sh 'make tenant-create-check'
+            sh 'make tenant-suspend-check'
           }
         }
       }

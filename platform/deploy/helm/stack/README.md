@@ -64,7 +64,9 @@ helm upgrade --install empresa-demo platform/deploy/helm/stack \
 kubectl -n empresa-demo get pods
 ```
 
-- Convención: **namespace = nombre del release = `global.tenantId`**.
+- Para varios ambientes, **namespace = release = `<empresa>-<ambiente>`** y
+  `global.tenantId` conserva solo la empresa. Configurar también un host distinto;
+  consultar [secretos por ambiente](../../secrets/README.md).
 - `global.imageTag` es obligatorio: usa el SHA del commit (etiqueta inmutable). El chart se niega a renderizar sin él.
 - Quitar el stack: `helm uninstall empresa-demo -n empresa-demo`. Los PVC y los Secret **se conservan** a propósito (para no perder datos); `kubectl delete ns empresa-demo` los borra.
 
@@ -97,16 +99,11 @@ Para quitar un servicio de un solo ambiente sin borrar su archivo: `serviceOverr
 Cada servicio necesita `<servicio>-secret` con `SECRET_KEY` y `POSTGRES_PASSWORD`. Problems y Knowledge requieren además `DATABASE_URL` completa y siempre usan Secret externo; consultar su sección específica abajo.
 
 - **dev y testing:** `secrets.create: true` genera los Secret de servicios sin `externalRuntimeSecret`, los conserva en cada `helm upgrade` y omite Problems/Knowledge.
-- **producción:** `secrets.create: false`; el aprovisionador los crea **antes** de instalar el chart. Usa solo hexadecimal para que la contraseña viaje sin problemas dentro de la URL de la BD:
-
-  ```bash
-  NS=empresa-12
-  for s in events access requests incidents; do
-    kubectl -n "$NS" create secret generic "$s-secret" \
-      --from-literal=SECRET_KEY="$(openssl rand -hex 32)" \
-      --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-  done
-  ```
+- **producción y flujo externo uniforme:** `secrets.create: false` y
+  `defaults.externalRuntimeSecret: true`; crear los Secret **antes** de instalar
+  con el [comando documentado](../../secrets/README.md). Incluye DATABASE_URL por
+  servicio, protege las credenciales de los argumentos de procesos y documenta
+  rotación, migración de instalaciones existentes y separación empresa/ambiente.
 
 Sin el Secret, los pods quedan en `CreateContainerConfigError` hasta que exista.
 

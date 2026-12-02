@@ -26,6 +26,7 @@ defaults:
   brokerClient: false              # cliente existente de BROKER_URL
   brokerTlsSecret: ""              # identidad mTLS propia, externa
   env: {}                         # variables propias del servicio (todas se convierten en texto)
+  secretEnv: []                   # referencias {name, secret, key}; nunca valores secretos
   externalRuntimeSecret: false     # no generar secretos; DATABASE_URL completa externa
   secretName: ""                  # por defecto <servicio>-secret (claves SECRET_KEY y POSTGRES_PASSWORD)
   resources:                      # requests de CPU bajos a propósito: en una VM pequeña son los requests, no el uso real,

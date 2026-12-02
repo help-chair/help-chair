@@ -34,7 +34,8 @@ Runbooks de operación
 - Rollback de un despliegue: [`docs/runbooks/rollback.md`](../../docs/runbooks/rollback.md)
 - Qué hacer si la plataforma falla: [`docs/runbooks/falla-plataforma.md`](../../docs/runbooks/falla-plataforma.md)
 - Jenkins: [`docs/runbooks/jenkins.md`](../../docs/runbooks/jenkins.md)
-- Pendientes (alta de empresa, escalado, suspensión y reactivación): issue #364
+- Alta manual de empresa: [`docs/runbooks/alta-empresa.md`](../../docs/runbooks/alta-empresa.md)
+- Pendientes (escalado, suspensión y reactivación): issue #364
 
 ### Comandos desde la raíz del repositorio
 

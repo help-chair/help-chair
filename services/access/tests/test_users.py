@@ -9,6 +9,8 @@ import uuid
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core import mail
+from django.test import override_settings
 
 from core.models import Departamento, EstadoUsuario, Permiso, Rol
 
@@ -202,6 +204,55 @@ def test_invitar_con_un_correo_mal_escrito_responde_422(client, admin, agent_rol
 
     assert respuesta.status_code == 422
     assert "correo" in respuesta.json().get("campos", {})
+
+
+@pytest.mark.django_db
+@override_settings(EMAIL_HOST="")
+def test_sin_smtp_devuelve_enlace_una_vez_y_permite_activar_y_entrar(client, admin, agent_role):
+    respuesta = invitar(client, auth(client, admin.correo))
+
+    assert respuesta.status_code == 201
+    cuerpo = respuesta.json()
+    enlace = cuerpo.get("enlace_activacion", "")
+    assert "/activar?token=" in enlace
+    assert len(mail.outbox) == 0
+
+    # Al consultar el usuario después, el enlace ya no se vuelve a mostrar.
+    consulta = client.get(f"{USUARIOS}/{cuerpo['id']}", **auth(client, admin.correo)).json()
+    assert "enlace_activacion" not in consulta
+
+    # El invitado activa su cuenta con el token del enlace y puede iniciar sesión.
+    token = enlace.split("token=", 1)[1]
+    act = client.post(
+        "/api/access/v1/activate",
+        {"token": token, "password": "ClaveSeguraInvitado123"},
+        content_type="application/json",
+    )
+    assert act.status_code == 204
+
+    login = client.post(
+        LOGIN,
+        {"correo": "nuevo@empresa-demo.mx", "password": "ClaveSeguraInvitado123"},
+        content_type="application/json",
+    )
+    assert login.status_code == 200
+
+
+@pytest.mark.django_db
+@override_settings(
+    EMAIL_HOST="mailpit",
+    EMAIL_PORT=1025,
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+)
+def test_con_smtp_envia_correo_y_no_expone_enlace_en_respuesta(client, admin, agent_role):
+    respuesta = invitar(client, auth(client, admin.correo))
+
+    assert respuesta.status_code == 201
+    cuerpo = respuesta.json()
+    assert "enlace_activacion" not in cuerpo
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == ["nuevo@empresa-demo.mx"]
+    assert "/activar?token=" in mail.outbox[0].body
 
 
 # --- GET /usuarios/{id} ------------------------------------------------------

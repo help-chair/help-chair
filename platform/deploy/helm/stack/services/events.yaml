@@ -13,7 +13,6 @@ db:
     limits: {memory: 512Mi}
 env:
   ACCESS_URL: http://access:8002
-  REQUESTS_URL: http://requests:8003
   INCIDENTS_URL: http://incidents:8004
   PROBLEMS_URL: http://problems:8005
   ROUTING_RETRY_DELAY: "5"

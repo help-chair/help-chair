@@ -10,9 +10,9 @@ CLUSTER_DIR  := platform/deploy/cluster/scripts
 # Oculta el aviso "Executing external compose provider" de podman compose
 export PODMAN_COMPOSE_WARNING_LOGS ?= false
 
-.PHONY: help up down logs ps build reset health setup-all test-all lint-all hooks \
+.PHONY: help up down start logs ps build reset health setup-all test-all lint-all hooks \
         kube-build kube-up kube-down kube-reset helm-check compose-check deploy-check \
-				testing-up testing-down
+				testing-up testing-down testing-deploy testing-images testing-reset
 
 help: ## Muestra esta ayuda
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -23,6 +23,9 @@ up: ## Levanta todo el entorno local (construye las imágenes)
 
 down: ## Detiene el entorno local (conserva los datos de las BD)
 	$(DC) down
+
+start: ## Inicia los contenedores detenidos del entorno local (sin reconstruir)
+	$(DC) start
 
 logs: ## Sigue los logs (make logs S=events)
 	$(DC) logs -f $(S)
@@ -89,3 +92,16 @@ testing-down: ## Apaga la VM de testing para no gastar crédito (GCP)
 
 testing-up: ## Enciende la VM de testing y espera a que el nodo esté Ready
 	$(CLUSTER_DIR)/51-cluster-up.sh
+
+testing-deploy: ## Despliega y siembra la empresa de ejemplo (TESTING_IP=<ip> IMAGE_TAG=<sha> GHCR_USER GHCR_TOKEN)
+	NS=$${NS:-empresa-demo} $(CLUSTER_DIR)/60-deploy-testing.sh
+
+testing-images: ## Construye y publica las imágenes en GHCR (GHCR_USER, GHCR_TOKEN con write:packages)
+	@test -n "$$GHCR_USER" -a -n "$$GHCR_TOKEN" || { echo "Define GHCR_USER y GHCR_TOKEN"; exit 1; }
+	@printf '%s' "$$GHCR_TOKEN" | podman login ghcr.io -u "$$GHCR_USER" --password-stdin
+	@tag="$${IMAGE_TAG:-$$(git rev-parse HEAD)}"; for s in $(SERVICES); do \
+	  $(MAKE) -C services/$$s build TAG=$$tag && podman push ghcr.io/help-chair/hc-$$s:$$tag || exit 1; done
+
+testing-reset: ## BORRA el namespace empresa-demo (datos incluidos; pide confirmación)
+	@printf 'Esto borra empresa-demo y sus datos. Escribe "si": '; read ans; [ "$$ans" = "si" ] || exit 1
+	kubectl delete namespace empresa-demo

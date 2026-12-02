@@ -16,6 +16,8 @@ import logging
 
 from django.conf import settings
 
+from events.broker_tls import broker_tls_options
+
 from .relay import TransientPublishError
 
 logger = logging.getLogger(__name__)
@@ -45,8 +47,10 @@ class JetStreamPublisher:
     async def _connect(self):
         import nats
 
-        async def on_error(error):  # nats imprime trazas por omisión; aquí van al log JSON
-            logger.debug("outbox_broker_client_error", extra={"error": repr(error)})
+        tls_options = broker_tls_options(self.url)
+
+        async def on_error(_error):  # no imprimir URL ni credenciales de la conexión
+            logger.debug("outbox_broker_client_error")
 
         # Ojo: en nats-py, max_reconnect_attempts=0 significa "sin límite" al conectar. Con 1
         # se rinde tras un reintento; wait_for es la red de seguridad para no colgar el proceso.
@@ -58,6 +62,7 @@ class JetStreamPublisher:
                 max_reconnect_attempts=1,
                 reconnect_time_wait=0.5,
                 error_cb=on_error,
+                **tls_options,
             ),
             timeout=self.timeout * 3,
         )
@@ -68,11 +73,9 @@ class JetStreamPublisher:
             self._nc = self._run(self._connect())
             self._js = self._nc.jetstream(timeout=self.timeout)
             self._run(self._ensure_stream())
-        except Exception as error:
+        except Exception:
             self.close()
-            raise BrokerUnavailable(
-                f"No se pudo usar JetStream en {self.url}: {error!r}"
-            ) from error
+            raise BrokerUnavailable("No se pudo usar JetStream en el broker.") from None
         return self
 
     def __exit__(self, *_exc) -> None:
@@ -83,7 +86,7 @@ class JetStreamPublisher:
             try:
                 self._run(self._nc.close())
             except Exception:  # noqa: BLE001 - cerrar no debe tapar el error original
-                logger.debug("outbox_broker_close_failed", exc_info=True)
+                logger.debug("outbox_broker_close_failed")
         if self._loop is not None:
             self._loop.close()
         self._nc = self._js = self._loop = None

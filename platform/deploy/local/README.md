@@ -1,5 +1,10 @@
 # Entorno local (compose)
 
+Configuración privada actual de Problems/Knowledge: [guía del módulo](README-problems-knowledge.md).
+Observaciones opt-in con broker mTLS, worker y ejecución manual de recurrencias:
+[guía de observaciones](README-observations.md). El Compose base conserva su modo
+local histórico para los demás equipos.
+
 Un stack completo de Help Chair en tu máquina, igual para todo el equipo: 6 servicios Django, una PostgreSQL por servicio (Eventos usa TimescaleDB), la BD de Plataforma, el broker NATS, Mailpit y el frontend. Se levanta con **Podman sin privilegios de root** (probado el formato con `podman-compose 1.6.0`, el de Fedora 44).
 
 ```bash

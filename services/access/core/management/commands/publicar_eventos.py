@@ -26,6 +26,7 @@ import asyncio
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from core.broker_tls import broker_tls_options
 from core.outbox import LOTE_POR_OMISION, publicar_pendientes
 
 ESPERA_SEGUNDOS = 5
@@ -43,10 +44,26 @@ class PublicadorNats:
     def __enter__(self) -> PublicadorNats:
         import nats  # se importa aquí para que las pruebas no necesiten el paquete
 
+        tls_options = broker_tls_options(self.url)
+
+        async def on_error(_error):
+            # nats-py imprime errores por omisión; la URL podría contener credenciales.
+            pass
+
         self._bucle = asyncio.new_event_loop()
-        self._conexion = self._bucle.run_until_complete(
-            nats.connect(self.url, connect_timeout=self.espera, max_reconnect_attempts=1)
-        )
+        try:
+            self._conexion = self._bucle.run_until_complete(
+                nats.connect(
+                    self.url,
+                    connect_timeout=self.espera,
+                    max_reconnect_attempts=1,
+                    error_cb=on_error,
+                    **tls_options,
+                )
+            )
+        except Exception:
+            self._bucle.close()
+            raise CommandError("No se pudo conectar al broker.") from None
         return self
 
     def __call__(self, subject: str, cuerpo: bytes, cabeceras: dict[str, str]) -> None:
@@ -91,8 +108,8 @@ class Command(BaseCommand):
                 publicados, fallidos = publicar_pendientes(publicar, opciones["lote"])
         except CommandError:
             raise
-        except Exception as error:
-            raise CommandError(f"No se pudo publicar en {url}: {error}") from error
+        except Exception:
+            raise CommandError("No se pudo publicar en el broker.") from None
 
         if publicados:
             self.stdout.write(self.style.SUCCESS(f"Publicados {publicados} evento(s)."))

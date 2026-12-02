@@ -30,7 +30,11 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
+        {{- if and $.Values.broker.tls.enabled $svc.brokerClient }}
+        {{- toYaml (mustMergeOverwrite (deepCopy $svc.podSecurityContext) (dict "fsGroup" $svc.podSecurityContext.runAsGroup)) | nindent 8 }}
+        {{- else }}
         {{- toYaml $svc.podSecurityContext | nindent 8 }}
+        {{- end }}
       {{- if and $svc.migrate $svc.db.enabled }}
       initContainers:
         - name: migrate
@@ -85,6 +89,17 @@ spec:
             {{- toYaml $svc.resources | nindent 12 }}
           securityContext:
             {{- toYaml $svc.containerSecurityContext | nindent 12 }}
+          {{- if and $.Values.broker.tls.enabled $svc.brokerClient }}
+          volumeMounts:
+            - {name: broker-tls, mountPath: /etc/broker-tls, readOnly: true}
+          {{- end }}
+      {{- if and $.Values.broker.tls.enabled $svc.brokerClient }}
+      volumes:
+        - name: broker-tls
+          secret:
+            secretName: {{ required (printf "%s: brokerTlsSecret obligatorio" $name) $svc.brokerTlsSecret | quote }}
+            defaultMode: 0440
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service

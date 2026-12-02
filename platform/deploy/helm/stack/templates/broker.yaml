@@ -1,5 +1,9 @@
 {{- if .Values.broker.enabled }}
 {{- $b := .Values.broker }}
+{{- if $b.tls.enabled }}
+{{- if not $b.persistence.enabled }}{{- fail "broker TLS requiere persistence.enabled" }}{{- end }}
+{{- $_ := required "broker.tls.configSecret obligatorio" $b.tls.configSecret }}
+{{- end }}
 {{- $ctx := dict "root" $ "name" "broker" "component" "broker" }}
 {{- if $b.persistence.enabled }}
 ---
@@ -49,10 +53,20 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: nats
-          image: {{ $b.image }}
+          image: {{ if $b.tls.enabled }}{{ $b.tls.image }}{{ else }}{{ $b.image }}{{ end }}
           imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
           args:
+            {{- if $b.tls.enabled }}
+            - --config
+            - /etc/nats/nats.conf
+            {{- else }}
             {{- toYaml $b.args | nindent 12 }}
+            {{- end }}
+          {{- if $b.tls.enabled }}
+          env:
+            - name: NATS_OBSERVATIONS_SUBJECT
+              value: {{ required "problemsObservations.subject obligatorio para broker TLS" $.Values.problemsObservations.subject | quote }}
+          {{- end }}
           ports:
             - {name: client, containerPort: 4222}
             - {name: monitor, containerPort: 8222}
@@ -70,7 +84,16 @@ spec:
             capabilities: {drop: [ALL]}
           volumeMounts:
             - {name: data, mountPath: /data}
+            {{- if $b.tls.enabled }}
+            - {name: broker-config, mountPath: /etc/nats, readOnly: true}
+            {{- end }}
       volumes:
+        {{- if $b.tls.enabled }}
+        - name: broker-config
+          secret:
+            secretName: {{ $b.tls.configSecret | quote }}
+            defaultMode: 0440
+        {{- end }}
         - name: data
           {{- if $b.persistence.enabled }}
           persistentVolumeClaim:

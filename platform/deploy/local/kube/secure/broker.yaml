@@ -1,0 +1,151 @@
+# GENERADO por generate.py --observations; secretos externos obligatorios.
+{
+  "apiVersion": "v1",
+  "kind": "PersistentVolumeClaim",
+  "metadata": {
+    "name": "broker-data"
+  },
+  "spec": {
+    "accessModes": [
+      "ReadWriteOnce"
+    ],
+    "resources": {
+      "requests": {
+        "storage": "1Gi"
+      }
+    }
+  }
+}
+---
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "broker"
+  },
+  "spec": {
+    "restartPolicy": "Always",
+    "securityContext": {
+      "runAsUser": 1000,
+      "runAsGroup": 1000
+    },
+    "containers": [
+      {
+        "name": "broker",
+        "image": "docker.io/library/nats@sha256:a7d440bf0240e664ed74fc17c70d616e6ff4bb9890dc26f7276589daedd1e196",
+        "args": [
+          "-c",
+          "/etc/nats/nats.conf"
+        ],
+        "env": [
+          {
+            "name": "NATS_OBSERVATIONS_SUBJECT",
+            "valueFrom": {
+              "secretKeyRef": {
+                "name": "observations-runtime",
+                "key": "OBSERVATIONS_NATS_SUBJECT",
+                "optional": false
+              }
+            }
+          }
+        ],
+        "ports": [
+          {
+            "containerPort": 4222,
+            "hostPort": 4222,
+            "hostIP": "127.0.0.1"
+          },
+          {
+            "containerPort": 8222,
+            "hostPort": 8222,
+            "hostIP": "127.0.0.1"
+          }
+        ],
+        "volumeMounts": [
+          {
+            "name": "tls",
+            "mountPath": "/etc/nats",
+            "readOnly": true
+          },
+          {
+            "name": "data",
+            "mountPath": "/data"
+          }
+        ],
+        "resources": {
+          "limits": {
+            "cpu": "250m",
+            "memory": "128Mi"
+          }
+        },
+        "readinessProbe": {
+          "exec": {
+            "command": [
+              "wget",
+              "--spider",
+              "-q",
+              "http://127.0.0.1:8222/healthz"
+            ]
+          },
+          "periodSeconds": 10
+        }
+      }
+    ],
+    "volumes": [
+      {
+        "name": "data",
+        "persistentVolumeClaim": {
+          "claimName": "broker-data"
+        }
+      },
+      {
+        "name": "tls-source",
+        "secret": {
+          "secretName": "broker-config",
+          "defaultMode": 288
+        }
+      },
+      {
+        "name": "tls",
+        "emptyDir": {}
+      }
+    ],
+    "initContainers": [
+      {
+        "name": "stage-tls",
+        "image": "ghcr.io/help-chair/hc-problems:dev",
+        "imagePullPolicy": "Never",
+        "command": [
+          "python",
+          "-c",
+          "import os,shutil; from pathlib import Path; target=Path('/staged'); os.chown(target,1000,1000); os.chmod(target,0o700); names=('ca.crt', 'server.crt', 'server.key', 'nats.conf'); [(shutil.copy2(Path('/source')/name,target/name), os.chown(target/name,1000,1000), os.chmod(target/name,0o400)) for name in names]; os.chown('/data',1000,1000)"
+        ],
+        "securityContext": {
+          "runAsUser": 0,
+          "runAsGroup": 0
+        },
+        "volumeMounts": [
+          {
+            "name": "tls-source",
+            "mountPath": "/source",
+            "readOnly": true
+          },
+          {
+            "name": "tls",
+            "mountPath": "/staged"
+          },
+          {
+            "name": "data",
+            "mountPath": "/data"
+          }
+        ],
+        "resources": {
+          "limits": {
+            "cpu": "250m",
+            "memory": "128Mi"
+          }
+        }
+      }
+    ]
+  }
+}

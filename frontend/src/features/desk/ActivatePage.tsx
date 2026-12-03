@@ -16,12 +16,14 @@ export const MAX_LENGTH = 128
 export const LOGIN_REDIRECT_SECONDS = 5
 
 /**
- * /activar?token=… en el subdominio de la empresa: el administrador (o un usuario invitado)
+ * /activar#token=… en el subdominio de la empresa: el administrador (o un usuario invitado)
  * define su contraseña (`POST /api/access/v1/activate`). El token es de un solo uso: se lee una
  * vez y se quita de la URL para que no quede en el historial.
  */
 export default function ActivatePage() {
-  const [token] = useState(() => queryParam('token'))
+  const [token] = useState(
+    () => new URLSearchParams(window.location.hash.slice(1)).get('token') ?? queryParam('token'),
+  )
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [ver, setVer] = useState(false)

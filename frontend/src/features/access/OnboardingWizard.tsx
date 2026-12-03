@@ -205,7 +205,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                         estado === 'hecho' && 'border-primary bg-primary text-white',
                         estado === 'actual' &&
                           'border-primary bg-white text-primary ring-4 ring-indigo-100',
-                        estado === 'pendiente' && 'border-slate-200 bg-white text-slate-400',
+                        estado === 'pendiente' && 'border-slate-300 bg-white text-slate-600',
                       )}
                     >
                       {estado === 'hecho' ? <Check size={16} /> : <Icono size={16} />}
@@ -213,7 +213,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                     <span
                       className={cn(
                         'text-sm font-medium',
-                        estado === 'pendiente' ? 'text-slate-400' : 'text-slate-800',
+                        estado === 'pendiente' ? 'text-slate-600' : 'text-slate-800',
                       )}
                     >
                       {item.titulo}
@@ -291,9 +291,15 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                 </div>
 
                 {cargandoDepartamentos ? (
-                  <p className="py-6 text-center text-sm text-slate-500">Cargando departamentos…</p>
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className="py-6 text-center text-sm text-slate-600"
+                  >
+                    Cargando departamentos…
+                  </p>
                 ) : departamentos.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-slate-500">
+                  <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-slate-600">
                     Todavía no hay departamentos. Agrega al menos el área que atenderá el Service
                     Desk.
                   </p>
@@ -409,7 +415,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                 </div>
 
                 {invitados.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-slate-500">
+                  <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-slate-600">
                     Aún no invitas a nadie. Puedes hacerlo después desde Gestión de Accesos.
                   </p>
                 ) : (
@@ -420,7 +426,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                           <p className="truncate text-sm font-medium text-slate-800">
                             {invitado.nombre}
                           </p>
-                          <p className="text-xs text-slate-500">{invitado.correo}</p>
+                          <p className="text-xs text-slate-600">{invitado.correo}</p>
                         </div>
                         <Badge variant="info">{nombreRol(invitado.rol)}</Badge>
                       </li>
@@ -444,18 +450,18 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
 
                 <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="rounded-lg border border-border bg-slate-50 p-4">
-                    <dt className="text-xs font-medium uppercase text-slate-500">Departamentos</dt>
+                    <dt className="text-xs font-medium uppercase text-slate-600">Departamentos</dt>
                     <dd className="mt-1 text-2xl font-bold text-slate-800">
                       {departamentos.length}
                     </dd>
-                    <dd className="mt-1 text-xs text-slate-500">
+                    <dd className="mt-1 text-xs text-slate-600">
                       {departamentos.map((d) => d.nombre).join(', ') || 'Ninguno'}
                     </dd>
                   </div>
                   <div className="rounded-lg border border-border bg-slate-50 p-4">
-                    <dt className="text-xs font-medium uppercase text-slate-500">Invitaciones</dt>
+                    <dt className="text-xs font-medium uppercase text-slate-600">Invitaciones</dt>
                     <dd className="mt-1 text-2xl font-bold text-slate-800">{invitados.length}</dd>
-                    <dd className="mt-1 text-xs text-slate-500">
+                    <dd className="mt-1 text-xs text-slate-600">
                       {invitados.length > 0 ? 'Pendientes de activar' : 'Ninguna'}
                     </dd>
                   </div>

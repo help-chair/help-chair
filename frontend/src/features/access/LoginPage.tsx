@@ -107,7 +107,7 @@ export default function LoginPage({ onAuthenticated }: LoginPageProps) {
           </ul>
         </div>
 
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-600">
           Centro de Enseñanza Técnica Industrial · Equipo 2 (Accesos)
         </p>
       </section>
@@ -175,7 +175,7 @@ export default function LoginPage({ onAuthenticated }: LoginPageProps) {
                     disabled={bloqueada}
                     aria-label={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                     onClick={() => setVerPassword((current) => !current)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-400 transition-colors hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-600 transition-colors hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                   >
                     {verPassword ? (
                       <EyeOff size={16} aria-hidden="true" />

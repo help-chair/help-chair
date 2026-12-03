@@ -17,11 +17,30 @@ class CatalogItem(models.Model):
         return self.name
 
 
+class ChangeApproverConfig(models.Model):
+    """Aprobador por defecto configurado durante el onboarding de la empresa."""
+
+    default_approver_id = models.CharField(max_length=64, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Configuración de aprobador de cambios"
+
+    def __str__(self) -> str:
+        return self.default_approver_id or "Sin aprobador por defecto"
+
+    @classmethod
+    def get_default_approver_id(cls) -> str:
+        config = cls.objects.filter(pk=1).first() or cls.objects.order_by("-id").first()
+        return config.default_approver_id if config else ""
+
+
 class ServiceRequest(models.Model):
     class Status(models.TextChoices):
         NEW = "nuevo", "Nuevo"
         ASSIGNED = "asignado", "Asignado"
         IN_PROGRESS = "en_proceso", "En proceso"
+        IMPLEMENTED = "implementado", "Implementado"
         RESOLVED = "resuelto", "Resuelto"
         CLOSED = "cerrado", "Cerrado"
         REOPENED = "reabierto", "Reabierto"
@@ -40,7 +59,8 @@ class ServiceRequest(models.Model):
     TRANSITIONS = {
         Status.NEW: {Status.ASSIGNED, Status.CANCELLED},
         Status.ASSIGNED: {Status.IN_PROGRESS, Status.CANCELLED},
-        Status.IN_PROGRESS: {Status.RESOLVED, Status.CANCELLED},
+        Status.IN_PROGRESS: {Status.RESOLVED, Status.IMPLEMENTED, Status.CANCELLED},
+        Status.IMPLEMENTED: {Status.CLOSED, Status.REOPENED},
         Status.RESOLVED: {Status.CLOSED, Status.REOPENED},
         Status.REOPENED: {Status.ASSIGNED, Status.IN_PROGRESS},
         Status.CLOSED: set(),
@@ -100,14 +120,34 @@ class ServiceRequest(models.Model):
     def can_transition_to(self, next_status: str) -> bool:
         if next_status not in self.TRANSITIONS[self.status]:
             return False
+        if next_status == self.Status.IMPLEMENTED and not self.requires_approval:
+            return False
         if (
             self.requires_approval
-            and next_status in {self.Status.IN_PROGRESS, self.Status.RESOLVED}
+            and next_status
+            in {
+                self.Status.IN_PROGRESS,
+                self.Status.RESOLVED,
+                self.Status.IMPLEMENTED,
+            }
             and self.approval_status != self.ApprovalStatus.APPROVED
         ):
             return False
         return True
-
+    
+    def mark_implemented(self) -> None:
+        if self.request_type != self.RequestType.CHANGE:
+            raise ValueError(
+                "Solo las peticiones de tipo 'cambio' pueden marcarse como implementadas."
+            )
+        if self.approval_status != self.ApprovalStatus.APPROVED:
+            raise ValueError("El cambio debe estar aprobado antes de marcarse como implementado.")
+        if self.status != self.Status.IN_PROGRESS:
+            raise ValueError(
+                "El cambio debe estar en estado 'en_proceso' para marcarse como implementado."
+            )
+        self.status = self.Status.IMPLEMENTED
+        self.save(update_fields=["status", "updated_at"])
 
 class SatisfactionSurvey(models.Model):
     """Encuesta de satisfacción (CSAT) que responde el solicitante al cierre.

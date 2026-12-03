@@ -4,6 +4,41 @@ info:
   version: 1.0.0
   description: API del servicio requests (contrato en contracts/requests/).
 paths:
+  /api/requests/v1/configuracion-aprobador/:
+    get:
+      operationId: configuracion_aprobador_retrieve
+      tags:
+      - configuracion-aprobador
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeApproverConfig'
+          description: ''
+    put:
+      operationId: configuracion_aprobador_update
+      tags:
+      - configuracion-aprobador
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeApproverConfig'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeApproverConfig'
+          description: ''
+        '400':
+          description: Datos o parámetros de consulta inválidos.
   /api/requests/v1/peticiones/:
     get:
       operationId: peticiones_list
@@ -22,6 +57,7 @@ paths:
           - cancelado
           - cerrado
           - en_proceso
+          - implementado
           - nuevo
           - reabierto
           - resuelto
@@ -321,6 +357,33 @@ paths:
           description: Recurso no encontrado.
         '409':
           description: La petición ya tiene una encuesta respondida.
+  /api/requests/v1/peticiones/{id}/implementar/:
+    post:
+      operationId: peticiones_implementar_create
+      description: Marca un cambio aprobado en ejecución como implementado.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un Cadena UUID que identifique este service request.
+        required: true
+      tags:
+      - peticiones
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequest'
+          description: ''
+        '400':
+          description: Datos o parámetros de consulta inválidos.
+        '404':
+          description: Petición no encontrada.
   /api/requests/v1/peticiones/{id}/rechazar/:
     post:
       operationId: peticiones_rechazar_create
@@ -539,11 +602,29 @@ components:
       - creado_en
       - id
       - nombre
+    ChangeApproverConfig:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        aprobador_por_defecto_id:
+          type: string
+          maxLength: 64
+        actualizado_en:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - actualizado_en
+      - aprobador_por_defecto_id
+      - id
     EstadoEnum:
       enum:
       - nuevo
       - asignado
       - en_proceso
+      - implementado
       - resuelto
       - cerrado
       - reabierto
@@ -553,6 +634,7 @@ components:
         * `nuevo` - Nuevo
         * `asignado` - Asignado
         * `en_proceso` - En proceso
+        * `implementado` - Implementado
         * `resuelto` - Resuelto
         * `cerrado` - Cerrado
         * `reabierto` - Reabierto

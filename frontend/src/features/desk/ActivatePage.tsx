@@ -132,7 +132,7 @@ export default function ActivatePage() {
                     type="button"
                     aria-label={ver ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                     onClick={() => setVer((v) => !v)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-500 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-600 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {ver ? (
                       <EyeOff size={16} aria-hidden="true" />
@@ -183,7 +183,7 @@ export default function ActivatePage() {
 function Regla({ cumple, children }: { cumple: boolean; children: ReactNode }) {
   const Icono = cumple ? CheckCircle2 : Circle
   return (
-    <li className={cn('flex items-center gap-1.5', cumple ? 'text-emerald-700' : 'text-slate-500')}>
+    <li className={cn('flex items-center gap-1.5', cumple ? 'text-emerald-700' : 'text-slate-600')}>
       <Icono size={14} aria-hidden="true" />
       {children}
       <span className="sr-only">{cumple ? ' (cumplido)' : ' (pendiente)'}</span>

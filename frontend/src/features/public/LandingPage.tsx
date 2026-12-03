@@ -240,7 +240,7 @@ export default function LandingPage() {
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 text-primary">
                     <step.icon size={18} aria-hidden="true" />
                   </span>
-                  <span className="text-xs font-semibold text-slate-400">Paso {index + 1}</span>
+                  <span className="text-xs font-semibold text-slate-600">Paso {index + 1}</span>
                 </div>
                 <h3 className="text-base font-semibold text-slate-800">{step.title}</h3>
                 <p className="text-sm text-slate-600">{step.text}</p>
@@ -288,7 +288,7 @@ export default function LandingPage() {
           <dl className="grid grid-cols-3 gap-4">
             {FACTS.map((fact) => (
               <Card key={fact.label} className="flex flex-col-reverse p-5 text-center">
-                <dt className="mt-1 text-xs font-medium text-slate-500">{fact.label}</dt>
+                <dt className="mt-1 text-xs font-medium text-slate-600">{fact.label}</dt>
                 <dd className="text-3xl font-bold text-primary">{fact.value}</dd>
               </Card>
             ))}

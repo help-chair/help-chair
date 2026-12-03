@@ -93,7 +93,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
               className="p-5 flex items-center justify-between cursor-pointer hover:border-indigo-300 transition-all hover:shadow-md"
             >
               <div>
-                <p className="text-xs font-semibold uppercase text-slate-500">Eventos (24h)</p>
+                <p className="text-xs font-semibold uppercase text-slate-600">Eventos (24h)</p>
                 <p className="text-2xl font-bold text-slate-800 mt-1">128</p>
                 <p className="text-xs text-emerald-600 font-medium mt-1">94% auto-clasificados</p>
               </div>
@@ -108,11 +108,11 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
               className="p-5 flex items-center justify-between cursor-pointer hover:border-red-300 transition-all hover:shadow-md"
             >
               <div>
-                <p className="text-xs font-semibold uppercase text-slate-500">
+                <p className="text-xs font-semibold uppercase text-slate-600">
                   Incidencias Abiertas
                 </p>
                 <p className="text-2xl font-bold text-red-600 mt-1">4</p>
-                <p className="text-xs text-slate-500 mt-1">1 P1 Crítica activa</p>
+                <p className="text-xs text-slate-600 mt-1">1 P1 Crítica activa</p>
               </div>
               <div className="p-3 bg-red-50 text-red-600 rounded-lg">
                 <Flame size={24} />
@@ -127,7 +127,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
               className="p-5 flex items-center justify-between cursor-pointer hover:border-indigo-300 transition-all hover:shadow-md"
             >
               <div>
-                <p className="text-xs font-semibold uppercase text-slate-500">Mis Peticiones</p>
+                <p className="text-xs font-semibold uppercase text-slate-600">Mis Peticiones</p>
                 <p className="text-2xl font-bold text-slate-800 mt-1">3</p>
                 <p className="text-xs text-indigo-600 font-medium mt-1">En curso y revisión</p>
               </div>
@@ -142,11 +142,11 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
               className="p-5 flex items-center justify-between cursor-pointer hover:border-emerald-300 transition-all hover:shadow-md"
             >
               <div>
-                <p className="text-xs font-semibold uppercase text-slate-500">
+                <p className="text-xs font-semibold uppercase text-slate-600">
                   Base de Conocimiento
                 </p>
                 <p className="text-2xl font-bold text-emerald-600 mt-1">14 Guías</p>
-                <p className="text-xs text-slate-500 mt-1">Artículos de autoservicio</p>
+                <p className="text-xs text-slate-600 mt-1">Artículos de autoservicio</p>
               </div>
               <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
                 <BookOpen size={24} />
@@ -161,7 +161,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
           className="p-5 flex items-center justify-between cursor-pointer hover:border-purple-300 transition-all hover:shadow-md"
         >
           <div>
-            <p className="text-xs font-semibold uppercase text-slate-500">Peticiones de Servicio</p>
+            <p className="text-xs font-semibold uppercase text-slate-600">Peticiones de Servicio</p>
             <p className="text-2xl font-bold text-slate-800 mt-1">18</p>
             <p className="text-xs text-purple-600 font-medium mt-1">3 en aprobación</p>
           </div>
@@ -173,9 +173,9 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
         {/* Tarjeta 4: SLAs */}
         <Card className="p-5 flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase text-slate-500">Cumplimiento SLA</p>
+            <p className="text-xs font-semibold uppercase text-slate-600">Cumplimiento SLA</p>
             <p className="text-2xl font-bold text-emerald-600 mt-1">98.2%</p>
-            <p className="text-xs text-slate-500 mt-1">Meta mensual: 95.0%</p>
+            <p className="text-xs text-slate-600 mt-1">Meta mensual: 95.0%</p>
           </div>
           <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
             <CheckCircle2 size={24} />
@@ -194,7 +194,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
           <h4 className="font-semibold text-slate-900 text-sm uppercase tracking-wider">
             Microservicios del Stack
           </h4>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             Navega directamente a los submódulos autorizados para tu rol:
           </p>
           <div className="space-y-2">
@@ -207,7 +207,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                   <Activity size={18} className="text-blue-600" />
                   <span className="font-medium text-slate-800">Gestión de Eventos</span>
                 </div>
-                <ArrowRight size={16} className="text-slate-400" />
+                <ArrowRight size={16} className="text-slate-600" />
               </button>
             )}
 
@@ -220,7 +220,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                   <Flame size={18} className="text-red-600" />
                   <span className="font-medium text-slate-800">Gestión de Incidencias</span>
                 </div>
-                <ArrowRight size={16} className="text-slate-400" />
+                <ArrowRight size={16} className="text-slate-600" />
               </button>
             )}
 
@@ -233,7 +233,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                   <Inbox size={18} className="text-purple-600" />
                   <span className="font-medium text-slate-800">Gestión de Peticiones</span>
                 </div>
-                <ArrowRight size={16} className="text-slate-400" />
+                <ArrowRight size={16} className="text-slate-600" />
               </button>
             )}
 
@@ -246,7 +246,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                   <ShieldAlert size={18} className="text-amber-600" />
                   <span className="font-medium text-slate-800">Gestión de Problemas</span>
                 </div>
-                <ArrowRight size={16} className="text-slate-400" />
+                <ArrowRight size={16} className="text-slate-600" />
               </button>
             )}
 
@@ -259,7 +259,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                   <BookOpen size={18} className="text-emerald-600" />
                   <span className="font-medium text-slate-800">Base de Conocimiento</span>
                 </div>
-                <ArrowRight size={16} className="text-slate-400" />
+                <ArrowRight size={16} className="text-slate-600" />
               </button>
             )}
 
@@ -272,7 +272,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                   <KeyRound size={18} className="text-indigo-600" />
                   <span className="font-medium text-slate-800">Gestión de Accesos</span>
                 </div>
-                <ArrowRight size={16} className="text-slate-400" />
+                <ArrowRight size={16} className="text-slate-600" />
               </button>
             )}
           </div>
@@ -287,7 +287,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                   <h4 className="font-semibold text-slate-900 text-sm uppercase tracking-wider">
                     Eventos Recientes (Live Feed)
                   </h4>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     Últimas señales detectadas y clasificadas por el Gateway de Eventos
                   </p>
                 </div>
@@ -304,7 +304,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
               <EventosRecientes />
             </div>
 
-            <div className="pt-4 border-t border-border flex items-center justify-between text-xs text-slate-400">
+            <div className="pt-4 border-t border-border flex items-center justify-between text-xs text-slate-600">
               <span>Reglas ITIL v4 de clasificación activas</span>
               <span>Stack Namespace: K8s multiempresa</span>
             </div>
@@ -317,7 +317,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                   <h4 className="font-semibold text-slate-900 text-sm uppercase tracking-wider">
                     Centro de Ayuda y Artículos Frecuentes
                   </h4>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     Soluciones rápidas y guías paso a paso para empleados
                   </p>
                 </div>
@@ -344,7 +344,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                       ¿Cómo solicitar y configurar acceso a VPN para trabajo remoto?
                     </p>
                   </div>
-                  <ArrowRight size={16} className="text-slate-400 shrink-0" />
+                  <ArrowRight size={16} className="text-slate-600 shrink-0" />
                 </div>
 
                 <div
@@ -359,7 +359,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                       Guía para restablecer contraseña y activar verificación en dos pasos
                     </p>
                   </div>
-                  <ArrowRight size={16} className="text-slate-400 shrink-0" />
+                  <ArrowRight size={16} className="text-slate-600 shrink-0" />
                 </div>
 
                 <div
@@ -374,12 +374,12 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                       Solicitud de cambio de periféricos, teclado y monitor secundario
                     </p>
                   </div>
-                  <ArrowRight size={16} className="text-slate-400 shrink-0" />
+                  <ArrowRight size={16} className="text-slate-600 shrink-0" />
                 </div>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-border flex items-center justify-between text-xs text-slate-400">
+            <div className="pt-4 border-t border-border flex items-center justify-between text-xs text-slate-600">
               <span className="flex items-center gap-1.5">
                 <FileText size={14} /> Artículos verificados por el equipo de TI
               </span>
@@ -452,7 +452,7 @@ function EventosRecientes() {
       <div className="flex flex-col items-center justify-center rounded-lg border border-border p-6 text-center">
         <CheckCircle2 size={24} aria-hidden="true" className="mb-2 text-emerald-700" />
         <p className="text-sm font-semibold text-slate-800">Sin eventos recientes</p>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-600">
           Aquí aparecerán las señales que registre el monitor de Eventos.
         </p>
       </div>
@@ -468,7 +468,7 @@ function EventosRecientes() {
         >
           <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-slate-500">{hora(evt.last_seen_at)}</span>
+              <span className="text-xs text-slate-600">{hora(evt.last_seen_at)}</span>
               {evt.destination && (
                 <span className="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-medium border border-indigo-100">
                   {DESTINO_LABEL[evt.destination]}
@@ -477,7 +477,7 @@ function EventosRecientes() {
             </div>
             <p className="font-medium text-slate-800">{evt.title}</p>
           </div>
-          <span className="text-xs text-slate-500 shrink-0">{ESTADO_LABEL[evt.state]}</span>
+          <span className="text-xs text-slate-600 shrink-0">{ESTADO_LABEL[evt.state]}</span>
         </div>
       ))}
     </div>

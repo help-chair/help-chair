@@ -51,7 +51,7 @@ export function SubdomainClaim() {
             aria-describedby="landing-subdominio-estado"
             className="h-full min-w-0 flex-1 rounded-l-lg bg-transparent pl-4 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none"
           />
-          <span className="whitespace-nowrap pr-4 text-base text-slate-500">.{baseDomain}</span>
+          <span className="whitespace-nowrap pr-4 text-base text-slate-600">.{baseDomain}</span>
         </div>
         <Button type="submit" size="lg" disabled={blocked} className="shrink-0">
           Comenzar registro
@@ -65,12 +65,12 @@ export function SubdomainClaim() {
         className={cn(
           'flex min-h-5 items-center gap-1.5 text-xs font-medium',
           availability === 'ok' && 'text-emerald-700',
-          availability === 'checking' && 'text-slate-500',
+          availability === 'checking' && 'text-slate-600',
           (blocked || availability === 'error') && 'text-red-700',
         )}
       >
         {availability === 'idle' ? (
-          <span className="font-normal text-slate-500">
+          <span className="font-normal text-slate-600">
             Será la dirección de tu help desk. La podrás usar en cuanto termine el registro.
           </span>
         ) : (

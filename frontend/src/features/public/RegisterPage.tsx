@@ -184,7 +184,7 @@ export default function RegisterPage() {
                     setErrores((actual) => ({ ...actual, subdominio: undefined }))
                   }}
                 />
-                <span className="whitespace-nowrap text-sm text-slate-500">.{baseDomain}</span>
+                <span className="whitespace-nowrap text-sm text-slate-600">.{baseDomain}</span>
               </div>
               <p
                 id="subdominio-estado"
@@ -193,7 +193,7 @@ export default function RegisterPage() {
                 className={cn(
                   'text-xs',
                   availability === 'ok' && 'text-emerald-700',
-                  availability === 'checking' && 'text-slate-500',
+                  availability === 'checking' && 'text-slate-600',
                   (subdominioBloqueado || availability === 'error' || errores.subdominio) &&
                     'font-medium text-red-700',
                 )}

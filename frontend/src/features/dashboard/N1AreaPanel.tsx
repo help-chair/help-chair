@@ -25,7 +25,7 @@ export function N1AreaPanel({ onNavigate }: N1AreaPanelProps) {
             <h3 id="n1-panel-titulo" className="text-base font-semibold text-slate-900">
               Panel de Primera Línea (Agente N1)
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Cola de incidencias y peticiones de la mesa de ayuda.
             </p>
           </div>
@@ -39,31 +39,31 @@ export function N1AreaPanel({ onNavigate }: N1AreaPanelProps) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card className="p-5 bg-white border-border">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase text-slate-500">
+            <p className="text-xs font-semibold uppercase text-slate-600">
               Incidencias por Atender
             </p>
             <Flame size={18} className="text-red-600" />
           </div>
           <p className="text-2xl font-bold text-slate-800 mt-2">6 Activas</p>
-          <p className="text-xs text-slate-500 mt-1">1 sin clasificar</p>
+          <p className="text-xs text-slate-600 mt-1">1 sin clasificar</p>
         </Card>
 
         <Card className="p-5 bg-white border-border">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase text-slate-500">Peticiones por Aprobar</p>
+            <p className="text-xs font-semibold uppercase text-slate-600">Peticiones por Aprobar</p>
             <Inbox size={18} className="text-purple-600" />
           </div>
           <p className="text-2xl font-bold text-slate-800 mt-2">3 Pendientes</p>
-          <p className="text-xs text-slate-500 mt-1">2 en provisión</p>
+          <p className="text-xs text-slate-600 mt-1">2 en provisión</p>
         </Card>
 
         <Card className="p-5 bg-white border-border">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase text-slate-500">SLA por Vencer</p>
+            <p className="text-xs font-semibold uppercase text-slate-600">SLA por Vencer</p>
             <Timer size={18} className="text-amber-600" />
           </div>
           <p className="text-2xl font-bold text-slate-800 mt-2">1 Hoy</p>
-          <p className="text-xs text-slate-500 mt-1">Riesgo bajo en el resto</p>
+          <p className="text-xs text-slate-600 mt-1">Riesgo bajo en el resto</p>
         </Card>
       </div>
 

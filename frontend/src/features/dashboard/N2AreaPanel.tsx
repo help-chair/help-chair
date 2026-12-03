@@ -24,7 +24,7 @@ export function N2AreaPanel({ onNavigate }: N2AreaPanelProps) {
             <h3 id="n2-panel-titulo" className="text-base font-semibold text-slate-900">
               Panel de Área Operativa (Especialista N2)
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Incidentes escalados y problemas asignados a tu área de especialidad.
             </p>
           </div>
@@ -35,33 +35,33 @@ export function N2AreaPanel({ onNavigate }: N2AreaPanelProps) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card className="p-5 bg-white border-border">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase text-slate-500">
+            <p className="text-xs font-semibold uppercase text-slate-600">
               Incidentes Escalados N2
             </p>
             <Flame size={18} className="text-red-600" />
           </div>
           <p className="text-2xl font-bold text-slate-800 mt-2">2 Activos</p>
-          <p className="text-xs text-slate-500 mt-1">Requieren atención técnica especializada</p>
+          <p className="text-xs text-slate-600 mt-1">Requieren atención técnica especializada</p>
         </Card>
 
         <Card className="p-5 bg-white border-border">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase text-slate-500">
+            <p className="text-xs font-semibold uppercase text-slate-600">
               Investigación de Problemas
             </p>
             <AlertTriangle size={18} className="text-amber-600" />
           </div>
           <p className="text-2xl font-bold text-slate-800 mt-2">1 En Análisis</p>
-          <p className="text-xs text-slate-500 mt-1">Causa raíz pendiente de identificación</p>
+          <p className="text-xs text-slate-600 mt-1">Causa raíz pendiente de identificación</p>
         </Card>
 
         <Card className="p-5 bg-white border-border">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase text-slate-500">Servicios Afectados</p>
+            <p className="text-xs font-semibold uppercase text-slate-600">Servicios Afectados</p>
             <Layers size={18} className="text-indigo-600" />
           </div>
           <p className="text-2xl font-bold text-slate-800 mt-2">Sistemas & BD</p>
-          <p className="text-xs text-slate-500 mt-1">Componentes en monitoreo activo</p>
+          <p className="text-xs text-slate-600 mt-1">Componentes en monitoreo activo</p>
         </Card>
       </div>
 

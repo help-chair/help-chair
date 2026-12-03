@@ -123,3 +123,13 @@ tenant-create: ## Instala una empresa nueva (EMPRESA, SUBDOMINIO y entorno expl�
 
 tenant-create-check: ## Pruebas críticas del instalador manual, sin acceso a Kubernetes
 	uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover -s platform/deploy/cluster/tests -p test_tenant_create.py -v
+
+.PHONY: tenant-suspend tenant-resume tenant-suspend-check
+tenant-suspend: ## Suspende un stack (escala a 0): EMPRESA+AMBIENTE o NAMESPACE, KUBE_CONTEXT; DRY_RUN=1 solo muestra, CONFIRMAR=1 aplica
+	python3 platform/deploy/cluster/tenant_suspend.py suspend
+
+tenant-resume: ## Reactiva un stack suspendido (BD primero, luego apps); mismas variables que tenant-suspend
+	python3 platform/deploy/cluster/tenant_suspend.py resume
+
+tenant-suspend-check: ## Pruebas de suspensión y reactivación, sin clúster
+	python3 -m unittest discover -s platform/deploy/cluster/tests -p test_tenant_suspend.py -v

@@ -105,6 +105,8 @@ class Calculations(unittest.TestCase):
         self.assertEqual(
             [c["fits"] for c in budget.quota_checks(quotas, demand)], [False, True]
         )
+        quotas[0]["spec"]["hard"] = {"cpu": "100m"}
+        self.assertFalse(budget.quota_checks(quotas, demand)[0]["fits"])
 
 
 if __name__ == "__main__":

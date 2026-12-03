@@ -162,7 +162,10 @@ def quota_checks(documents, demand):
             continue
         if doc["spec"].get("scopes") or doc["spec"].get("scopeSelector"):
             raise ValueError("Cuota con scope no soportado")
-        for key, hard in doc["spec"]["hard"].items():
+        for source_key, hard in doc["spec"]["hard"].items():
+            key = {"cpu": "requests.cpu", "memory": "requests.memory"}.get(
+                source_key, source_key
+            )
             if key not in demand:
                 continue
             limit = (
@@ -173,7 +176,7 @@ def quota_checks(documents, demand):
             checks.append(
                 {
                     "quota": doc["metadata"]["name"],
-                    "resource": key,
+                    "resource": source_key,
                     "demand": demand[key],
                     "hard": limit,
                     "fits": demand[key] <= limit,

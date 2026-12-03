@@ -133,3 +133,7 @@ tenant-resume: ## Reactiva un stack suspendido (BD primero, luego apps); mismas 
 
 tenant-suspend-check: ## Pruebas de suspensión y reactivación, sin clúster
 	python3 -m unittest discover -s platform/deploy/cluster/tests -p test_tenant_suspend.py -v
+
+.PHONY: resource-check
+resource-check: ## Verifica inventario, colector y cuotas de testing/producción (requiere Helm)
+	uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover -s platform/deploy/resources -p 'test_*.py' -v

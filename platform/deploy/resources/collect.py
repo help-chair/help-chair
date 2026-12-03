@@ -114,6 +114,7 @@ def collect(kubectl, context, namespace="testing"):
         context,
         ["get", "--raw", f"/apis/metrics.k8s.io/v1beta1/namespaces/{namespace}/pods"],
     )
+    running_names = {p["name"] for p in result["pods"] if p["phase"] == "Running"}
     result["metrics"] = [
         {
             "name": p["metadata"]["name"],
@@ -128,10 +129,11 @@ def collect(kubectl, context, namespace="testing"):
             ],
         }
         for p in metrics["items"]
+        if p["metadata"]["name"] in running_names
     ]
-    result["metrics_coverage_complete"] = {
-        p["name"] for p in result["pods"] if p["phase"] == "Running"
-    } <= {p["name"] for p in result["metrics"]}
+    result["metrics_coverage_complete"] = running_names <= {
+        p["name"] for p in result["metrics"]
+    }
     pvcs = read(kubectl, context, ["get", "pvc", "-n", namespace, "-o", "json"])
     result["pvcs"] = [
         {

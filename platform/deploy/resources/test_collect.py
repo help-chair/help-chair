@@ -103,13 +103,15 @@ class Collector(unittest.TestCase):
             [],
             [],
             {"items": []},
-            {"items": []},
+            {"items": [{"metadata": {"name": "deleted-pod"}}]},
             {"items": []},
         ]
         with patch.object(collect, "read", side_effect=responses) as reader:
             result = collect.collect("kubectl", "authorized-fixture")
             self.assertNotIn("env", str(result))
             self.assertNotIn("synthetic", str(result))
+            self.assertEqual(result["metrics"], [])
+            self.assertFalse(result["metrics_coverage_complete"])
             self.assertEqual(reader.call_count, 7)
             self.assertIn("testing", reader.call_args.args[2])
             self.assertEqual(

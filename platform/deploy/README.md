@@ -28,6 +28,16 @@
 | [`cluster/`](cluster/README.md) | Crear y operar el clúster de testing | `scripts/00-gcp-create-vm.sh` |
 | [`helm/stack/`](helm/stack/README.md) | Desplegar el stack de una empresa; cómo agregar un servicio | `make helm-check` |
 
+Runbooks de operación
+
+- Despliegue y acceso a testing: [`docs/runbooks/deploy-testing.md`](../../docs/runbooks/deploy-testing.md)
+- Rollback de un despliegue: [`docs/runbooks/rollback.md`](../../docs/runbooks/rollback.md)
+- Qué hacer si la plataforma falla: [`docs/runbooks/falla-plataforma.md`](../../docs/runbooks/falla-plataforma.md)
+- Jenkins: [`docs/runbooks/jenkins.md`](../../docs/runbooks/jenkins.md)
+- Alta manual de empresa: [`docs/runbooks/alta-empresa.md`](../../docs/runbooks/alta-empresa.md)
+- Escalado de un stack: [`docs/runbooks/escalado.md`](../../docs/runbooks/escalado.md)
+- Suspender y reactivar un stack: [`docs/runbooks/suspension-reactivacion.md`](../../docs/runbooks/suspension-reactivacion.md)
+
 ### Comandos desde la raíz del repositorio
 
 | Comando | Qué hace |

@@ -99,6 +99,22 @@ Work **only inside this folder**. If you must change another one, open a separat
 
 No subas tu clave real al repositorio: el `.env` está ignorado por git.
 
+### Auditoría de dependencias
+
+Ejecuta `make audit` desde `services/events` para auditar el conjunto fijado de dependencias de
+ejecución y desarrollo (`requirements-dev.txt`) con `pip-audit`. El comando usa modo estricto,
+no ignora vulnerabilidades y devuelve un código distinto de cero si encuentra vulnerabilidades
+conocidas o no puede completar la auditoría.
+
+Si no tienes `make`, ejecuta el equivalente con `uv`:
+
+```bash
+uv run pip-audit --strict -r requirements-dev.txt
+```
+
+`pip-audit` forma parte del grupo de desarrollo y sus versiones se mantienen sincronizadas en
+`uv.lock` y `requirements-dev.txt`.
+
 Para validar JWT de Accesos, configura `JWT_PUBLIC_KEY` (PEM con saltos de línea escapados
 como `\n`) o `JWT_JWKS_URL`, pero no ambos. `JWT_ISSUER` debe coincidir con el emisor de
 Accesos, `JWT_ALGORITHM` con su algoritmo (por defecto `RS256`) y `EMPRESA_ID` con la empresa

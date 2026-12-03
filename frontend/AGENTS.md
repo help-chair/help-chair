@@ -190,5 +190,23 @@ Al terminar un issue del Kanban Frontend o una implementación nueva:
 
 Ayuda opcional: `node scripts/kanban.mjs <numero-de-issue>` imprime el estado actual del issue en el tablero y el comando `gh` exacto para moverlo (requiere `gh` autenticado).
 
+---
+
+## ✅ 12. Verificación obligatoria antes de abrir PR (CI)
+
+El workflow de publicación (`publish-images.yml` / `Makefile: lint`) falla si el código no cumple el formato de Prettier. Antes de hacer `commit`/`push` o abrir un PR en `frontend/`, ejecuta siempre:
+
+```bash
+cd frontend
+npm run format:check   # o: npx prettier --check <archivos-modificados>
+npm run lint
+npm run typecheck
+npm run test -- --run
+npm run build
+```
+
+Si `format:check` reporta diferencias, ejecuta `npm run format` (o `npx prettier --write <archivos>`) antes de subir tus cambios.
+
+
 
 

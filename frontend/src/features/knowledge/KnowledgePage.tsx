@@ -194,7 +194,7 @@ export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
                       ? `No encontramos artículos para «${consulta}»`
                       : 'No hay artículos con estos filtros'}
                 </p>
-                <p className="mb-4 text-sm text-slate-500">
+                <p className="mb-4 text-sm text-slate-600">
                   {modulo.articulos.length === 0
                     ? 'Los artículos que se escriban en services/knowledge aparecerán aquí.'
                     : 'Prueba con otras palabras o quita los filtros.'}
@@ -257,7 +257,7 @@ export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
               </CardHeader>
               <CardContent>
                 {borradores.length === 0 ? (
-                  <p className="text-sm text-slate-500">No hay borradores pendientes.</p>
+                  <p className="text-sm text-slate-600">No hay borradores pendientes.</p>
                 ) : (
                   <ul className="space-y-2">
                     {borradores.map((articulo) => (

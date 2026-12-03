@@ -565,4 +565,24 @@ describe('ProblemsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByRole('table', { name: 'Problemas registrados' })).toBeInTheDocument()
   })
+
+  it('muestra tarjetas en móvil/tablet (< 1024 px) en lugar de la tabla', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+
+    render(<ProblemsPage cargarDatos={cargarAlInstante} />)
+
+    expect(await screen.findByRole('list', { name: 'Problemas registrados' })).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Problemas registrados' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ver análisis de PRB-015' })).toBeInTheDocument()
+
+    vi.unstubAllGlobals()
+  })
 })

@@ -41,7 +41,7 @@ export function ArticleList({ articulos, onAbrir }: ArticleListProps) {
                 {articulo.resumen && (
                   <p className="mt-1 max-w-prose text-sm text-slate-600">{articulo.resumen}</p>
                 )}
-                <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                   <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
                     {nombreCategoria(articulo.categoria)}
                   </span>

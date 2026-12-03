@@ -99,6 +99,20 @@ Work **only inside this folder**. If you must change another one, open a separat
 
 No subas tu clave real al repositorio: el `.env` está ignorado por git.
 
+En producción, `DEBUG` debe ser `false` y `ALLOWED_HOSTS` debe contener una lista explícita de
+hosts permitidos; el servicio no arranca si la lista está vacía o contiene `*`. Para limitar las
+solicitudes se usan `DATA_UPLOAD_MAX_MEMORY_SIZE` (256 KiB por defecto), `EVENT_PAYLOAD_MAX_BYTES`
+(64 KiB) y `EVENT_MESSAGE_MAX_LENGTH` (10 000 caracteres). El gateway/despliegue debe aplicar el
+mismo límite de cuerpo HTTP o uno superior al del servicio.
+
+Para validar JWT de Accesos, configura `JWT_PUBLIC_KEY` (PEM con saltos de línea escapados
+como `\n`) o `JWT_JWKS_URL`, pero no ambos. `JWT_ISSUER` debe coincidir con el emisor de
+Accesos, `JWT_ALGORITHM` con su algoritmo (por defecto `RS256`) y `EMPRESA_ID` con la empresa
+del stack (vacío = no se compara). Qué operaciones piden JWT y con qué permiso está en
+[Autenticación y permisos](#autenticación-y-permisos-jwt-de-accesos).
+`EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY` elige la prioridad global de respaldo (por defecto
+`P3`); debe existir una `SlaPolicy` global para esa prioridad o la asignación falla con `422`.
+
 ### Auditoría de dependencias
 
 Ejecuta `make audit` desde `services/events` para auditar el conjunto fijado de dependencias de
@@ -115,13 +129,6 @@ uv run pip-audit --strict -r requirements-dev.txt
 `pip-audit` forma parte del grupo de desarrollo y sus versiones se mantienen sincronizadas en
 `uv.lock` y `requirements-dev.txt`.
 
-Para validar JWT de Accesos, configura `JWT_PUBLIC_KEY` (PEM con saltos de línea escapados
-como `\n`) o `JWT_JWKS_URL`, pero no ambos. `JWT_ISSUER` debe coincidir con el emisor de
-Accesos, `JWT_ALGORITHM` con su algoritmo (por defecto `RS256`) y `EMPRESA_ID` con la empresa
-del stack (vacío = no se compara). Qué operaciones piden JWT y con qué permiso está en
-[Autenticación y permisos](#autenticación-y-permisos-jwt-de-accesos).
-`EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY` elige la prioridad global de respaldo (por defecto
-`P3`); debe existir una `SlaPolicy` global para esa prioridad o la asignación falla con `422`.
 
 ### Autenticación y permisos (JWT de Accesos)
 

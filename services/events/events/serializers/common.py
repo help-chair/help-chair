@@ -1,3 +1,4 @@
+from django.conf import settings
 from rest_framework import serializers
 
 
@@ -101,6 +102,43 @@ REQUIRED_BY_COMPONENT = {
 def contract_required_postprocessing(result, generator, request, public):
     """Hook de drf-spectacular: alinea los `required` generados con los del contrato."""
     schemas = result.get("components", {}).get("schemas", {})
+    event_create_payload = schemas.get("EventCreate", {}).get("properties", {}).get("payload")
+    if event_create_payload is not None:
+        event_create_payload["description"] = (
+            f"Objeto JSON de hasta {settings.EVENT_PAYLOAD_MAX_BYTES} bytes "
+            "al serializarse como JSON UTF-8."
+        )
+        event_create_payload["x-maxSerializedBytes"] = settings.EVENT_PAYLOAD_MAX_BYTES
+
+    responses = result.setdefault("components", {}).setdefault("responses", {})
+    error_response_codes = {
+        "400": ("BadRequest", "Solicitud inválida"),
+        "405": ("MethodNotAllowed", "Método no permitido"),
+        "413": ("PayloadTooLarge", "Cuerpo de solicitud demasiado grande"),
+        "415": ("UnsupportedMediaType", "Tipo de contenido no soportado"),
+    }
+    for _code, (name, description) in error_response_codes.items():
+        responses[name] = {
+            "description": description,
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}},
+        }
+
+    for path_item in result.get("paths", {}).values():
+        for method, operation in path_item.items():
+            if method not in {"get", "post", "put", "patch", "delete"}:
+                continue
+            operation.setdefault("responses", {}).setdefault(
+                "405", {"$ref": "#/components/responses/MethodNotAllowed"}
+            )
+            if method in {"post", "put", "patch"}:
+                operation["x-maxRequestBodyBytes"] = settings.DATA_UPLOAD_MAX_MEMORY_SIZE
+                for code, (name, _) in error_response_codes.items():
+                    if code == "405":
+                        continue
+                    operation["responses"].setdefault(
+                        code, {"$ref": f"#/components/responses/{name}"}
+                    )
+
     for name, required in REQUIRED_BY_COMPONENT.items():
         if name in schemas:
             if required:

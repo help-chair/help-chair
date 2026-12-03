@@ -231,6 +231,48 @@ def test_issue_response_codes(generated_schema, path, method, expected_codes):
     assert expected_codes <= responses
 
 
+def test_standard_error_responses_match_contract(generated_schema, contract_schema):
+    standard_errors = {
+        "400": "BadRequest",
+        "405": "MethodNotAllowed",
+        "413": "PayloadTooLarge",
+        "415": "UnsupportedMediaType",
+    }
+
+    for path, path_item in generated_schema["paths"].items():
+        for method, operation in path_item.items():
+            if method not in {"get", "post", "put", "patch", "delete"}:
+                continue
+            expected_codes = {"405"}
+            if method in {"post", "put", "patch"}:
+                expected_codes.update({"400", "413", "415"})
+                assert operation["x-maxRequestBodyBytes"] == 262144
+                assert contract_schema["paths"][path][method]["x-maxRequestBodyBytes"] == 262144
+
+            contract_operation = contract_schema["paths"][path][method]
+            for code in expected_codes:
+                response_ref = f"#/components/responses/{standard_errors[code]}"
+                assert operation["responses"][code]["$ref"] == response_ref
+                assert contract_operation["responses"][code]["$ref"] == response_ref
+
+    for name in standard_errors.values():
+        for schema in (generated_schema, contract_schema):
+            error_schema = schema["components"]["responses"][name]["content"]["application/json"][
+                "schema"
+            ]
+            assert error_schema["$ref"] == "#/components/schemas/Error"
+
+
+def test_event_create_limits_match_contract(generated_schema, contract_schema):
+    generated = generated_schema["components"]["schemas"]["EventCreate"]["properties"]
+    contract = contract_schema["components"]["schemas"]["EventCreate"]["properties"]
+
+    assert generated["message"]["maxLength"] == contract["message"]["maxLength"] == 10000
+    for payload in (generated["payload"], contract["payload"]):
+        assert payload["x-maxSerializedBytes"] == 65536
+        assert "65536 bytes" in payload["description"]
+
+
 @pytest.mark.parametrize(
     "component",
     ["EventCreate", "EventRead", "EventListItem", "EventDetail", "EventPage", "Error"],

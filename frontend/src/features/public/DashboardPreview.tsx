@@ -60,7 +60,7 @@ export function DashboardPreview() {
             <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
           </div>
-          <div className="flex flex-1 items-center gap-1.5 truncate rounded-md bg-white px-3 py-1 text-xs text-slate-500">
+          <div className="flex flex-1 items-center gap-1.5 truncate rounded-md bg-white px-3 py-1 text-xs text-slate-600">
             <Lock size={11} className="shrink-0" />
             <span className="truncate">{host}</span>
           </div>
@@ -112,7 +112,7 @@ export function DashboardPreview() {
                   className="flex items-center justify-between gap-1 rounded-lg border border-slate-200 bg-white p-2"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-[9px] font-semibold uppercase text-slate-500">
+                    <p className="truncate text-[9px] font-semibold uppercase text-slate-600">
                       {kpi.label}
                     </p>
                     <p className={`text-base font-bold ${kpi.tone}`}>{kpi.value}</p>
@@ -131,7 +131,7 @@ export function DashboardPreview() {
               <ul className="divide-y divide-slate-100">
                 {EVENTS.map((event) => (
                   <li key={event.id} className="flex items-center gap-2 px-3 py-2">
-                    <span className="font-mono text-[10px] font-semibold text-slate-500">
+                    <span className="font-mono text-[10px] font-semibold text-slate-600">
                       {event.id}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-[11px] text-slate-700">

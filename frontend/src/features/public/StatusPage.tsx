@@ -300,7 +300,7 @@ export default function StatusPage({ id }: { id: string }) {
               {status?.status === 'active' && <Destino status={status} />}
 
               {status && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-slate-500">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-slate-600">
                   <span>
                     {actualizadoEn
                       ? `Última actualización ${hace(ahora - actualizadoEn)}`
@@ -342,7 +342,7 @@ function BarraDeAvance({ estado }: { estado: Estado }) {
   const avance = AVANCE[estado]
   return (
     <div className="space-y-1.5">
-      <div className="flex justify-between text-xs font-medium text-slate-500">
+      <div className="flex justify-between text-xs font-medium text-slate-600">
         <span>Avance</span>
         <span>{avance.porcentaje} %</span>
       </div>
@@ -396,7 +396,7 @@ function Progreso({ estado }: { estado: Estado }) {
               />
               <span
                 className={cn(
-                  paso === 'pendiente' ? 'text-slate-500' : 'font-medium text-slate-800',
+                  paso === 'pendiente' ? 'text-slate-600' : 'font-medium text-slate-800',
                   paso === 'fallo' && 'text-red-700',
                 )}
               >
@@ -419,7 +419,7 @@ function Progreso({ estado }: { estado: Estado }) {
 function Subpasos({ paso }: { paso: Paso }) {
   const terminado = paso === 'hecho'
   return (
-    <ul aria-label="Qué incluye este paso" className="ml-8 mt-2 space-y-1 text-xs text-slate-500">
+    <ul aria-label="Qué incluye este paso" className="ml-8 mt-2 space-y-1 text-xs text-slate-600">
       {SUBPASOS.map((subpaso) => (
         <li key={subpaso} className="flex items-center gap-2">
           {terminado ? (
@@ -432,7 +432,7 @@ function Subpasos({ paso }: { paso: Paso }) {
         </li>
       ))}
       {paso === 'actual' && (
-        <li className="pt-1 text-slate-500">Se hacen uno tras otro; te avisaremos al terminar.</li>
+        <li className="pt-1 text-slate-600">Se hacen uno tras otro; te avisaremos al terminar.</li>
       )}
     </ul>
   )
@@ -523,7 +523,7 @@ function Destino({ status }: { status: EstadoEmpresa }) {
       <a href={helpDesk} className={ctaClass}>
         Entrar a mi help desk
       </a>
-      <p className="text-xs text-slate-500">¿No llegó el correo? Revisa tu carpeta de spam.</p>
+      <p className="text-xs text-slate-600">¿No llegó el correo? Revisa tu carpeta de spam.</p>
     </div>
   )
 }

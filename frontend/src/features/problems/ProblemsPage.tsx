@@ -216,7 +216,7 @@ export function ProblemsPage({ cargarDatos }: ProblemsPageProps) {
             <h4 className="text-base font-semibold text-slate-800">
               Aún no hay problemas registrados
             </h4>
-            <p className="mb-4 text-sm text-slate-500">
+            <p className="mb-4 text-sm text-slate-600">
               ¿Una incidencia se repite? Registra un problema para encontrar su causa raíz.
             </p>
             <Button onClick={() => setDialogo({ tipo: 'nuevo' })}>Registrar problema</Button>

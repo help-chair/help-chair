@@ -1,3 +1,4 @@
+from django.core.exceptions import RequestDataTooBig
 from rest_framework import status
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.response import Response
@@ -27,6 +28,15 @@ def _flatten_errors(detail, prefix=""):
 
 def custom_exception_handler(exc, context):
     """Todos los errores salen como {code, detail, fields?} (contrato de Eventos)."""
+    if isinstance(exc, RequestDataTooBig):
+        return Response(
+            {
+                "code": "request_too_large",
+                "detail": "El cuerpo de la solicitud excede el límite.",
+            },
+            status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        )
+
     # Se importa aquí para no cargar los modelos al leer settings.py.
     from .services import EventConflict, TransitionValidationError
 

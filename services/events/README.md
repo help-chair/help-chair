@@ -99,6 +99,12 @@ Work **only inside this folder**. If you must change another one, open a separat
 
 No subas tu clave real al repositorio: el `.env` está ignorado por git.
 
+En producción, `DEBUG` debe ser `false` y `ALLOWED_HOSTS` debe contener una lista explícita de
+hosts permitidos; el servicio no arranca si la lista está vacía o contiene `*`. Para limitar las
+solicitudes se usan `DATA_UPLOAD_MAX_MEMORY_SIZE` (256 KiB por defecto), `EVENT_PAYLOAD_MAX_BYTES`
+(64 KiB) y `EVENT_MESSAGE_MAX_LENGTH` (10 000 caracteres). El gateway/despliegue debe aplicar el
+mismo límite de cuerpo HTTP o uno superior al del servicio.
+
 Para validar JWT de Accesos, configura `JWT_PUBLIC_KEY` (PEM con saltos de línea escapados
 como `\n`) o `JWT_JWKS_URL`, pero no ambos. `JWT_ISSUER` debe coincidir con el emisor de
 Accesos, `JWT_ALGORITHM` con su algoritmo (por defecto `RS256`) y `EMPRESA_ID` con la empresa

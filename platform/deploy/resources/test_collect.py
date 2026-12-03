@@ -97,12 +97,20 @@ class Collector(unittest.TestCase):
             },
             "status": {"phase": "Running"},
         }
-        responses = [{"items": []}, {"items": [pod]}, [], [], {"items": []}]
+        responses = [
+            {"items": []},
+            {"items": [pod]},
+            [],
+            [],
+            {"items": []},
+            {"items": []},
+            {"items": []},
+        ]
         with patch.object(collect, "read", side_effect=responses) as reader:
             result = collect.collect("kubectl", "authorized-fixture")
             self.assertNotIn("env", str(result))
             self.assertNotIn("synthetic", str(result))
-            self.assertEqual(reader.call_count, 5)
+            self.assertEqual(reader.call_count, 7)
             self.assertIn("testing", reader.call_args.args[2])
             self.assertEqual(
                 [call.args[2] for call in reader.call_args_list],
@@ -112,6 +120,12 @@ class Collector(unittest.TestCase):
                     ["top", "nodes", "--no-headers"],
                     ["top", "pods", "-n", "testing", "--containers", "--no-headers"],
                     ["get", "resourcequota", "-n", "testing", "-o", "json"],
+                    [
+                        "get",
+                        "--raw",
+                        "/apis/metrics.k8s.io/v1beta1/namespaces/testing/pods",
+                    ],
+                    ["get", "pvc", "-n", "testing", "-o", "json"],
                 ],
             )
         with (
@@ -123,6 +137,15 @@ class Collector(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "Lectura Kubernetes fallida"),
         ):
             collect.read("kubectl", "fixture", [])
+
+    def test_tenant_namespace_requires_testing_label_and_rejects_production(self):
+        with patch.object(collect, "read") as reader:
+            with self.assertRaises(ValueError):
+                collect.collect("kubectl", "fixture", "empresa-production")
+            reader.assert_not_called()
+        with patch.object(collect, "read", return_value={"metadata": {"labels": {}}}):
+            with self.assertRaises(ValueError):
+                collect.collect("kubectl", "fixture", "empresa-testing")
 
 
 if __name__ == "__main__":

@@ -55,7 +55,8 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
 {{- define "stack.appConfig" -}}
 {{- $root := .root -}}
 {{- $svc := .svc -}}
-{{- $cfg := dict "SERVICE_NAME" .name "PORT" (toString (int $svc.port)) "DEBUG" (toString $svc.debug) "LOG_LEVEL" $svc.logLevel "ALLOWED_HOSTS" $svc.allowedHosts "WEB_CONCURRENCY" (toString (int $svc.workers)) "TENANT_ID" $root.Values.global.tenantId "EMPRESA_ID" $root.Values.global.tenantId -}}
+{{- $hosts := printf "%s,%s" $svc.allowedHosts .name -}}
+{{- $cfg := dict "SERVICE_NAME" .name "PORT" (toString (int $svc.port)) "DEBUG" (toString $svc.debug) "LOG_LEVEL" $svc.logLevel "ALLOWED_HOSTS" $hosts "WEB_CONCURRENCY" (toString (int $svc.workers)) "TENANT_ID" $root.Values.global.tenantId "EMPRESA_ID" $root.Values.global.tenantId -}}
 {{- if $root.Values.broker.enabled -}}
 {{- $url := default "nats://broker:4222" $root.Values.broker.url -}}
 {{- if $root.Values.broker.tls.enabled -}}

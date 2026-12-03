@@ -40,6 +40,8 @@ El chart inyecta `PROVISIONER_TOKEN` exclusivamente a Accesos mediante la refere
 `access-provisioner/PASSWORD`. #349 genera ese Secret para el alta nueva y conserva
 su valor en reintentos; nunca se declara un token literal en values. Las sondas
 usan el Host de la empresa, incluido en `ALLOWED_HOSTS`, sin depender de la IP del pod.
+El ConfigMap añade también el nombre DNS del propio servicio a sus hosts válidos
+para las consultas internas (por ejemplo, JWKS a Accesos), sin permitir `*`.
 
 Para repetir únicamente la invitación tras un fallo SMTP, conservar `EMPRESA`,
 `AMBIENTE`, `KUBE_CONTEXT`, `REQUEST_ID` y ambas fuentes y ejecutar:

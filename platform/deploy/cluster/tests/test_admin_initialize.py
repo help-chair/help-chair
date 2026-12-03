@@ -149,6 +149,10 @@ class AdminTests(unittest.TestCase):
         for doc in docs:
             if doc["kind"] == "ConfigMap" and "WEB_CONCURRENCY" in doc.get("data", {}):
                 self.assertGreater(int(doc["data"]["WEB_CONCURRENCY"]), 0)
+                self.assertIn(
+                    doc["metadata"]["name"].removesuffix("-config"),
+                    doc["data"]["ALLOWED_HOSTS"].split(","),
+                )
             if doc["kind"] != "Deployment":
                 continue
             app = next(

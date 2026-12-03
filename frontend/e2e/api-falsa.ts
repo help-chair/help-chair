@@ -3,8 +3,9 @@ import type { Page, Route } from '@playwright/test'
 /**
  * API simulada para correr el camino feliz en local, sin backends (modo sin `E2E_BASE_URL`).
  * Responde dentro del navegador con `page.route`, con la forma de los contratos:
- * contracts/access (login), contracts/events (lista) y contracts/incidents (alta, lista y cambios,
- * con las transiciones de estado de services/incidents/incidents/models.py).
+ * contracts/access (login), contracts/events (lista), contracts/incidents (alta, lista y cambios,
+ * con las transiciones de estado de services/incidents/incidents/models.py) y contracts/requests
+ * (alta, lista, cambio de estado y encuesta, con las reglas de services/requests/peticiones).
  * Contra el ambiente de testing NO se usa: ahí responden los servicios reales.
  */
 
@@ -62,6 +63,43 @@ function prioridad(impact: Incidente['impact'], urgency: Incidente['urgency']) {
   return (['P1', 'P2', 'P3', 'P4', 'P4'] as const)[PESO[impact] + PESO[urgency]]
 }
 
+// --- Peticiones (contracts/requests/openapi.yaml) ---
+
+type EstadoPeticion =
+  'nuevo' | 'asignado' | 'en_proceso' | 'resuelto' | 'cerrado' | 'reabierto' | 'cancelado'
+
+interface Peticion {
+  id: string
+  tipo: 'servicio' | 'cambio'
+  servicio: number
+  titulo: string
+  descripcion: string
+  estado: EstadoPeticion
+  estado_aprobacion: 'no_requerida' | 'pendiente' | 'aprobado' | 'rechazado'
+  aprobador_id: string
+  aprobada_en: string | null
+  motivo_rechazo: string
+  solicitante_id: string
+  asignado_a_id: string
+  evento_id: string
+  motivo_cancelacion: string
+  creada: string
+  actualizada: string
+  cerrada_en: string | null
+  encuesta: { calificacion: number; comentario: string; respondida_en: string } | null
+}
+
+/** Mismas transiciones que `ServiceRequest.TRANSITIONS` en services/requests. */
+const TRANSICIONES_PETICION: Record<EstadoPeticion, EstadoPeticion[]> = {
+  nuevo: ['asignado', 'cancelado'],
+  asignado: ['en_proceso', 'cancelado'],
+  en_proceso: ['resuelto', 'cancelado'],
+  resuelto: ['cerrado', 'reabierto'],
+  reabierto: ['asignado', 'en_proceso'],
+  cerrado: [],
+  cancelado: [],
+}
+
 function json(route: Route, cuerpo: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(cuerpo) })
 }
@@ -70,6 +108,7 @@ function json(route: Route, cuerpo: unknown, status = 200) {
 export async function usarApiFalsa(page: Page) {
   const incidentes: Incidente[] = []
   let siguienteId = 1
+  const peticiones: Peticion[] = []
 
   // Solo rutas que EMPIEZAN con /api/: Vite también sirve módulos como /src/api/client.ts.
   await page.route(
@@ -182,6 +221,93 @@ export async function usarApiFalsa(page: Page) {
           ...(estado === 'cerrado' && { closed_at: ahora }),
         })
         return json(route, actual)
+      }
+
+      // --- Peticiones ---
+      if (ruta === '/api/requests/v1/peticiones/') {
+        if (metodo === 'GET') {
+          const solicitante = new URL(request.url()).searchParams.get('solicitante_id')
+          return json(
+            route,
+            solicitante ? peticiones.filter((p) => p.solicitante_id === solicitante) : peticiones,
+          )
+        }
+        if (metodo === 'POST' && cuerpo) {
+          if (!cuerpo.servicio || !cuerpo.titulo || !cuerpo.solicitante_id) {
+            return json(route, { detail: 'Faltan servicio, titulo o solicitante_id.' }, 400)
+          }
+          const ahora = new Date().toISOString()
+          const tipo = cuerpo.tipo === 'cambio' ? 'cambio' : 'servicio'
+          const nueva: Peticion = {
+            id: crypto.randomUUID(),
+            tipo,
+            servicio: Number(cuerpo.servicio),
+            titulo: String(cuerpo.titulo),
+            descripcion: String(cuerpo.descripcion ?? ''),
+            estado: 'nuevo',
+            estado_aprobacion: tipo === 'cambio' ? 'pendiente' : 'no_requerida',
+            aprobador_id: '',
+            aprobada_en: null,
+            motivo_rechazo: '',
+            solicitante_id: String(cuerpo.solicitante_id),
+            asignado_a_id: '',
+            evento_id: '',
+            motivo_cancelacion: '',
+            creada: ahora,
+            actualizada: ahora,
+            cerrada_en: null,
+            encuesta: null,
+          }
+          peticiones.unshift(nueva)
+          return json(route, nueva, 201)
+        }
+      }
+      const accion = /^\/api\/requests\/v1\/peticiones\/([0-9a-f-]+)\/(?:([a-z-]+)\/)?$/.exec(ruta)
+      const peticion = accion ? peticiones.find((p) => p.id === accion[1]) : undefined
+      if (accion && !peticion) return json(route, { detail: 'No encontrado.' }, 404)
+      if (peticion && metodo === 'GET' && !accion?.[2]) return json(route, peticion)
+      if (peticion && metodo === 'POST' && accion?.[2] === 'cambiar-estado' && cuerpo) {
+        const estado = cuerpo.estado as EstadoPeticion
+        if (!TRANSICIONES_PETICION[peticion.estado].includes(estado)) {
+          return json(
+            route,
+            { detail: `No se puede pasar de ${peticion.estado} a ${estado}.` },
+            400,
+          )
+        }
+        if (estado === 'cancelado' && !cuerpo.motivo_cancelacion) {
+          return json(route, { motivo_cancelacion: ['Es obligatorio al cancelar.'] }, 400)
+        }
+        const ahora = new Date().toISOString()
+        Object.assign(peticion, {
+          estado,
+          actualizada: ahora,
+          ...(estado === 'cancelado' && { motivo_cancelacion: String(cuerpo.motivo_cancelacion) }),
+          ...(estado === 'cerrado' && { cerrada_en: ahora }),
+        })
+        return json(route, peticion)
+      }
+      if (peticion && metodo === 'POST' && accion?.[2] === 'encuesta' && cuerpo) {
+        if (peticion.estado !== 'resuelto' && peticion.estado !== 'cerrado') {
+          return json(
+            route,
+            { detail: 'Solo se puede calificar una petición resuelta o cerrada.' },
+            400,
+          )
+        }
+        if (peticion.encuesta) {
+          return json(route, { detail: 'Esta petición ya tiene una encuesta respondida.' }, 409)
+        }
+        const ahora = new Date().toISOString()
+        peticion.encuesta = {
+          calificacion: Number(cuerpo.calificacion),
+          comentario: String(cuerpo.comentario ?? ''),
+          respondida_en: ahora,
+        }
+        if (peticion.estado === 'resuelto') {
+          Object.assign(peticion, { estado: 'cerrado', cerrada_en: ahora, actualizada: ahora })
+        }
+        return json(route, peticion.encuesta, 201)
       }
 
       // Cualquier otra ruta: 404 con el formato de Django REST Framework.

@@ -107,6 +107,13 @@ testing-images: ## Construye y publica las imágenes en GHCR (GHCR_USER, GHCR_TO
 	  $(MAKE) -C services/$$s build TAG=$$tag && podman push ghcr.io/help-chair/hc-$$s:$$tag || exit 1; done
 
 .PHONY: tenant-provision tenant-provision-check
+.PHONY: tenant-admin-initialize tenant-admin-check
+tenant-admin-initialize: ## Invita al administrador mediante fuentes privadas
+	uv run --no-project --quiet --with pyyaml==6.0.2 python platform/deploy/cluster/admin_initialize.py
+
+tenant-admin-check: ## Pruebas críticas del administrador y correo
+	uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover -s platform/deploy/cluster/tests -p test_admin_initialize.py -v
+
 tenant-provision: ## Aprovisiona una solicitud verificada (ver runbook; dependencias #351/#359)
 	uv run --no-project --quiet --with pyyaml==6.0.2 python platform/deploy/cluster/tenant_provision.py
 

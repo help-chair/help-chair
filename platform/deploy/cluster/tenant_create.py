@@ -77,10 +77,16 @@ def overrides(args, host):
         },
         "ingress": {"enabled": True, "host": host},
         "secrets": {"create": False},
-        "defaults": {"externalRuntimeSecret": True, "migrate": True},
+        "defaults": {
+            "externalRuntimeSecret": True,
+            "migrate": True,
+            "allowedHosts": host + ",localhost,127.0.0.1",
+            "probes": {"host": host},
+        },
         "seed": {"enabled": False},
         "networkPolicy": {"enabled": True},
         "quota": {"enabled": True},
+        "adminActivation": {"enabled": getattr(args, "initialize_admin", False)},
     }
 
 
@@ -328,6 +334,11 @@ def main():
         "--plan-only",
         action="store_true",
         default=os.environ.get("TENANT_PLAN_ONLY") == "1",
+    )
+    parser.add_argument(
+        "--initialize-admin",
+        action="store_true",
+        default=os.environ.get("INITIALIZE_ADMIN") == "1",
     )
     args = parser.parse_args()
     try:

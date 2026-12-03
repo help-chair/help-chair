@@ -129,7 +129,17 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
       name: access-jwt
       key: JWT_PRIVATE_KEY
 {{- end }}
+{{- if and (eq .name "access") .root.Values.adminActivation.enabled }}
+- name: PROVISIONER_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: access-provisioner
+      key: PASSWORD
+{{- end }}
 {{- range (.svc.secretEnv | default list) }}
+{{- if and $.root.Values.adminActivation.enabled (eq .name "PROVISIONER_TOKEN") }}
+{{- fail "PROVISIONER_TOKEN se administra con adminActivation cuando está habilitado" }}
+{{- end }}
 {{- if has .name (list "SECRET_KEY" "DATABASE_URL" "POSTGRES_PASSWORD" "JWT_PRIVATE_KEY" "SERVICE_ACCOUNT_PASSWORD") }}
 {{- fail "secretEnv no debe duplicar las variables reservadas del chart" }}
 {{- end }}

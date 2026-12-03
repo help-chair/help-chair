@@ -344,9 +344,14 @@ def execute(args):
             )
         lease = lock(cluster, expected, str(uuid.uuid4()))
         try:
-            return Provisioner(args, cluster, digest, host, started).run(
+            result = Provisioner(args, cluster, digest, host, started).run(
                 docs, refs, values
             )
+            if getattr(args, "initialize_admin", False):
+                from admin_initialize import initialize_locked
+
+                result["admin"] = initialize_locked(cluster, args)
+            return result
         finally:
             unlock(cluster, lease)
 
@@ -366,6 +371,8 @@ def main():
         ("notify-url", "DIRECTORY_NOTIFY_URL"),
         ("notify-token-file", "DIRECTORY_NOTIFY_TOKEN_FILE"),
         ("notify-ca", "DIRECTORY_NOTIFY_CA"),
+        ("admin-request-file", "ADMIN_REQUEST_FILE"),
+        ("admin-smtp-file", "ADMIN_SMTP_FILE"),
     ):
         parser.add_argument("--" + key, default=os.environ.get(variable))
     for key, variable in (
@@ -373,6 +380,7 @@ def main():
         ("retry", "RETRY"),
         ("plan-only", "TENANT_PLAN_ONLY"),
         ("allow-local-notify", "ALLOW_LOCAL_NOTIFY"),
+        ("initialize-admin", "INITIALIZE_ADMIN"),
     ):
         parser.add_argument(
             "--" + key, action="store_true", default=os.environ.get(variable) == "1"

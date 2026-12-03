@@ -15,6 +15,14 @@ environ.Env.read_env(BASE_DIR / ".env")
 SERVICE_NAME = env("SERVICE_NAME", default="events")
 DEBUG = env.bool("DEBUG", default=False)
 
+
+def validate_production_hosts(debug, allowed_hosts):
+    if not debug and (not allowed_hosts or "*" in allowed_hosts):
+        raise ImproperlyConfigured(
+            "ALLOWED_HOSTS debe contener hosts explícitos cuando DEBUG=False."
+        )
+
+
 SECRET_KEY = env("SECRET_KEY", default="")
 if not SECRET_KEY:
     if DEBUG or "pytest" in sys.modules:
@@ -24,6 +32,14 @@ if not SECRET_KEY:
 
 # El gateway de Plataforma es quien filtra el dominio; en K8s las sondas usan la IP del pod.
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["*"])
+if "pytest" not in sys.modules:
+    validate_production_hosts(DEBUG, ALLOWED_HOSTS)
+
+DATA_UPLOAD_MAX_MEMORY_SIZE = env.int("DATA_UPLOAD_MAX_MEMORY_SIZE", default=262144)
+EVENT_PAYLOAD_MAX_BYTES = env.int("EVENT_PAYLOAD_MAX_BYTES", default=65536)
+EVENT_MESSAGE_MAX_LENGTH = env.int("EVENT_MESSAGE_MAX_LENGTH", default=10000)
+if min(DATA_UPLOAD_MAX_MEMORY_SIZE, EVENT_PAYLOAD_MAX_BYTES, EVENT_MESSAGE_MAX_LENGTH) <= 0:
+    raise ImproperlyConfigured("Los límites de tamaño de Events deben ser mayores que cero.")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -39,6 +55,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.middleware.APIErrorResponseMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

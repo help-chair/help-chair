@@ -27,6 +27,9 @@ def test_events_api_conforms_to_v1_1_contract(case):
         # Optional foreign keys need pre-existing catalog rows, so use their absent values.
         case.body.pop("service_code", None)
         case.body.pop("source_name", None)
+        # The byte-size extension is not a standard OpenAPI constraint understood by Schemathesis.
+        if "payload" in case.body:
+            case.body["payload"] = {}
 
     # JWT behavior is covered by targeted tests; this in-process check allows public and
     # documented unauthenticated responses for protected operations.

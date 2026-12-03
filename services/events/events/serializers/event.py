@@ -1,3 +1,6 @@
+import json
+
+from django.conf import settings
 from rest_framework import serializers
 
 from ..models import (
@@ -65,7 +68,7 @@ class BusinessServiceSerializer(serializers.ModelSerializer):
 class EventCreateSerializer(serializers.Serializer):
     origin = serializers.ChoiceField(choices=EventOrigin.choices, required=True)
     title = serializers.CharField(min_length=1, max_length=200)
-    message = serializers.CharField(min_length=1)
+    message = serializers.CharField(min_length=1, max_length=settings.EVENT_MESSAGE_MAX_LENGTH)
     event_type = serializers.ChoiceField(choices=EventType.choices, required=False)
     category = serializers.ChoiceField(choices=EventCategory.choices, required=False)
     service_code = serializers.SlugRelatedField(
@@ -88,6 +91,14 @@ class EventCreateSerializer(serializers.Serializer):
     payload = serializers.DictField(default=dict)
     occurred_at = serializers.DateTimeField(required=False)
     ingestion_key = serializers.CharField(max_length=100, min_length=1, required=False)
+
+    def validate_payload(self, value):
+        payload_size = len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+        if payload_size > settings.EVENT_PAYLOAD_MAX_BYTES:
+            raise serializers.ValidationError(
+                f"No puede superar {settings.EVENT_PAYLOAD_MAX_BYTES} bytes."
+            )
+        return value
 
 
 class EventReadSerializer(serializers.ModelSerializer):

@@ -10,3 +10,7 @@ urlpatterns = [
     path("api/v1/", include("events.urls")),
     path("api/events/v1/", include("events.urls", namespace="events-gateway")),
 ]
+
+handler400 = "config.errors.bad_request"
+handler404 = "config.errors.page_not_found"
+handler500 = "config.errors.server_error"

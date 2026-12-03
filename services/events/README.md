@@ -113,6 +113,23 @@ del stack (vacío = no se compara). Qué operaciones piden JWT y con qué permis
 `EVENTS_DEFAULT_ASSIGNMENT_SLA_PRIORITY` elige la prioridad global de respaldo (por defecto
 `P3`); debe existir una `SlaPolicy` global para esa prioridad o la asignación falla con `422`.
 
+### Auditoría de dependencias
+
+Ejecuta `make audit` desde `services/events` para auditar el conjunto fijado de dependencias de
+ejecución y desarrollo (`requirements-dev.txt`) con `pip-audit`. El comando usa modo estricto,
+no ignora vulnerabilidades y devuelve un código distinto de cero si encuentra vulnerabilidades
+conocidas o no puede completar la auditoría.
+
+Si no tienes `make`, ejecuta el equivalente con `uv`:
+
+```bash
+uv run pip-audit --strict -r requirements-dev.txt
+```
+
+`pip-audit` forma parte del grupo de desarrollo y sus versiones se mantienen sincronizadas en
+`uv.lock` y `requirements-dev.txt`.
+
+
 ### Autenticación y permisos (JWT de Accesos)
 
 Eventos no tiene tabla de usuarios: identifica a quien llama con el JWT que emite Accesos y lo

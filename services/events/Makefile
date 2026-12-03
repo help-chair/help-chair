@@ -10,22 +10,25 @@ EVENTS_URL 	?= http://127.0.0.1:8001
 ifeq ($(OS),Windows_NT)
   MODE      := venv+pip
   PYTHON    := .venv/Scripts/python.exe
+  PIP_AUDIT := .venv/Scripts/pip-audit.exe
   SETUP     := py -3.12 -m venv .venv && .venv/Scripts/python.exe -m pip install -q -r requirements-dev.txt
 else
   ifneq ($(shell command -v uv 2>/dev/null),)
     MODE      := uv
 		RUN				:= uv run
     PYTHON    := uv run python
+    PIP_AUDIT := uv run pip-audit
     SETUP     := uv sync
   else
     MODE      := venv+pip
     PYTHON    := .venv/bin/python
+    PIP_AUDIT := .venv/bin/pip-audit
     SETUP     := python3 -m venv .venv && .venv/bin/python -m pip install -q -r requirements-dev.txt
   endif
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help setup run migrate makemigrations test lint format build seed openapi contracts-check \
+.PHONY: help setup run migrate makemigrations test audit lint format build seed openapi contracts-check \
 				lock clean worker test-integration smoke test-e2e smoke-k8s
 
 help: ## Muestra esta ayuda
@@ -52,6 +55,9 @@ makemigrations: ## Genera migraciones
 
 test: ## Ejecuta pruebas con cobertura
 	$(PYTHON) -m pytest
+
+audit: ## Audita dependencias fijadas con pip-audit
+	$(PIP_AUDIT) --strict -r requirements-dev.txt
 
 lint: ## ruff: estilo y formato (sin modificar)
 	$(PYTHON) -m ruff check .

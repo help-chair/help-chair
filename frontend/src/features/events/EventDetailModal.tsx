@@ -1,47 +1,158 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { BookOpen, CheckCircle2, History, SlidersHorizontal, X, XCircle } from 'lucide-react'
 import { mensajeDeError } from '@/api/client'
+import {
+  actualizarEvento,
+  listarHistorialEvento,
+  obtenerTransicionesPermitidas,
+  responderEncuestaKb,
+  transicionarEvento,
+} from '@/api/events'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Field, Input, Select } from '@/components/ui/form'
 import { cargarDetalleEvento } from './api'
 import {
+  ACTOR_LABEL,
+  CAMBIO_HISTORIAL_LABEL,
   CATEGORIA_LABEL,
   CIERRE_LABEL,
   DESTINO_LABEL,
   ESTADO_LABEL,
   IMPACTO_URGENCIA_LABEL,
   IMPORTANCIA_SERVICIO_LABEL,
+  KB_RESPUESTA_LABEL,
   TIPO_BADGE,
   TIPO_LABEL,
   fechaHora,
 } from './data'
-import type { EventDetail } from './types'
+import type {
+  ClosureCode,
+  EventCategory,
+  EventDetail,
+  EventHistoryEntry,
+  EventState,
+  EventUpdate,
+  Impact,
+  Urgency,
+} from './types'
 
 interface EventDetailModalProps {
   eventId: string
   onClose: () => void
+  /** Habilita acciones de triage (`PATCH /events/{id}`) y transiciones (`POST /transitions`). */
+  puedeGestionar?: boolean
+  /** `sub` del usuario autenticado para permitir responder la encuesta KB si reportó el evento. */
+  usuarioId?: string
+  /** Se invoca tras mutar el evento (triage, transición o encuesta KB) para refrescar el listado. */
+  onActualizado?: () => void
 }
 
-export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
+const CATEGORIAS = Object.keys(CATEGORIA_LABEL) as EventCategory[]
+const IMPACTOS: Impact[] = ['HIGH', 'MEDIUM', 'LOW']
+const CODIGOS_CIERRE = Object.keys(CIERRE_LABEL) as ClosureCode[]
+
+export function EventDetailModal({
+  eventId,
+  onClose,
+  puedeGestionar = false,
+  usuarioId,
+  onActualizado,
+}: EventDetailModalProps) {
   const [detalle, setDetalle] = useState<EventDetail | null>(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
+  const [historial, setHistorial] = useState<EventHistoryEntry[]>([])
+  const [transicionesPermitidas, setTransicionesPermitidas] = useState<EventState[]>([])
+
+  // Formulario de triage (PATCH /events/{id})
+  const [categoria, setCategoria] = useState<EventCategory>('GENERAL')
+  const [impacto, setImpacto] = useState<Impact | ''>('')
+  const [urgencia, setUrgencia] = useState<Urgency | ''>('')
+  const [asignadoA, setAsignadoA] = useState('')
+  const [grupoAsignado, setGrupoAsignado] = useState('')
+  const [notaTriage, setNotaTriage] = useState('')
+  const [guardandoTriage, setGuardandoTriage] = useState(false)
+
+  // Formulario de transición (POST /events/{id}/transitions)
+  const [estadoDestino, setEstadoDestino] = useState<EventState | ''>('')
+  const [motivoTransicion, setMotivoTransicion] = useState('')
+  const [codigoCierre, setCodigoCierre] = useState<ClosureCode | ''>('')
+  const [aplicandoTransicion, setAplicandoTransicion] = useState(false)
+
+  // Encuesta KB (POST /events/{id}/kb-survey)
+  const [enviandoEncuesta, setEnviandoEncuesta] = useState(false)
+
+  // Mensajes de acción
+  const [mensajeExito, setMensajeExito] = useState('')
+  const [errorAccion, setErrorAccion] = useState('')
+
   const dialogRef = useRef<HTMLDivElement>(null)
+  const idCategoria = useId()
+  const idImpacto = useId()
+  const idUrgencia = useId()
+  const idAsignado = useId()
+  const idGrupo = useId()
+  const idNota = useId()
+  const idDestino = useId()
+  const idMotivo = useId()
+  const idCierre = useId()
+
+  const sincronizarFormularios = useCallback((data: EventDetail) => {
+    setCategoria(data.category)
+    setImpacto(data.impact ?? '')
+    setUrgencia(data.urgency ?? '')
+    setAsignadoA(data.assigned_to_ref ?? '')
+    setGrupoAsignado(data.assigned_group_ref ?? '')
+    setNotaTriage('')
+  }, [])
+
+  const cargarSecundarios = useCallback(async () => {
+    const promesas: Promise<void>[] = [
+      listarHistorialEvento(eventId, { limit: 20 })
+        .then((pagina) => {
+          if (Array.isArray(pagina?.results)) setHistorial(pagina.results)
+        })
+        .catch(() => {
+          // El historial es complementario; si no responde, no bloquea el detalle.
+        }),
+    ]
+    if (puedeGestionar) {
+      promesas.push(
+        obtenerTransicionesPermitidas(eventId)
+          .then((res) => {
+            if (Array.isArray(res?.allowed)) {
+              setTransicionesPermitidas(res.allowed)
+              setEstadoDestino(res.allowed[0] ?? '')
+            }
+          })
+          .catch(() => {
+            setTransicionesPermitidas([])
+            setEstadoDestino('')
+          }),
+      )
+    }
+    await Promise.all(promesas)
+  }, [eventId, puedeGestionar])
 
   const cargar = useCallback(() => {
     setCargando(true)
     setError('')
+    setMensajeExito('')
+    setErrorAccion('')
     cargarDetalleEvento(eventId).then(
       (data) => {
         setDetalle(data)
+        sincronizarFormularios(data)
         setCargando(false)
+        void cargarSecundarios()
       },
       (err: unknown) => {
         setError(mensajeDeError(err, 'No se pudo cargar el detalle del evento.'))
         setCargando(false)
       },
     )
-  }, [eventId])
+  }, [eventId, sincronizarFormularios, cargarSecundarios])
 
   useEffect(() => {
     cargar()
@@ -83,7 +194,100 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
     }
   }, [onClose])
 
+  async function guardarTriage(e: React.FormEvent) {
+    e.preventDefault()
+    if (!detalle) return
+    setErrorAccion('')
+    setMensajeExito('')
+
+    const cambios: EventUpdate = {}
+    if (categoria !== detalle.category) cambios.category = categoria
+    if (impacto && impacto !== detalle.impact) cambios.impact = impacto
+    if (urgencia && urgencia !== detalle.urgency) cambios.urgency = urgencia
+    const asignadoLimpio = asignadoA.trim()
+    if (asignadoLimpio !== (detalle.assigned_to_ref ?? '')) {
+      cambios.assigned_to_ref = asignadoLimpio || null
+    }
+    const grupoLimpio = grupoAsignado.trim()
+    if (grupoLimpio !== (detalle.assigned_group_ref ?? '')) {
+      cambios.assigned_group_ref = grupoLimpio || null
+    }
+    const notaLimpia = notaTriage.trim()
+    if (notaLimpia) cambios.note = notaLimpia
+
+    if (Object.keys(cambios).length === 0) {
+      setErrorAccion('Modifica al menos un campo o agrega una nota antes de guardar el triage.')
+      return
+    }
+
+    setGuardandoTriage(true)
+    try {
+      const actualizado = await actualizarEvento(eventId, cambios)
+      setDetalle((prev) => (prev ? { ...prev, ...actualizado } : actualizado))
+      sincronizarFormularios(actualizado)
+      setMensajeExito('Cambios de triage guardados correctamente.')
+      void cargarSecundarios()
+      onActualizado?.()
+    } catch (err: unknown) {
+      setErrorAccion(mensajeDeError(err, 'No se pudieron guardar los cambios de triage.'))
+    } finally {
+      setGuardandoTriage(false)
+    }
+  }
+
+  async function aplicarTransicion(e: React.FormEvent) {
+    e.preventDefault()
+    if (!estadoDestino) return
+    setErrorAccion('')
+    setMensajeExito('')
+    setAplicandoTransicion(true)
+    try {
+      const actualizado = await transicionarEvento(eventId, {
+        to_state: estadoDestino,
+        ...(motivoTransicion.trim() ? { reason: motivoTransicion.trim() } : {}),
+        ...(estadoDestino === 'CLOSED' && codigoCierre ? { closure_code: codigoCierre } : {}),
+      })
+      setDetalle((prev) => (prev ? { ...prev, ...actualizado } : actualizado))
+      sincronizarFormularios(actualizado)
+      setMotivoTransicion('')
+      setCodigoCierre('')
+      setMensajeExito(`Estado actualizado a ${ESTADO_LABEL[actualizado.state]}.`)
+      void cargarSecundarios()
+      onActualizado?.()
+    } catch (err: unknown) {
+      setErrorAccion(mensajeDeError(err, 'No se pudo aplicar la transición de estado.'))
+    } finally {
+      setAplicandoTransicion(false)
+    }
+  }
+
+  async function contestarEncuesta(resolved: boolean) {
+    setErrorAccion('')
+    setMensajeExito('')
+    setEnviandoEncuesta(true)
+    try {
+      const actualizado = await responderEncuestaKb(eventId, resolved)
+      setDetalle((prev) => (prev ? { ...prev, ...actualizado } : actualizado))
+      setMensajeExito(
+        resolved
+          ? 'Gracias por confirmar. El evento se cerró como resuelto por la KB.'
+          : 'Respuesta registrada. El evento continuó a clasificación normal.',
+      )
+      void cargarSecundarios()
+      onActualizado?.()
+    } catch (err: unknown) {
+      setErrorAccion(mensajeDeError(err, 'No se pudo registrar tu respuesta de la encuesta.'))
+    } finally {
+      setEnviandoEncuesta(false)
+    }
+  }
+
   const tienePayload = detalle && Object.keys(detalle.payload ?? {}).length > 0
+  const puedeResponderEncuesta =
+    Boolean(detalle?.kb_response) &&
+    detalle?.kb_response?.status === 'AWAITING_FEEDBACK' &&
+    Boolean(usuarioId) &&
+    detalle?.reporter_ref === usuarioId
 
   return (
     <div
@@ -152,10 +356,84 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
                 {detalle.priority && <Badge variant="warning">Prioridad {detalle.priority}</Badge>}
               </div>
 
+              {mensajeExito && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
+                >
+                  {mensajeExito}
+                </div>
+              )}
+
+              {errorAccion && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
+                >
+                  {errorAccion}
+                </div>
+              )}
+
               <div className="rounded-lg bg-slate-50 border border-border p-4">
                 <p className="text-xs font-semibold uppercase text-slate-600 mb-1">Mensaje</p>
                 <p className="text-slate-800 whitespace-pre-wrap">{detalle.message}</p>
               </div>
+
+              {detalle.kb_response && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <BookOpen size={16} className="text-emerald-700" aria-hidden="true" />
+                      <p className="text-xs font-semibold uppercase text-emerald-800">
+                        Auto-respuesta de Base de Conocimiento (R2)
+                      </p>
+                    </div>
+                    <Badge variant="success">
+                      {KB_RESPUESTA_LABEL[detalle.kb_response.status]}
+                    </Badge>
+                  </div>
+                  <div className="rounded-lg bg-white border border-emerald-200 p-3 space-y-1.5">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {detalle.kb_response.solution.title}
+                    </p>
+                    <p className="text-xs text-slate-700 whitespace-pre-wrap">
+                      {detalle.kb_response.solution.content}
+                    </p>
+                  </div>
+                  <div className="text-xs text-slate-600 space-y-2">
+                    <p>
+                      <span className="font-semibold text-slate-800">Encuesta:</span>{' '}
+                      {detalle.kb_response.survey.question} · Vence:{' '}
+                      {fechaHora(detalle.kb_response.survey.expires_at)}
+                    </p>
+                    {puedeResponderEncuesta && (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="primary"
+                          disabled={enviandoEncuesta}
+                          onClick={() => void contestarEncuesta(true)}
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          Me sirvió
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={enviandoEncuesta}
+                          onClick={() => void contestarEncuesta(false)}
+                        >
+                          <XCircle size={14} aria-hidden="true" />
+                          No me sirvió
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="rounded-lg border border-border p-3 space-y-1">
@@ -240,6 +518,209 @@ export function EventDetailModal({ eventId, onClose }: EventDetailModalProps) {
                   </p>
                 </div>
               </div>
+
+              {puedeGestionar && (
+                <div className="rounded-lg border border-border bg-slate-50/70 p-4 space-y-4">
+                  <div className="flex items-center gap-2">
+                    <SlidersHorizontal size={16} className="text-indigo-700" aria-hidden="true" />
+                    <p className="text-xs font-semibold uppercase text-slate-700">
+                      Gestión y Triage del Evento
+                    </p>
+                  </div>
+
+                  <form onSubmit={(e) => void guardarTriage(e)} className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <Field htmlFor={idCategoria} label="Categoría">
+                        <Select
+                          id={idCategoria}
+                          value={categoria}
+                          onChange={(e) => setCategoria(e.target.value as EventCategory)}
+                        >
+                          {CATEGORIAS.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {CATEGORIA_LABEL[cat]}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+
+                      <Field htmlFor={idImpacto} label="Impacto">
+                        <Select
+                          id={idImpacto}
+                          value={impacto}
+                          onChange={(e) => setImpacto(e.target.value as Impact | '')}
+                        >
+                          <option value="">Sin definir</option>
+                          {IMPACTOS.map((imp) => (
+                            <option key={imp} value={imp}>
+                              {IMPACTO_URGENCIA_LABEL[imp]}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+
+                      <Field htmlFor={idUrgencia} label="Urgencia">
+                        <Select
+                          id={idUrgencia}
+                          value={urgencia}
+                          onChange={(e) => setUrgencia(e.target.value as Urgency | '')}
+                        >
+                          <option value="">Sin definir</option>
+                          {IMPACTOS.map((urg) => (
+                            <option key={urg} value={urg}>
+                              {IMPACTO_URGENCIA_LABEL[urg]}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Field htmlFor={idAsignado} label="Responsable (ID / sub)">
+                        <Input
+                          id={idAsignado}
+                          maxLength={64}
+                          value={asignadoA}
+                          onChange={(e) => setAsignadoA(e.target.value)}
+                          placeholder="Ej. agente-n1-01"
+                        />
+                      </Field>
+
+                      <Field htmlFor={idGrupo} label="Grupo asignado">
+                        <Input
+                          id={idGrupo}
+                          maxLength={64}
+                          value={grupoAsignado}
+                          onChange={(e) => setGrupoAsignado(e.target.value)}
+                          placeholder="Ej. mesa-n1"
+                        />
+                      </Field>
+                    </div>
+
+                    <Field htmlFor={idNota} label="Nota interna de triage">
+                      <Input
+                        id={idNota}
+                        value={notaTriage}
+                        onChange={(e) => setNotaTriage(e.target.value)}
+                        placeholder="Motivo de reclasificación o asignación…"
+                      />
+                    </Field>
+
+                    <div className="flex justify-end">
+                      <Button type="submit" size="sm" variant="primary" disabled={guardandoTriage}>
+                        {guardandoTriage ? 'Guardando triage…' : 'Guardar triage'}
+                      </Button>
+                    </div>
+                  </form>
+
+                  {transicionesPermitidas.length > 0 && (
+                    <form
+                      onSubmit={(e) => void aplicarTransicion(e)}
+                      className="pt-3 border-t border-border space-y-3"
+                    >
+                      <p className="text-xs font-semibold uppercase text-slate-700">
+                        Cambiar Estado del Evento
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <Field htmlFor={idDestino} label="Nuevo estado">
+                          <Select
+                            id={idDestino}
+                            value={estadoDestino}
+                            onChange={(e) => setEstadoDestino(e.target.value as EventState)}
+                          >
+                            {transicionesPermitidas.map((est) => (
+                              <option key={est} value={est}>
+                                {ESTADO_LABEL[est]}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+
+                        {estadoDestino === 'CLOSED' && (
+                          <Field htmlFor={idCierre} label="Código de cierre">
+                            <Select
+                              id={idCierre}
+                              value={codigoCierre}
+                              onChange={(e) => setCodigoCierre(e.target.value as ClosureCode | '')}
+                            >
+                              <option value="">Por defecto</option>
+                              {CODIGOS_CIERRE.map((cod) => (
+                                <option key={cod} value={cod}>
+                                  {CIERRE_LABEL[cod]}
+                                </option>
+                              ))}
+                            </Select>
+                          </Field>
+                        )}
+                      </div>
+
+                      <Field htmlFor={idMotivo} label="Motivo de transición">
+                        <Input
+                          id={idMotivo}
+                          value={motivoTransicion}
+                          onChange={(e) => setMotivoTransicion(e.target.value)}
+                          placeholder="Describe brevemente el cambio de estado…"
+                        />
+                      </Field>
+
+                      <div className="flex justify-end">
+                        <Button
+                          type="submit"
+                          size="sm"
+                          variant="secondary"
+                          disabled={aplicandoTransicion || !estadoDestino}
+                        >
+                          {aplicandoTransicion ? 'Aplicando transición…' : 'Aplicar transición'}
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+
+              {historial.length > 0 && (
+                <div>
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <History size={14} className="text-slate-600" aria-hidden="true" />
+                    <p className="text-xs font-semibold uppercase text-slate-600">
+                      Historial de Cambios ({historial.length})
+                    </p>
+                  </div>
+                  <ol
+                    aria-label="Historial de cambios del evento"
+                    className="border border-border rounded-lg divide-y divide-slate-100 text-xs"
+                  >
+                    {historial.map((entrada) => (
+                      <li key={entrada.id} className="px-3 py-2.5 space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="outline">
+                              {CAMBIO_HISTORIAL_LABEL[entrada.change_type] ?? entrada.change_type}
+                            </Badge>
+                            {entrada.from_state && entrada.to_state && (
+                              <span className="font-medium text-slate-800">
+                                {ESTADO_LABEL[entrada.from_state]} →{' '}
+                                {ESTADO_LABEL[entrada.to_state]}
+                              </span>
+                            )}
+                            {entrada.rule_code && (
+                              <span className="font-mono text-indigo-700">{entrada.rule_code}</span>
+                            )}
+                          </div>
+                          <span className="text-slate-600">{fechaHora(entrada.changed_at)}</span>
+                        </div>
+                        {entrada.description && (
+                          <p className="text-slate-700">{entrada.description}</p>
+                        )}
+                        <p className="text-slate-600">
+                          Actor: {ACTOR_LABEL[entrada.actor_type] ?? entrada.actor_type}
+                          {entrada.actor_ref ? ` (${entrada.actor_ref})` : ''}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
 
               <div>
                 <p className="text-xs font-semibold uppercase text-slate-600 mb-2">

@@ -85,7 +85,12 @@ export default function App() {
       {tabActual === 'dashboard' && (
         <DashboardPage onNavigate={setActiveTab} secciones={secciones} rolId={sesion.usuario.rol} />
       )}
-      {tabActual === 'events' && <EventsPage />}
+      {tabActual === 'events' && (
+        <EventsPage
+          puedeGestionar={sesion.usuario.permisos.includes('tickets:atender')}
+          usuarioId={sesion.usuario.id}
+        />
+      )}
       {tabActual === 'requests' &&
         (canViewRequests ? (
           <RequestsPage

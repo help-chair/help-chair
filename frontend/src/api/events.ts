@@ -69,6 +69,35 @@ export interface EventRoutingEntry {
   sent_at: string | null
 }
 
+/** Respuesta automática de la Base de Conocimiento (Regla 2, `EventKbResponse`). */
+export type KbResponseStatus = 'AWAITING_FEEDBACK' | 'RESOLVED' | 'NOT_RESOLVED' | 'EXPIRED'
+
+export interface KbSolution {
+  article_ref: string
+  title: string
+  content: string
+  author_ref: string | null
+}
+
+export interface KbSurvey {
+  question: string
+  expires_at: string
+  answered_at: string | null
+  resolved: boolean | null
+}
+
+export interface EventKbResponse {
+  status: KbResponseStatus
+  responded_at: string
+  solution: KbSolution
+  survey: KbSurvey
+  usage_registered: boolean
+}
+
+export interface KbSurveyAnswer {
+  resolved: boolean
+}
+
 /** Detalle completo del evento (`GET /events/{id}`), esquema `EventDetail`. */
 export interface EventDetail {
   id: string
@@ -99,6 +128,7 @@ export interface EventDetail {
   closed_at: string | null
   closure_code: ClosureCode | null
   state_reason: string | null
+  kb_response?: EventKbResponse
   created_at: string
   updated_at: string
   service?: BusinessService
@@ -121,6 +151,8 @@ export interface EventosFiltros {
   origin?: EventOrigin
   service_code?: string
   assigned_to_ref?: string
+  created_from?: string
+  created_to?: string
   open?: boolean
   search?: string
   ordering?: string
@@ -137,6 +169,8 @@ export function listarEventos(filtros: EventosFiltros = {}) {
   if (filtros.origin) query.set('origin', filtros.origin)
   if (filtros.service_code) query.set('service_code', filtros.service_code)
   if (filtros.assigned_to_ref) query.set('assigned_to_ref', filtros.assigned_to_ref)
+  if (filtros.created_from) query.set('created_from', filtros.created_from)
+  if (filtros.created_to) query.set('created_to', filtros.created_to)
   if (filtros.open !== undefined) query.set('open', String(filtros.open))
   if (filtros.search) query.set('search', filtros.search)
   if (filtros.ordering) query.set('ordering', filtros.ordering)
@@ -171,20 +205,100 @@ export function actualizarEvento(id: string, cambios: EventUpdate) {
   return apiPatch<EventDetail>(`${BASE}/events/${encodeURIComponent(id)}`, cambios)
 }
 
+// ─── Ciclo de vida, historial y encuesta KB ───────────────────────────────────
+
+/** Transiciones de estado permitidas (`GET /events/{id}/transitions`). */
+export interface AllowedTransitions {
+  state: EventState
+  allowed: EventState[]
+}
+
+/** Cuerpo de `POST /events/{id}/transitions`. */
+export interface EventTransition {
+  to_state: EventState
+  reason?: string
+  closure_code?: ClosureCode
+  assigned_to_ref?: string | null
+  assigned_group_ref?: string | null
+}
+
+export type EventHistoryChangeType =
+  | 'STATE_CHANGE'
+  | 'ASSIGNMENT'
+  | 'PRIORITY_CHANGE'
+  | 'CLASSIFICATION'
+  | 'ROUTING'
+  | 'NOTE'
+  | 'SYSTEM'
+
+export type EventActorType = 'USER' | 'SYSTEM' | 'RULE'
+
+/** Entrada de auditoría del evento (`GET /events/{id}/history`). */
+export interface EventHistoryEntry {
+  id: number
+  changed_at: string
+  change_type: EventHistoryChangeType
+  actor_type: EventActorType
+  actor_ref?: string | null
+  from_state?: EventState | null
+  to_state?: EventState | null
+  field_name?: string | null
+  old_value?: unknown
+  new_value?: unknown
+  description?: string | null
+  rule_code?: string | null
+  metadata?: unknown
+}
+
+export interface EventHistoryPage {
+  count: number
+  next: string | null
+  previous: string | null
+  results: EventHistoryEntry[]
+}
+
+export function obtenerTransicionesPermitidas(id: string) {
+  return apiGet<AllowedTransitions>(`${BASE}/events/${encodeURIComponent(id)}/transitions`)
+}
+
+export function transicionarEvento(id: string, transicion: EventTransition) {
+  return apiPost<EventDetail>(`${BASE}/events/${encodeURIComponent(id)}/transitions`, transicion)
+}
+
+export function listarHistorialEvento(
+  id: string,
+  filtros: { limit?: number; offset?: number } = {},
+) {
+  const query = new URLSearchParams()
+  if (filtros.limit !== undefined) query.set('limit', String(filtros.limit))
+  if (filtros.offset !== undefined) query.set('offset', String(filtros.offset))
+  const sufijo = query.toString()
+  return apiGet<EventHistoryPage>(
+    `${BASE}/events/${encodeURIComponent(id)}/history${sufijo ? `?${sufijo}` : ''}`,
+  )
+}
+
+/**
+ * Responde la encuesta de auto-respuesta de la KB (`POST /events/{id}/kb-survey`).
+ * Solo quien reportó el evento puede responder; `resolved: true` cierra con `KB_RESOLVED`.
+ */
+export function responderEncuestaKb(id: string, resolved: boolean) {
+  return apiPost<EventDetail>(`${BASE}/events/${encodeURIComponent(id)}/kb-survey`, {
+    resolved,
+  } satisfies KbSurveyAnswer)
+}
+
 // ─── Notificaciones in-app (requiere JWT — solo ve las propias) ──────────────
 
-/** Estados posibles de una notificación. */
-export type NotificationEventState = Extract<EventState, 'NEW' | 'ASSIGNED'>
-
-/** Notificación in-app disparada al asignar o reasignar un evento. */
+/** Notificación in-app disparada al asignar o reasignar un evento (`EventNotification`). */
 export interface EventNotification {
   id: string
   event_id: string
-  state: NotificationEventState
-  /** Referencia al responsable asignado (sub del JWT del destinatario). */
-  recipient_ref: string
-  read: boolean
+  state: EventState
+  response_due_at: string
+  resolution_due_at: string
   created_at: string
+  read_at: string | null
 }
 
 /** Respuesta paginada de `GET /events/notifications`. */

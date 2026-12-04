@@ -4,10 +4,13 @@ import type { BadgeProps } from '@/components/ui/badge'
 import type {
   ClosureCode,
   Destination,
+  EventActorType,
   EventCategory,
+  EventHistoryChangeType,
   EventState,
   EventType,
   Impact,
+  KbResponseStatus,
   ServiceImportance,
 } from './types'
 
@@ -71,6 +74,29 @@ export const IMPORTANCIA_SERVICIO_LABEL: Record<ServiceImportance, string> = {
   HIGH: 'Alta',
   MEDIUM: 'Media',
   LOW: 'Baja',
+}
+
+export const CAMBIO_HISTORIAL_LABEL: Record<EventHistoryChangeType, string> = {
+  STATE_CHANGE: 'Cambio de estado',
+  ASSIGNMENT: 'Asignación',
+  PRIORITY_CHANGE: 'Cambio de prioridad',
+  CLASSIFICATION: 'Clasificación',
+  ROUTING: 'Enrutamiento',
+  NOTE: 'Nota',
+  SYSTEM: 'Sistema',
+}
+
+export const ACTOR_LABEL: Record<EventActorType, string> = {
+  USER: 'Usuario',
+  SYSTEM: 'Sistema',
+  RULE: 'Regla',
+}
+
+export const KB_RESPUESTA_LABEL: Record<KbResponseStatus, string> = {
+  AWAITING_FEEDBACK: 'Esperando encuesta',
+  RESOLVED: 'Resuelto por la KB',
+  NOT_RESOLVED: 'No resolvió el problema',
+  EXPIRED: 'Encuesta vencida',
 }
 
 /** «11:15» */

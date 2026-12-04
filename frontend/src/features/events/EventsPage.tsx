@@ -32,7 +32,14 @@ type EstadoCarga = 'cargando' | 'lista' | 'error'
 const ESTADOS = Object.keys(ESTADO_LABEL) as EventState[]
 const CATEGORIAS = Object.keys(CATEGORIA_LABEL) as EventCategory[]
 
-export function EventsPage() {
+interface EventsPageProps {
+  /** Habilita acciones de triage y transiciones en el modal de detalle. */
+  puedeGestionar?: boolean
+  /** `sub` del usuario autenticado (para encuesta KB si reportó el evento). */
+  usuarioId?: string
+}
+
+export function EventsPage({ puedeGestionar = false, usuarioId }: EventsPageProps = {}) {
   const [eventos, setEventos] = useState<EventListItem[]>([])
   const [total, setTotal] = useState(0)
   const [carga, setCarga] = useState<EstadoCarga>('cargando')
@@ -252,6 +259,7 @@ export function EventsPage() {
                 <input
                   type="text"
                   aria-label="Buscar eventos"
+                  maxLength={100}
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
                   placeholder="Buscar por título o mensaje…"
@@ -496,6 +504,9 @@ export function EventsPage() {
       {eventoSeleccionado && (
         <EventDetailModal
           eventId={eventoSeleccionado}
+          puedeGestionar={puedeGestionar}
+          usuarioId={usuarioId}
+          onActualizado={cargar}
           onClose={() => setEventoSeleccionado(null)}
         />
       )}

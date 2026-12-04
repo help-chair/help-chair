@@ -30,6 +30,13 @@ export type {
   Priority,
   PriorityMatrixCell,
   PriorityMatrixPage,
+  RecurrenceAction,
+  RecurrencePolicy,
+  RecurrencePolicyCreate,
+  RecurrencePolicyUpdate,
   ServiceImportance,
+  SlaPolicy,
+  SlaPolicyCreate,
+  SlaPolicyUpdate,
   Urgency,
 } from '@/api/events'

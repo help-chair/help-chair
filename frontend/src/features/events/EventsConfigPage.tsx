@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import { Pencil, Plus, ServerCog, ShieldCheck, Trash2 } from 'lucide-react'
+import { Pencil, Plus, ServerCog, Trash2 } from 'lucide-react'
 import { ApiError, mensajeDeError } from '@/api/client'
 import {
   actualizarCeldaMatriz,
@@ -23,6 +23,8 @@ import type {
   ServiceImportance,
   Urgency,
 } from './types'
+import { RecurrencePoliciesSection } from './RecurrencePoliciesSection'
+import { SlaPoliciesSection } from './SlaPoliciesSection'
 import { useEsEscritorio } from './useEsEscritorio'
 
 const IMPACTOS: Impact[] = ['HIGH', 'MEDIUM', 'LOW']
@@ -499,21 +501,9 @@ export function EventsConfigPage() {
             </CardContent>
           </Card>
 
-          {/* Políticas SLA y Recurrencia (pendiente de #333) */}
-          <Card>
-            <CardHeader className="flex flex-row items-center gap-3">
-              <span className="p-2 bg-slate-100 text-slate-700 rounded-lg" aria-hidden="true">
-                <ShieldCheck size={18} />
-              </span>
-              <div>
-                <CardTitle>Políticas de SLA y Umbrales de Recurrencia</CardTitle>
-                <CardDescription className="text-slate-600">
-                  La edición de tiempos SLA (P1–P4) y umbrales N/T se habilitará en cuanto Eventos
-                  publique `/sla-policies` y `/recurrence-policies` (issue #333).
-                </CardDescription>
-              </div>
-            </CardHeader>
-          </Card>
+          {/* Políticas de SLA y Umbrales de Recurrencia (#333 / #156) */}
+          <SlaPoliciesSection servicios={servicios} />
+          <RecurrencePoliciesSection servicios={servicios} />
         </>
       )}
 

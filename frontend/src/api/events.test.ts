@@ -2,12 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   actualizarCeldaMatriz,
   actualizarEvento,
+  actualizarPoliticaRecurrencia,
+  actualizarPoliticaSla,
   actualizarServicio,
+  crearPoliticaRecurrencia,
+  crearPoliticaSla,
   crearServicio,
+  eliminarPoliticaRecurrencia,
+  eliminarPoliticaSla,
   eliminarServicio,
   listarEventos,
   listarHistorialEvento,
   listarNotificaciones,
+  listarPoliticasRecurrencia,
+  listarPoliticasSla,
   listarServicios,
   marcarNotificacionLeida,
   obtenerEvento,
@@ -163,5 +171,71 @@ describe('api events', () => {
     expect(JSON.parse((spy.mock.calls[1][1] as RequestInit).body as string)).toEqual({
       priority: 'P1',
     })
+  })
+
+  it('administra políticas de SLA con GET, POST, PATCH y DELETE', async () => {
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json([]))
+      .mockResolvedValueOnce(
+        json({ id: 10, service_code: null, priority: 'P1', response_minutes: 15 }),
+      )
+      .mockResolvedValueOnce(json({ id: 10, response_minutes: 10 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await listarPoliticasSla({ priority: 'P1', service_code: 'default' })
+    expect(spy.mock.calls[0][0]).toBe(
+      '/api/events/v1/sla-policies?priority=P1&service_code=default',
+    )
+
+    await crearPoliticaSla({
+      service_code: null,
+      priority: 'P1',
+      response_minutes: 15,
+      resolution_minutes: 240,
+      uses_business_hours: false,
+    })
+    expect(spy.mock.calls[1][0]).toBe('/api/events/v1/sla-policies')
+    expect((spy.mock.calls[1][1] as RequestInit).method).toBe('POST')
+
+    await actualizarPoliticaSla(10, { response_minutes: 10 })
+    expect(spy.mock.calls[2][0]).toBe('/api/events/v1/sla-policies/10')
+    expect((spy.mock.calls[2][1] as RequestInit).method).toBe('PATCH')
+
+    await eliminarPoliticaSla(10)
+    expect(spy.mock.calls[3][0]).toBe('/api/events/v1/sla-policies/10')
+    expect((spy.mock.calls[3][1] as RequestInit).method).toBe('DELETE')
+  })
+
+  it('administra políticas de recurrencia con GET, POST, PATCH y DELETE', async () => {
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json([]))
+      .mockResolvedValueOnce(json({ id: 20, threshold_count: 3, window_days: 7 }))
+      .mockResolvedValueOnce(json({ id: 20, threshold_count: 5 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await listarPoliticasRecurrencia()
+    expect(spy.mock.calls[0][0]).toBe('/api/events/v1/recurrence-policies')
+
+    await crearPoliticaRecurrencia({
+      event_type: 'WARNING',
+      category: 'FAILURE',
+      service_code: 'pagos',
+      threshold_count: 3,
+      window_days: 7,
+      action: 'CREATE_PROBLEM',
+      is_active: true,
+    })
+    expect(spy.mock.calls[1][0]).toBe('/api/events/v1/recurrence-policies')
+    expect((spy.mock.calls[1][1] as RequestInit).method).toBe('POST')
+
+    await actualizarPoliticaRecurrencia(20, { threshold_count: 5 })
+    expect(spy.mock.calls[2][0]).toBe('/api/events/v1/recurrence-policies/20')
+    expect((spy.mock.calls[2][1] as RequestInit).method).toBe('PATCH')
+
+    await eliminarPoliticaRecurrencia(20)
+    expect(spy.mock.calls[3][0]).toBe('/api/events/v1/recurrence-policies/20')
+    expect((spy.mock.calls[3][1] as RequestInit).method).toBe('DELETE')
   })
 })

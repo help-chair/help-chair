@@ -10,7 +10,9 @@ PR315/381/392 ya están integrados; la comprobación actual usa RS256/JWKS.
 Las referencias posteriores a matriz pendiente, HS256 y PR315 abierto documentan
 el corte histórico de cada aporte. Esta sección y la política enlazada prevalecen
 para autorización; los estados de implementación del YAML mantienen la evidencia
-previa hasta comprobar runtime. Tampoco equivalen al OK de todos los consumidores.
+previa. Las contribuciones verificadas localmente y su orden de integración se
+registran al final de la política; no equivalen al OK de todos los consumidores
+ni al estado desplegado de un entorno.
 
 ## Contrato v1 — #277
 

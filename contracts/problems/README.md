@@ -8,7 +8,8 @@ condiciones del objeto se exigen conjuntamente. La implementación corresponde
 a una serie separada de PR; este contrato no acredita activación ni despliegue.
 No cambia rutas, DTO, scopes ni versiones. La evidencia y referencias a una
 matriz pendiente que aparecen más abajo son históricas y no sustituyen esta
-decisión; la denegación del runtime se conserva hasta verificar la implementación.
+decisión. La política enlazada registra las contribuciones verificadas localmente
+y su orden de integración; el runtime depende de los PR y configuración desplegados.
 
 ## Contrato v1 — #277
 

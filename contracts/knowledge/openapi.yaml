@@ -6,9 +6,10 @@ info:
     Contrato v1 (1.0.0, #277) sobre #112/#134. Convenciones pendientes de revisión
     de consumidores y CODEOWNERS; no son acuerdos aprobados ni certificación ITIL.
     El modelo de referencia es el del PR #228 (commit 4f8573d), ya integrado.
-    Las ocho operaciones de negocio están implementadas y validan el JWT de Accesos,
-    pero la matriz adoptada por Pablo en authorization.md (#255) requiere implementación
-    en PR separados: rol firmado, scopes existentes, empresa y condiciones del objeto.
+    Las nueve operaciones de negocio tienen implementación de autorización en el PR479,
+    verificada localmente con Accesos real y pendiente de integración/revisión.
+    La matriz adoptada en authorization.md (#255) exige rol firmado, scopes existentes,
+    empresa y condiciones del objeto.
     No acredita activación ni despliegue. x-implementation-status conserva el estado
     histórico de denegación hasta verificar runtime; las health existen y son públicas.
     El prefijo /api/knowledge/v1 se propone para el proxy de Frontend/Plataforma.
@@ -23,13 +24,13 @@ servers:
 security:
   - bearerAuth: []
 x-contract-status: propuesta-pendiente-revision
-x-authorization-status: adoptada-implementacion-pendiente
+x-authorization-status: adoptada-contribuciones-verificadas-localmente
 x-authorization-policy: authorization.md
 x-model-reference: https://github.com/help-chair/help-chair/pull/228
 x-model-commit: 4f8573d442de3c01a4f866d5468f3f4ac6e2d4ec
 x-open-decisions:
   - Prefijo, paginación, errores y política editorial pendientes de consumidores.
-  - Matriz adoptada en authorization.md; implementación y revisión de consumidores pendientes.
+  - Matriz adoptada en authorization.md; integración y revisión de consumidores pendientes.
   - Identidad delegada entre servicios pendiente; no se acepta identidad del cuerpo.
   - Aplicabilidad, selección de soluciones y timeout pendientes de Eventos.
 tags:

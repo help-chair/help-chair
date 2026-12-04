@@ -6,11 +6,15 @@ import {
   crearServicio,
   eliminarServicio,
   listarEventos,
+  listarHistorialEvento,
   listarNotificaciones,
   listarServicios,
   marcarNotificacionLeida,
   obtenerEvento,
   obtenerMatrizPrioridad,
+  obtenerTransicionesPermitidas,
+  responderEncuestaKb,
+  transicionarEvento,
 } from './events'
 
 function json(data: unknown) {
@@ -36,12 +40,14 @@ describe('api events', () => {
     await listarEventos({
       state: 'NEW',
       event_type: 'EXCEPTION',
+      created_from: '2026-12-01T00:00:00Z',
+      created_to: '2026-12-03T23:59:59Z',
       open: true,
       limit: 20,
       offset: 40,
     })
     expect(String(spy.mock.calls[0][0])).toBe(
-      '/api/events/v1/events?state=NEW&event_type=EXCEPTION&open=true&limit=20&offset=40',
+      '/api/events/v1/events?state=NEW&event_type=EXCEPTION&created_from=2026-12-01T00%3A00%3A00Z&created_to=2026-12-03T23%3A59%3A59Z&open=true&limit=20&offset=40',
     )
   })
 
@@ -75,12 +81,53 @@ describe('api events', () => {
 
   it('marca una notificación como leída con PATCH', async () => {
     const id = 'aaaaaaaa-0000-4000-8000-000000000001'
-    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ id, read: true }))
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      json({
+        id,
+        event_id: 'a1b2c3d4-0000-4000-8000-000000000001',
+        state: 'ASSIGNED',
+        response_due_at: '2026-12-03T12:00:00Z',
+        resolution_due_at: '2026-12-03T18:00:00Z',
+        created_at: '2026-12-03T10:00:00Z',
+        read_at: '2026-12-03T10:05:00Z',
+      }),
+    )
     await marcarNotificacionLeida(id, true)
     expect(spy.mock.calls[0][0]).toBe(`/api/events/v1/events/notifications/${id}`)
     expect((spy.mock.calls[0][1] as RequestInit).method).toBe('PATCH')
     const body = JSON.parse((spy.mock.calls[0][1] as RequestInit).body as string)
     expect(body).toEqual({ read: true })
+  })
+
+  it('consulta transiciones, aplica transición, lista historial y responde encuesta KB', async () => {
+    const id = 'a1b2c3d4-0000-4000-8000-000000000009'
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json({ state: 'ASSIGNED', allowed: ['IN_PROGRESS', 'ON_HOLD'] }))
+      .mockResolvedValueOnce(json({ id, state: 'IN_PROGRESS' }))
+      .mockResolvedValueOnce(json({ count: 0, next: null, previous: null, results: [] }))
+      .mockResolvedValueOnce(json({ id, state: 'CLOSED', closure_code: 'KB_RESOLVED' }))
+
+    await obtenerTransicionesPermitidas(id)
+    expect(spy.mock.calls[0][0]).toBe(`/api/events/v1/events/${id}/transitions`)
+
+    await transicionarEvento(id, { to_state: 'IN_PROGRESS', reason: 'Iniciando diagnóstico' })
+    expect(spy.mock.calls[1][0]).toBe(`/api/events/v1/events/${id}/transitions`)
+    expect((spy.mock.calls[1][1] as RequestInit).method).toBe('POST')
+    expect(JSON.parse((spy.mock.calls[1][1] as RequestInit).body as string)).toEqual({
+      to_state: 'IN_PROGRESS',
+      reason: 'Iniciando diagnóstico',
+    })
+
+    await listarHistorialEvento(id, { limit: 10, offset: 0 })
+    expect(spy.mock.calls[2][0]).toBe(`/api/events/v1/events/${id}/history?limit=10&offset=0`)
+
+    await responderEncuestaKb(id, true)
+    expect(spy.mock.calls[3][0]).toBe(`/api/events/v1/events/${id}/kb-survey`)
+    expect((spy.mock.calls[3][1] as RequestInit).method).toBe('POST')
+    expect(JSON.parse((spy.mock.calls[3][1] as RequestInit).body as string)).toEqual({
+      resolved: true,
+    })
   })
 
   it('administra servicios de negocio con GET, POST, PATCH y DELETE', async () => {

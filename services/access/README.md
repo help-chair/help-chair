@@ -61,13 +61,28 @@ curl http://localhost:8002/health/ready
 
 ### API
 
+Las dieciséis operaciones de [`contracts/access/openapi.yaml`](../../contracts/access/openapi.yaml) responden. En la tabla, las rutas que empiezan con `/` van bajo el prefijo público `/api/access/v1/`; las sondas y el endpoint interno quedan fuera de él y se escriben completos.
+
 | Método | Ruta | Para qué |
 |---|---|---|
 | `GET` | `/health/live` | El proceso responde. |
 | `GET` | `/health/ready` | El proceso responde y la base es alcanzable. |
-| `POST` | `/api/access/v1/login` | Valida credenciales y entrega `acceso` y `refresco`. |
-| `POST` | `/api/access/v1/refresh` | Entrega un `acceso` nuevo a partir de un `refresco` válido, enviado en el cuerpo de la petición. |
-| `GET` | `/api/docs/` | Documentación navegable (Swagger). |
+| `POST` | `/login` | Valida credenciales y entrega `acceso` y `refresco`. |
+| `POST` | `/refresh` | Entrega un `acceso` nuevo a partir de un `refresco` válido, enviado en el cuerpo de la petición. |
+| `POST` | `/logout` | Cierra la sesión y revoca el refresco. |
+| `POST` | `/activate` | Define la contraseña con el enlace de activación. |
+| `GET` | `/me` | Perfil de la sesión, con `permisos` y `onboarding_completed`. |
+| `PATCH` | `/me/onboarding` | Marca la configuración inicial como terminada. |
+| `GET` `POST` | `/usuarios` | Lista e invita usuarios. |
+| `GET` `PATCH` | `/usuarios/{id}` | Consulta, cambia el rol o el departamento, o suspende. |
+| `POST` | `/usuarios/{id}/desbloquear` | Reactiva una cuenta bloqueada por intentos fallidos. |
+| `GET` | `/roles` | Catálogo de roles con sus permisos. |
+| `GET` `POST` | `/departamentos` | Lista y crea departamentos. |
+| `GET` | `/.well-known/jwks.json` | Clave pública con la que los demás servicios validan el token. |
+| `POST` | `/internal/v1/bootstrap-admin` | Crea al administrador inicial del stack. **No pasa por el ingress**: la llama el aprovisionador con `Authorization: Bearer $PROVISIONER_TOKEN`. |
+| `GET` | `/api/docs/` | Documentación navegable (Swagger) generada del código. |
+
+Para leer el contrato sin levantar el servicio: `make contrato` arma una página navegable en `build/contrato.html`.
 
 Ejemplo de inicio de sesión:
 
@@ -96,8 +111,12 @@ El token de acceso lleva los claims que declara el contrato:
 | `Rol` | Catálogo fijo de roles con sus permisos. Se carga con `make seed`. |
 | `Usuario` | Persona que entra al help desk. Se identifica por **correo**, no por nombre de usuario. |
 | `Perfil` | Datos de la persona que no hacen falta para autenticarla (puesto, teléfono, onboarding). |
+| `ActivationToken` | Enlace de activación de un solo uso, guardado como hash y con vencimiento. |
+| `OutboxMessage` | Bandeja de salida: el evento se escribe aquí en la misma transacción que lo provoca. |
 
 Un usuario tiene uno de cuatro estados: `activo`, `invitado` (creado sin contraseña, pendiente de activar), `bloqueado` (por intentos fallidos) y `suspendido` (dado de baja). **Solo un usuario `activo` obtiene token.**
+
+El bloqueo llega a los `INTENTOS_ANTES_DE_BLOQUEAR` fallos y **no expira por tiempo**: lo levanta un administrador con `POST /usuarios/{id}/desbloquear`. Eso convierte un intento de adivinar contraseñas en un incidente que alguien atiende, en vez de una espera de quince minutos. El costo es que **al primer administrador de un stack no lo desbloquea nadie**; si se bloquea, hay que liberarlo desde la base. Para una demostración conviene subir el límite o tener una segunda cuenta de administrador.
 
 Los permisos no se preguntan por rol sino por permiso (`tickets:ver`, `tickets:atender`, `tickets:escalar`, `empresa:configurar`, `usuarios:administrar`), para que un cambio de roles no rompa a los servicios que los consumen.
 
@@ -116,6 +135,8 @@ Imprime la llave en una sola línea, con los saltos escapados, lista para pegarl
 Cada llave se identifica con un `kid`, que es su huella según el RFC 7638, y los tokens lo llevan en la cabecera para que quien valide sepa cuál aplicar. Al rotar, se publica la llave nueva antes de empezar a firmar con ella.
 
 Si vienes de otro servicio y necesitas validar estos tokens, está todo en [`docs/validar-el-token.md`](docs/validar-el-token.md): la configuración, el fragmento de permisos y cómo comprobarlo.
+
+Por qué el servicio está hecho así —la empresa como configuración, los permisos en el token, los cuatro estados del usuario y la firma RS256— está en [`docs/ADR-198-ACCESOS.md`](docs/ADR-198-ACCESOS.md).
 
 El contrato de [`contracts/access/openapi.yaml`](../../contracts/access/openapi.yaml) se escribe a mano, porque declara endpoints que este servicio todavía no sirve y que Plataforma y Frontend ya necesitan leer. Para comprobar que el código y el contrato siguen concordando:
 
@@ -138,19 +159,32 @@ Las define `.env.example`. Las que importan:
 | `ACCESS_TOKEN_MINUTOS` | Vigencia del token de acceso. | `15` |
 | `REFRESH_TOKEN_DIAS` | Vigencia del token de refresco. | `1` |
 | `DATABASE_URL` | Base del servicio. Sin ella se usa SQLite. | — |
+| `JWT_PRIVATE_KEY` | Llave privada RSA en PEM. Obligatoria fuera de desarrollo. | — |
+| `INTENTOS_ANTES_DE_BLOQUEAR` | Fallos de contraseña antes de bloquear la cuenta. | `3` |
+| `PROVISIONER_TOKEN` | Secreto compartido con el aprovisionador para `bootstrap-admin`. Sin él, ese endpoint responde 401 a todo. | — |
+| `BROKER_URL` | NATS al que publica la bandeja de salida. Sin ella, `publicar_eventos` no corre. | — |
 
 ### Eventos que emite
 
-El publicador admite TLS mutuo opcional: `BROKER_TLS_ENABLED=true` exige `BROKER_URL`
-con `tls://` y hostname del certificado del servidor. `BROKER_TLS_CA`, `BROKER_TLS_CERT`
-y `BROKER_TLS_KEY` indican archivos absolutos montados en ejecución: CA de confianza,
-certificado del cliente y clave privada sin contraseña interactiva. Se verifica servidor y
-hostname, con TLS 1.2 o superior y handshake TLS antes de NATS. Una configuración inválida
-impide conectar sin fallback. Ausente o `false` conserva el transporte previo; `tls://`
-siempre exige habilitación explícita. Inyectar valores desde el entorno real del proceso;
-no guardar contenidos en Git, imágenes, logs ni argumentos de build.
+El catálogo vive en [`contracts/messages/access-eventos-seguridad.yaml`](../../contracts/messages/access-eventos-seguridad.yaml): inicios de sesión exitosos y fallidos, bloqueo de cuenta, cambio de contraseña, alta de usuario y cambio de rol.
 
-El catálogo vive en [`contracts/messages/access-eventos-seguridad.yaml`](../../contracts/messages/access-eventos-seguridad.yaml): inicios de sesión exitosos y fallidos, bloqueo de cuenta, cambio de contraseña, alta de usuario y cambio de rol. La publicación al broker entra en la fase 2.
+Se emiten por el **patrón de bandeja de salida**: el evento se escribe en la base dentro de la misma transacción que lo provoca, y un proceso aparte lo manda al broker.
+
+```bash
+python manage.py publicar_eventos      # un pase; para cron o un CronJob
+```
+
+Marca `published_at` **solo** después de que el broker confirma, así que un pase interrumpido deja el evento pendiente y el siguiente lo reintenta: puede haber duplicados, nunca pérdidas. El `id` del sobre viaja también en la cabecera `Nats-Msg-Id`, que es donde JetStream y los consumidores buscan la clave para descartarlos.
+
+El subject es el tipo del evento tal cual, `access.login.exitoso`, porque los tipos ya traen el prefijo del origen. Quien consuma se suscribe a `access.>`.
+
+#### TLS con el broker
+
+El publicador admite TLS mutuo opcional, implementado en [`core/broker_tls.py`](core/broker_tls.py). `BROKER_TLS_ENABLED=true` exige `BROKER_URL` con `tls://` y el hostname del certificado del servidor. `BROKER_TLS_CA`, `BROKER_TLS_CERT` y `BROKER_TLS_KEY` indican archivos absolutos montados en ejecución: CA de confianza, certificado del cliente y clave privada sin contraseña interactiva. Se verifica servidor y hostname, con TLS 1.2 o superior y handshake antes de NATS.
+
+Una configuración inválida impide conectar, sin caer a texto claro: una URL `tls://` sin habilitación explícita también falla. Ausente o `false` conserva el transporte previo. Los valores se inyectan desde el entorno real del proceso; no se guardan en Git, en imágenes, en logs ni en argumentos de build, y los mensajes de error nunca los incluyen.
+
+En el chart basta con `broker.tls.enabled` y el `brokerTlsSecret` del servicio: las cuatro variables las inyecta él.
 
 ### Reglas del monorepo
 
@@ -179,7 +213,7 @@ cd services/access
 make setup && make test && make run   # http://localhost:8002
 ```
 
-See the Spanish section above for the endpoint table, token claims and environment variables.
+See the Spanish section above for the endpoint table, token claims and environment variables. Design decisions are written up in [`docs/ADR-198-ACCESOS.md`](docs/ADR-198-ACCESOS.md) (Spanish), and the token validation guide for other services is in [`docs/validar-el-token.md`](docs/validar-el-token.md).
 
 ### Monorepo rules
 

@@ -71,12 +71,7 @@ def signed(settings, monkeypatch):
 
 
 @pytest.fixture
-def reader(signed, monkeypatch):
-    from articles.access import ARTICLE_SCOPES
-    from core.permissions import OPERATION_PERMISSIONS
-
-    monkeypatch.setitem(OPERATION_PERMISSIONS, "articles.usage", frozenset({"tickets:ver"}))
-    monkeypatch.setitem(ARTICLE_SCOPES, "articles.usage", frozenset({"empresa"}))
+def reader(signed):
     return signed()
 
 
@@ -89,7 +84,7 @@ def test_closed(signed, django_assert_num_queries, method):
     with django_assert_num_queries(0):
         assert getattr(APIClient(), method)(url(uuid4()), data(), format="json").status_code == 401
         assert (
-            getattr(signed(rol="administrador"), method)(
+            getattr(signed(rol="administrador", permisos=[]), method)(
                 url(uuid4()), data(), format="json"
             ).status_code
             == 403
@@ -134,7 +129,9 @@ def test_config_urls_preserves_routes_and_closed_access(
     with django_assert_num_queries(0):
         assert getattr(APIClient(), method)(target, {}, format="json").status_code == 401
         assert (
-            getattr(signed(rol="administrador"), method)(target, {}, format="json").status_code
+            getattr(signed(rol="administrador", permisos=[]), method)(
+                target, {}, format="json"
+            ).status_code
             == 403
         )
 
@@ -165,24 +162,23 @@ def test_retry_identity_and_conflict(reader, signed):
         ("publicado", "soporte", "soporte", 201),
     ],
 )
-def test_visibility(reader, monkeypatch, state, audience, scope, expected):
-    from articles.access import ARTICLE_SCOPES
-
-    monkeypatch.setitem(ARTICLE_SCOPES, "articles.usage", frozenset({scope}))
+def test_visibility(signed, state, audience, scope, expected):
+    reader = signed(
+        rol="agente_n1" if scope == "soporte" else "usuario_final",
+        permisos=["tickets:ver", "tickets:atender"] if scope == "soporte" else ["tickets:ver"],
+    )
     row = ArticleFactory(status=state, visibility=audience)
     assert reader.post(url(row), data(), format="json").status_code == expected
     assert usages().count() == int(expected == 201)
 
 
 @pytest.mark.parametrize("change", ["archive", "audience", "permission"])
-def test_retry_rechecks_access(reader, monkeypatch, change):
+def test_retry_rechecks_access(reader, signed, change):
     row, payload = published(), data()
     assert reader.post(url(row), payload, format="json").status_code == 201
     before = list(usages().values())
     if change == "permission":
-        from core.permissions import OPERATION_PERMISSIONS
-
-        monkeypatch.setitem(OPERATION_PERMISSIONS, "articles.usage", None)
+        reader = signed(permisos=[])
     elif change == "archive":
         Article.objects.filter(pk=row.pk).update(status="archivado", archived_at=timezone.now())
     else:

@@ -18,6 +18,10 @@ CACHE_SECONDS = 300
 REFRESH_SECONDS = 10
 
 
+class JwksUnavailable(ValueError):
+    """Marcador seguro de fallo de descarga/documento, distinto de kid desconocido."""
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -74,6 +78,7 @@ class KeyCache:
         self.keys = {}
         self.expires = 0
         self.retry_at = 0
+        self.unavailable = False
         self.lock = threading.Lock()
 
     def key(self, kid):
@@ -96,10 +101,14 @@ class KeyCache:
                     OverflowError,
                     jwt.PyJWTError,
                 ):
-                    raise ValueError from None
+                    self.unavailable = True
+                    raise JwksUnavailable from None
                 self.keys = keys
+                self.unavailable = False
                 self.expires = time.monotonic() + CACHE_SECONDS
             if time.monotonic() >= self.expires or kid not in self.keys:
+                if self.unavailable:
+                    raise JwksUnavailable
                 raise ValueError
             return self.keys[kid]
 

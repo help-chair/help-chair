@@ -353,6 +353,33 @@ SLA: 0 políticas nuevas de 4. Umbral: 0 política nueva de 1.
 `events/priority_defaults.py` (valores por defecto), `Makefile` (`make seed`) y
 `platform/deploy/helm/stack/services/events.yaml` (`initCommand`).
 
+### Datos de demostración (`seed_demo`)
+
+Después de aplicar las migraciones, ejecuta desde `services/events`:
+
+```powershell
+uv run python manage.py seed_demo
+uv run python manage.py seed_demo --reset
+```
+
+`seed_demo` primero ejecuta `seed_defaults` sin `--reset`, y luego crea los servicios
+`demo-platform-core` y `demo-collaboration`, sus SLA por prioridad, las fuentes sintéticas y
+los eventos para las reglas R1–R9. El caso R3/R7 registra tres ocurrencias con la misma huella
+dentro de siete días: las primeras dos quedan bajo el umbral y la tercera genera la alerta y se
+clasifica para Problemas. R2 utiliza una KB local sintética en memoria, por lo que la ejecución
+del seed no requiere credenciales ni llama a otro servicio. No se publican mensajes del outbox:
+quedan disponibles para inspección o publicación explícita.
+
+El comando es idempotente: claves de ingesta reservadas identifican cada ejemplo y las
+ejecuciones posteriores reutilizan eventos y ocurrencias sin modificar timestamps ni datos
+ajenos. La salida informa los elementos creados y reutilizados. `--reset` elimina únicamente
+eventos y registros dependientes identificados por esas claves, restaura los servicios, SLA,
+fuentes y política de recurrencia reservados al demo y los vuelve a sembrar. No borra registros
+ajenos ni restablece los valores globales o la configuración que la empresa haya editado.
+
+Los ejemplos son sintéticos y no deben usarse como datos operativos de producción. Guion
+reproducible de aceptación: [`docs/reports/uat-events.md`](../../docs/reports/uat-events.md).
+
 ### Publicación al broker (outbox)
 
 Los demás servicios se enteran de los cambios de Eventos **sin acoplarse ni perder mensajes** gracias al patrón *outbox*, en dos pasos:

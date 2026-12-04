@@ -22,28 +22,12 @@ BASE = "/api/problems/v1/"
 
 
 @pytest.fixture
-def operator(token, monkeypatch):
-    from core import permissions
-    from problems.views import KnownErrorViewSet, ProblemViewSet
-
-    # Política SINTÉTICA local a esta prueba, nunca matriz de producción aprobada.
-    class JourneyPolicy(permissions.OperationPermission):
-        def has_object_permission(self, request, view, obj):
-            return self.has_permission(request, view)
-
-    for operation in permissions.OPERATION_PERMISSIONS:
-        monkeypatch.setitem(
-            permissions.OPERATION_PERMISSIONS, operation, frozenset({"tickets:atender"})
-        )
-    for view in (ProblemViewSet, KnownErrorViewSet):
-        monkeypatch.setattr(view, "permission_classes", [JourneyPolicy])
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION="Bearer " + token(permisos=["tickets:atender"]))
-    return client
+def operator(signed_client):
+    return signed_client()
 
 
 @pytest.mark.parametrize("resource", ["problemas/", "errores-conocidos/"])
-def test_unagreed_journey_is_closed(token, resource):
+def test_journey_without_required_permissions_is_denied(token, resource):
     client = APIClient()
     assert client.post(BASE + resource, {}, format="json").status_code == 401
     client.credentials(HTTP_AUTHORIZATION="Bearer " + token(rol="administrador"))

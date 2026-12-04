@@ -13,10 +13,13 @@ from drf_spectacular.utils import (
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
+from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 
+from core.audit import record_write
 from core.errors import Conflict
 from core.filters import filter_by_boolean, filter_by_choices, search_text
+from core.permissions import check_create, check_update
 from core.schemas import (
     BIGINT_PATH_ID,
     IDENTITY_ERRORS,
@@ -123,7 +126,7 @@ class ProblemViewSet(
         queryset = Problem.objects.order_by("-created_at", "-id")
         if self.action == "list":
             return filter_by_choices(queryset, self.request.query_params, LIST_FILTERS)
-        if self.action in {"change_state", "partial_update", "unlink_incident"}:
+        if self.action in {"change_state", "partial_update", "unlink_incident", "link_incident"}:
             # Bloquea la fila para que dos cambios simultáneos no partan del mismo estado.
             return queryset.select_for_update()
         return queryset
@@ -131,7 +134,9 @@ class ProblemViewSet(
     def create(self, request, *args, **kwargs):
         serializer = ProblemCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        check_create(request.user, serializer.validated_data)
         problem = serializer.save()
+        record_write(request, "problems.create", problem.pk)
         return Response(ProblemReadSerializer(problem).data, status=status.HTTP_201_CREATED)
 
     def partial_update(self, request, *args, **kwargs):
@@ -139,7 +144,9 @@ class ProblemViewSet(
             problem = self.get_object()
             serializer = ProblemUpdateSerializer(problem, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
+            check_update(request.user, problem, serializer.validated_data)
             problem = serializer.save()
+            record_write(request, "problems.partial_update", problem.pk)
         return Response(ProblemReadSerializer(problem).data)
 
     @action(detail=True, methods=["post"], url_path="estado")
@@ -149,6 +156,7 @@ class ProblemViewSet(
             serializer = StateChangeSerializer(problem, data=request.data)
             serializer.is_valid(raise_exception=True)
             problem = serializer.save()
+            record_write(request, "problems.change_state", problem.pk)
         return Response(ProblemReadSerializer(problem).data)
 
     # --- Incidentes vinculados (#272) ------------------------------------------------------------
@@ -196,6 +204,7 @@ class ProblemViewSet(
         },
     )
     @incidents.mapping.post
+    @transaction.atomic
     def link_incident(self, request, *args, **kwargs):
         problem = self.get_object()
         serializer = IncidentLinkSerializer(data=request.data)
@@ -205,6 +214,7 @@ class ProblemViewSet(
             # El savepoint deja usable la transacción si la UniqueConstraint rechaza el alta.
             with transaction.atomic():
                 link = ProblemIncident.objects.create(problem=problem, incident_id=incident_id)
+                record_write(request, "problems.link_incident", problem.pk)
         except IntegrityError:
             if not problem.incidents.filter(incident_id=incident_id).exists():
                 raise
@@ -255,6 +265,7 @@ class ProblemViewSet(
                 deleted, _ = problem.incidents.filter(incident_id=incident_id).delete()
                 if not deleted:
                     raise NotFound(f"{incident_id} no está vinculado a PRB-{problem.pk}.")
+                record_write(request, "problems.unlink_incident", problem.pk)
         except ProtectedError:
             raise Conflict(
                 "El vínculo conserva evidencia de un episodio y no puede eliminarse.",
@@ -338,16 +349,29 @@ class KnownErrorViewSet(
             queryset = search_text(queryset, params, KNOWN_ERROR_SEARCH_FIELDS)
         return queryset
 
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         serializer = KnownErrorCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        parent = get_object_or_404(
+            Problem.objects.select_for_update(), pk=serializer.validated_data["problem"].pk
+        )
+        self.check_object_permissions(request, parent)
+        serializer.validated_data["problem"] = parent
         known_error = serializer.save()
+        record_write(request, "known_errors.create", known_error.pk)
         return Response(KnownErrorReadSerializer(known_error).data, status=status.HTTP_201_CREATED)
 
     def partial_update(self, request, *args, **kwargs):
         with transaction.atomic():
+            reference = get_object_or_404(KnownError.objects.only("problem_id"), pk=kwargs["pk"])
+            # Siempre padre antes que hijo: serializa autorización con reasignación.
+            self.authorization_problem = get_object_or_404(
+                Problem.objects.select_for_update(), pk=reference.problem_id
+            )
             known_error = self.get_object()
             serializer = KnownErrorUpdateSerializer(known_error, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
             known_error = serializer.save()
+            record_write(request, "known_errors.partial_update", known_error.pk)
         return Response(KnownErrorReadSerializer(known_error).data)

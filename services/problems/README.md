@@ -112,10 +112,11 @@ admin es local Django; la identidad de negocio corresponde a Accesos.
 ### API de problemas (#271, #272, #273)
 
 - **Identidad y autorización (#255).** DRF protege las operaciones por defecto.
-  [La activación](docs/authentication-activation.md) requiere el validador canónico
-  del PR381; si falta, el negocio falla cerrado503. Sin credencial:401; identidad
-  válida sin permiso acordado:403, también para administrador. Todas las entradas
-  de la matriz permanecen pendientes; esta entrega no habilita operaciones.
+  La [política vigente](docs/authorization-policy.md) combina los scopes actuales
+  con el rol firmado y la responsabilidad del problema. El validador del PR381
+  ya está integrado; sin credencial:401, sin autorización:403 e identidad no
+  comprobable:503. N1 registra/vincula, N2 modifica problemas a su cargo y puede
+  tomar uno libre de forma atómica; administrador reasigna con empresa:configurar.
   Salud sigue pública sin JWKS. El contexto del entorno se exige al autenticar.
 - **Transiciones.** La tabla de transiciones permitidas (`ALLOWED_TRANSITIONS`) y los
   estados que exigen `causa_raiz` viven solo en `problems/states.py`. Una transición no

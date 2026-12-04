@@ -113,6 +113,79 @@ class Memory:
 
 
 class AdminTests(unittest.TestCase):
+    def test_event_background_workers_survive_gunicorn_configuration(self):
+        chart = DIRECTORY.parent / "helm/stack"
+        expected = {
+            "events-worker": [
+                "python",
+                "manage.py",
+                "retry_routing",
+                "--loop",
+                "--interval",
+                "5",
+            ],
+            "events-publisher": ["python", "manage.py", "publish_outbox", "--loop"],
+            "events-access-consumer": ["python", "manage.py", "consume_access_events"],
+        }
+        for environment, web_workers in (
+            ("dev", 2),
+            ("testing", 2),
+            ("production", 2),
+            ("testing", 4),
+        ):
+            with self.subTest(environment=environment, web_workers=web_workers):
+                command = [
+                    "helm",
+                    "template",
+                    "events-regression",
+                    str(chart),
+                    "-f",
+                    str(chart / f"values-{environment}.yaml"),
+                    "--set",
+                    "global.imageTag=" + "0" * 40,
+                    "--set",
+                    "secrets.create=false",
+                ]
+                if web_workers != 2:
+                    command.extend(
+                        ["--set", f"serviceOverrides.events.workers={web_workers}"]
+                    )
+                result = subprocess.run(
+                    command, capture_output=True, text=True, check=True
+                )
+                docs = [doc for doc in yaml.safe_load_all(result.stdout) if doc]
+                deployments = [doc for doc in docs if doc["kind"] == "Deployment"]
+                background = [
+                    doc
+                    for doc in deployments
+                    if doc["metadata"]["name"].startswith("events-")
+                    and doc["metadata"]["labels"].get("app.kubernetes.io/component")
+                    == "worker"
+                ]
+                self.assertCountEqual(
+                    [doc["metadata"]["name"] for doc in background], expected
+                )
+                config = next(
+                    doc
+                    for doc in docs
+                    if doc["kind"] == "ConfigMap"
+                    and doc["metadata"]["name"] == "events-config"
+                )
+                self.assertEqual(config["data"]["WEB_CONCURRENCY"], str(web_workers))
+                app = next(
+                    doc for doc in deployments if doc["metadata"]["name"] == "events"
+                )["spec"]["template"]["spec"]["containers"][0]
+                for doc in background:
+                    worker = doc["spec"]["template"]["spec"]["containers"][0]
+                    self.assertEqual(
+                        worker["command"], expected[doc["metadata"]["name"]]
+                    )
+                    self.assertEqual(doc["spec"]["replicas"], 1)
+                    self.assertEqual(worker["resources"], app["resources"])
+                    self.assertEqual(worker["image"], app["image"])
+                    self.assertEqual(worker["envFrom"], app["envFrom"])
+                    self.assertEqual(worker["env"], app["env"])
+
     def test_canonical_chart_has_working_probes_api_workers_and_frontend_port(self):
         result = subprocess.run(
             [

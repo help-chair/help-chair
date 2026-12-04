@@ -63,9 +63,9 @@ def test_operation_ids_are_unique(openapi):
 
 
 def test_openapi_declares_events_v1_1(openapi):
-    assert openapi["info"]["version"] == "1.1.0"
-    assert openapi["info"]["title"] == "Help-Chair Events Service API (Contrato v1.1)"
-    assert "API de Eventos v1.1" in openapi["info"]["description"]
+    assert openapi["info"]["version"] == "1.2.0"
+    assert openapi["info"]["title"] == "Help-Chair Events Service API (Contrato v1.2)"
+    assert "1.2" in openapi["info"]["description"]
     assert openapi["servers"] == [
         {"url": "/api/events/v1", "description": "API Gateway (externo)"},
         {"url": "/api/v1", "description": "Servicio directo (interno)"},
@@ -84,6 +84,10 @@ def test_openapi_declares_events_v1_1(openapi):
         "/services/{id}",
         "/priority-matrix",
         "/priority-matrix/{impact}/{urgency}",
+        "/sla-policies",
+        "/sla-policies/{id}",
+        "/recurrence-policies",
+        "/recurrence-policies/{id}",
     }
     assert {"get", "post"} <= set(paths["/events"])
     assert {"get", "patch"} == set(paths["/events/{id}"])
@@ -91,6 +95,10 @@ def test_openapi_declares_events_v1_1(openapi):
     assert {"get", "put", "patch", "delete"} == set(paths["/services/{id}"])
     assert {"get"} == set(paths["/priority-matrix"])
     assert {"put"} == set(paths["/priority-matrix/{impact}/{urgency}"])
+    assert {"get", "post"} == set(paths["/sla-policies"])
+    assert {"get", "patch", "delete"} == set(paths["/sla-policies/{id}"])
+    assert {"get", "post"} == set(paths["/recurrence-policies"])
+    assert {"get", "patch", "delete"} == set(paths["/recurrence-policies/{id}"])
 
 
 def test_openapi_declares_gateway_security(openapi):

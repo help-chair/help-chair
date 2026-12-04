@@ -7,6 +7,7 @@ from ..models import TERMINAL_STATES, ActorType, ChangeType, EventState
 from ..outbox.messages import enqueue_state_changed
 from ..priority import resolve_priority, resolve_priority_from_base
 from .assignment import create_assignment_notification, ensure_assignment_sla
+from .classification import lookup_recurrence
 from .dispatch import schedule_dispatch
 from .lifecycle import EventConflict, assign_event, lock_event, record_history
 from .priority import priority_context, resolve_sla
@@ -60,6 +61,14 @@ def reclassify_event(
             event.sla_policy = policy
             event.response_due_at = response_due
             event.resolution_due_at = resolution_due
+
+    recurrence = lookup_recurrence(
+        event_type=event.event_type, category=event.category, service_id=event.service_id
+    )
+    event.recurrence_threshold = recurrence.threshold_count
+    event.recurrence_window_days = recurrence.window_days
+    event.recurrence_action = recurrence.action
+
     event.updated_by_ref = actor_ref
     event.save()
 

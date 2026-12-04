@@ -10,6 +10,12 @@ from .events import EventDetailView, EventListCreateView
 from .knowledge import EventKbSurveyView
 from .lifecycle import EventHistoryView, EventTransitionsView
 from .notifications import EventNotificationDetailView, EventNotificationListView
+from .policies import (
+    RecurrencePolicyDetailView,
+    RecurrencePolicyListCreateView,
+    SlaPolicyDetailView,
+    SlaPolicyListCreateView,
+)
 
 __all__ = [
     "EventDetailView",
@@ -23,4 +29,8 @@ __all__ = [
     "BusinessServiceListCreateView",
     "PriorityMatrixCellView",
     "PriorityMatrixView",
+    "RecurrencePolicyDetailView",
+    "RecurrencePolicyListCreateView",
+    "SlaPolicyDetailView",
+    "SlaPolicyListCreateView",
 ]

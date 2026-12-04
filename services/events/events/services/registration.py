@@ -16,7 +16,12 @@ from ..models import (
 )
 from ..outbox.messages import enqueue_state_changed, enqueue_threshold_reached
 from ..priority import PriorityContext, resolve_priority, resolve_priority_from_base
-from .classification import classify_event_type, resolve_recurrence, watch_warning
+from .classification import (
+    classify_event_type,
+    lookup_recurrence,
+    resolve_recurrence,
+    watch_warning,
+)
 from .deduplication import (
     find_fuzzy_match,
     find_open_event_by_fingerprint,
@@ -28,6 +33,17 @@ from .kb_response import try_auto_response
 from .lifecycle import auto_close_informational, record_history
 from .priority import priority_context, resolve_sla
 from .routing import RULE_TO_MODEL_TYPE, dispatch_security_event, security_rule_decision
+
+
+def _resolve_policy_source(event, recurrence) -> str:
+    if recurrence.source != "snapshot":
+        return recurrence.source
+    live = lookup_recurrence(
+        event_type=event.event_type,
+        category=event.category,
+        service_id=event.service_id,
+    )
+    return live.source
 
 
 def _watch_and_enqueue_threshold(event, *, occurrence, occurred_at) -> None:
@@ -55,7 +71,7 @@ def _watch_and_enqueue_threshold(event, *, occurrence, occurred_at) -> None:
             occurrence_count=current_count,
             threshold_count=recurrence.threshold_count,
             window_days=recurrence.window_days,
-            policy=recurrence.source,
+            policy=_resolve_policy_source(event, recurrence),
             occurred_at=occurred_at,
         )
 
@@ -233,6 +249,12 @@ def register_event(
     if ingestion_key:
         stored_payload["_ingestion_key"] = ingestion_key
 
+    recurrence = lookup_recurrence(
+        event_type=event_type,
+        category=category,
+        service_id=service.id if service else None,
+    )
+
     try:
         with transaction.atomic():  # savepoint: un IntegrityError no rompe la transacción externa
             event = Event.objects.create(
@@ -258,6 +280,9 @@ def register_event(
                 sla_policy=sla_policy,
                 response_due_at=response_due_at,
                 resolution_due_at=resolution_due_at,
+                recurrence_threshold=recurrence.threshold_count,
+                recurrence_window_days=recurrence.window_days,
+                recurrence_action=recurrence.action,
                 closed_at=None,
                 created_by_ref=actor_ref,
                 updated_by_ref=actor_ref,

@@ -380,7 +380,7 @@ class ServiceRequestViewSet(viewsets.ModelViewSet):
         service_request.closed_at = timezone.now()
         service_request.save()
         return Response(ServiceRequestSerializer(service_request).data)
-    
+
     @extend_schema(
         request=None,
         responses={
@@ -405,6 +405,7 @@ def _approver_from_token(request, approver_id: str) -> str:
     if jwt_enabled() and approver_id != token_user_id(request):
         raise PermissionDenied("Solo puedes aprobar o rechazar con tu propio usuario.")
     return approver_id
+
 
 class ChangeApproverConfigView(APIView):
     @extend_schema(responses={200: ChangeApproverConfigSerializer})

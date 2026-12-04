@@ -114,9 +114,7 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
         if request_type == ServiceRequest.RequestType.CHANGE:
             validated_data["approval_status"] = ServiceRequest.ApprovalStatus.PENDING
             if not validated_data.get("approver_id"):
-                validated_data["approver_id"] = (
-                    ChangeApproverConfig.get_default_approver_id()
-                )
+                validated_data["approver_id"] = ChangeApproverConfig.get_default_approver_id()
         else:
             validated_data["approval_status"] = ServiceRequest.ApprovalStatus.NOT_REQUIRED
         return super().create(validated_data)

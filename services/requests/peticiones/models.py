@@ -134,7 +134,7 @@ class ServiceRequest(models.Model):
         ):
             return False
         return True
-    
+
     def mark_implemented(self) -> None:
         if self.request_type != self.RequestType.CHANGE:
             raise ValueError(
@@ -148,6 +148,7 @@ class ServiceRequest(models.Model):
             )
         self.status = self.Status.IMPLEMENTED
         self.save(update_fields=["status", "updated_at"])
+
 
 class SatisfactionSurvey(models.Model):
     """Encuesta de satisfacción (CSAT) que responde el solicitante al cierre.

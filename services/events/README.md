@@ -380,6 +380,28 @@ ajenos ni restablece los valores globales o la configuración que la empresa hay
 Los ejemplos son sintéticos y no deben usarse como datos operativos de producción. Guion
 reproducible de aceptación: [`docs/reports/uat-events.md`](../../docs/reports/uat-events.md).
 
+### Prueba de carga k6
+
+Ejecuta la carga únicamente contra un entorno de prueba con PostgreSQL, después de migrar y
+sembrar los datos demo. Desde `services/events`, define un `RUN_ID` nuevo en cada ejecución:
+
+```powershell
+uv run python manage.py migrate --noinput
+uv run python manage.py seed_demo
+$env:BASE_URL = "http://127.0.0.1:8001/api/v1"
+$env:RUN_ID = "load-$(Get-Date -Format yyyyMMddHHmmss)-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+# Opcional: $env:AUTH_TOKEN = "<JWT de testing>"
+k6 run tests/load/events_load.js
+$summary = Get-Content ".\load-summary-$env:RUN_ID.json" -Raw | ConvertFrom-Json
+$accepted = $summary.accepted_registration_posts
+psql $env:DATABASE_URL -v "run_id=$env:RUN_ID" -v "accepted_posts=$accepted" `
+  -f tests/load/reconcile_events_load.sql
+```
+
+El escenario mantiene 50 VUs durante 2 minutos y distribuye las iteraciones en 80 % de
+registros repetidos y 20 % de listados. El reporte, la consulta de reconciliación y los límites
+de seguridad están en [`docs/reports/load-events.md`](../../docs/reports/load-events.md).
+
 ### Publicación al broker (outbox)
 
 Los demás servicios se enteran de los cambios de Eventos **sin acoplarse ni perder mensajes** gracias al patrón *outbox*, en dos pasos:

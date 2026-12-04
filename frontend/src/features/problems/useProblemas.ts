@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { mensajeDeError } from '@/api/client'
 import {
+  actualizarProblema,
   cambiarEstadoProblema,
   crearErrorConocido as crearErrorConocidoApi,
   crearProblema,
@@ -68,6 +69,19 @@ export function useProblemas(cargar: () => Promise<DatosProblemas> = cargarProbl
       return { ok: true, valor: nuevo }
     } catch (error) {
       return fallo(error, 'No se pudo registrar el problema.')
+    }
+  }
+
+  async function asignar(problemaId: number, usuarioId: string): Promise<Resultado<Problema>> {
+    try {
+      const actualizado = await actualizarProblema(problemaId, { asignado_a_id: usuarioId })
+      setDatos((actual) => ({
+        ...actual,
+        problemas: actual.problemas.map((item) => (item.id === problemaId ? actualizado : item)),
+      }))
+      return { ok: true, valor: actualizado }
+    } catch (error) {
+      return fallo(error, 'No se pudo actualizar la asignación.')
     }
   }
 
@@ -158,6 +172,7 @@ export function useProblemas(cargar: () => Promise<DatosProblemas> = cargarProbl
     recargar,
     ...datos,
     registrar,
+    asignar,
     cambiarEstado,
     vincular,
     desvincular,

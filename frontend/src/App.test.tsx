@@ -1,6 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
+import { apiGet } from '@/api/client'
+import { getAccessToken, getRefreshToken } from '@/api/access'
 import type { Permiso, RolId, Sesion } from '@/features/access/types'
 
 const sesion: Sesion = {
@@ -55,7 +57,7 @@ const PERMISOS: Record<RolId, Permiso[]> = {
     'usuarios:administrar',
   ],
   agente_n2: ['tickets:ver', 'tickets:atender', 'tickets:escalar'],
-  agente_n1: ['tickets:ver', 'tickets:atender'],
+  agente_n1: ['tickets:ver', 'tickets:atender', 'tickets:escalar'],
   usuario_final: ['tickets:ver'],
 }
 
@@ -163,7 +165,7 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: /inicia sesión/i })).toBeInTheDocument()
   })
 
-  it('agente N1 ve su panel de primera línea, Eventos e Incidencias, no Problemas ni Accesos', async () => {
+  it('agente N1 ve su panel de primera línea, Eventos e Incidencias, Problemas, no Accesos', async () => {
     await entrarComo('agente_n1')
     const menu = within(await screen.findByRole('navigation', { name: /secciones/i }))
 
@@ -173,7 +175,7 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: /panel de primera línea/i })).toBeInTheDocument()
     expect(menu.getByRole('button', { name: /gestión de eventos/i })).toBeInTheDocument()
     expect(menu.getByRole('button', { name: /incidencias/i })).toBeInTheDocument()
-    expect(menu.queryByRole('button', { name: /problemas/i })).not.toBeInTheDocument()
+    expect(menu.getByRole('button', { name: /problemas/i })).toBeInTheDocument()
     expect(menu.queryByRole('button', { name: 'Accesos' })).not.toBeInTheDocument()
   })
 
@@ -310,5 +312,114 @@ describe('App', () => {
     await user.click(await screen.findByRole('button', { name: 'Abrir menú' }))
     expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: /secciones/i })).toBeInTheDocument()
+  })
+})
+
+describe('sesión renovada #255', () => {
+  it('refresh actualiza rol/permisos de App y elimina artículos restringidos ya cargados', async () => {
+    let renovado = false
+    let intentos = 0
+    let lecturas = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/login'))
+        return json({ ...sesion, usuario: { ...sesion.usuario, permisos: PERMISOS.administrador } })
+      if (url.endsWith('/refresh')) {
+        renovado = true
+        return json({
+          ...sesion,
+          acceso: 'nuevo-acceso',
+          refresco: 'nuevo-refresco',
+          usuario: {
+            ...sesion.usuario,
+            nombre: 'Cuenta actualizada',
+            rol: 'usuario_final',
+            permisos: PERMISOS.usuario_final,
+          },
+        })
+      }
+      if (url.startsWith('/api/knowledge/')) {
+        lecturas++
+        const results = renovado
+          ? []
+          : [
+              {
+                id: '5f0c1d9e-0001-4000-8000-000000000001',
+                titulo: 'Contenido restringido',
+                contenido: 'Solo soporte',
+                categoria: null,
+                estado: 'publicado',
+                visibilidad: 'soporte',
+                actualizado_en: '2026-11-20T10:00:00Z',
+                publicado_en: '2026-11-20T10:00:00Z',
+              },
+            ]
+        return json({ count: results.length, next: null, previous: null, results })
+      }
+      if (url === '/api/probe') return json({}, intentos++ === 0 ? 401 : 200)
+      return json({ count: 0, next: null, previous: null, results: [] })
+    })
+    render(<App />)
+    const user = await entrar()
+    await user.click(
+      within(await screen.findByRole('navigation', { name: /secciones/i })).getByRole('button', {
+        name: /base de conocimiento/i,
+      }),
+    )
+    expect(await screen.findByText('Contenido restringido')).toBeInTheDocument()
+    await act(async () => {
+      await apiGet('/api/probe')
+    })
+    await waitFor(() => expect(screen.queryByText('Contenido restringido')).not.toBeInTheDocument())
+    expect(screen.getByText('Cuenta actualizada')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Problemas' })).not.toBeInTheDocument()
+    expect(lecturas).toBe(2)
+    expect(getAccessToken()).toBe('nuevo-acceso')
+    expect(getRefreshToken()).toBe('nuevo-refresco')
+  })
+
+  it('refresh fallido limpia la sesión de App y vuelve al login', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).endsWith('/login')) return json(sesion)
+      return json({}, 401)
+    })
+    render(<App />)
+    await entrar()
+    await screen.findByRole('navigation', { name: /secciones/i })
+    await act(async () => {
+      await apiGet('/api/probe').catch(() => undefined)
+    })
+    expect(screen.getByRole('heading', { name: /inicia sesión/i })).toBeInTheDocument()
+    expect(getAccessToken()).toBeNull()
+    expect(getRefreshToken()).toBeNull()
+  })
+
+  it('un refresh que termina después de salir no restaura la sesión', async () => {
+    let completar!: (response: Response) => void
+    let refrescando = false
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/login')) return json(sesion)
+      if (url.endsWith('/refresh')) {
+        refrescando = true
+        return new Promise<Response>((resolve) => {
+          completar = resolve
+        })
+      }
+      if (url.endsWith('/logout')) return new Response(null, { status: 204 })
+      return json({}, 401)
+    })
+    render(<App />)
+    const user = await entrar()
+    await screen.findByRole('navigation', { name: /secciones/i })
+    const peticion = apiGet('/api/probe').catch(() => undefined)
+    await waitFor(() => expect(refrescando).toBe(true))
+    await user.click(screen.getByRole('button', { name: /salir/i }))
+    await act(async () => {
+      completar(json(sesion))
+      await peticion
+    })
+    expect(screen.getByRole('heading', { name: /inicia sesión/i })).toBeInTheDocument()
+    expect(getAccessToken()).toBeNull()
   })
 })

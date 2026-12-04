@@ -11,8 +11,10 @@ import {
 // Mock the access module used by the client
 vi.mock('@/api/access', () => ({
   refreshSession: vi.fn(() => Promise.resolve({ acceso: 'new-token', refresco: 'new-refresh' })),
+  applyRefreshedSession: vi.fn(),
   setAccessToken: vi.fn(),
   setRefreshToken: vi.fn(),
+  getSessionVersion: vi.fn(() => 0),
   getRefreshToken: vi.fn(() => 'stored-refresh'),
   getAccessToken: vi.fn(() => 'token-vigente'),
 }))
@@ -56,10 +58,13 @@ describe('api client JWT refresh', () => {
 
     expect(result).toEqual({ data: 123 })
 
-    const { refreshSession, setAccessToken, setRefreshToken } = await import('@/api/access')
+    const { refreshSession } = await import('@/api/access')
     expect(refreshSession).toHaveBeenCalledWith('stored-refresh')
-    expect(setAccessToken).toHaveBeenCalledWith('new-token')
-    expect(setRefreshToken).toHaveBeenCalledWith('new-refresh')
+    const { applyRefreshedSession } = await import('@/api/access')
+    expect(applyRefreshedSession).toHaveBeenCalledWith({
+      acceso: 'new-token',
+      refresco: 'new-refresh',
+    })
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 
@@ -72,8 +77,7 @@ describe('api client JWT refresh', () => {
 
     await expect(apiGet('/test')).rejects.toThrow()
 
-    expect(access.setAccessToken).toHaveBeenCalledWith(null)
-    expect(access.setRefreshToken).toHaveBeenCalledWith(null)
+    expect(access.applyRefreshedSession).toHaveBeenCalledWith(null)
   })
 
   it('no intenta refrescar si no hay token de refresco guardado', async () => {
@@ -87,8 +91,7 @@ describe('api client JWT refresh', () => {
     await expect(apiGet('/test')).rejects.toThrow()
 
     expect(access.refreshSession).not.toHaveBeenCalled()
-    expect(access.setAccessToken).toHaveBeenCalledWith(null)
-    expect(access.setRefreshToken).toHaveBeenCalledWith(null)
+    expect(access.applyRefreshedSession).toHaveBeenCalledWith(null)
   })
 
   it('does not attempt refresh for login endpoint', async () => {

@@ -91,6 +91,16 @@ test-isolation: ## Comprueba aislamiento y cuotas con recursos temporales (KUBE_
 	@test -n "$(KUBE_CONTEXT)" || { echo "Define KUBE_CONTEXT explícitamente"; exit 1; }
 	python3 platform/deploy/cluster/test_isolation.py --context "$(KUBE_CONTEXT)"
 
+.PHONY: security-deps security-images security-zap
+security-deps: ## pip-audit de los servicios y npm audit del frontend (reportes en .security-reports/)
+	bash platform/deploy/security/scan.sh deps
+
+security-images: ## Trivy sobre las 7 imágenes publicadas (IMAGE_TAG=<sha>; falla con críticas sin justificar)
+	bash platform/deploy/security/scan.sh images
+
+security-zap: ## OWASP ZAP baseline contra testing (TARGET_URL=http://<ns>.<ip>.sslip.io)
+	bash platform/deploy/security/scan.sh zap
+
 testing-down: ## Apaga la VM de testing para no gastar crédito (GCP)
 	$(CLUSTER_DIR)/50-cluster-down.sh
 

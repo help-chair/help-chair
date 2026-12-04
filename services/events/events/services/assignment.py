@@ -9,6 +9,8 @@ from .priority import resolve_sla
 @transaction.atomic
 def ensure_assignment_sla(event):
     """Calcula el SLA desde first_seen_at o falla si no hay política aplicable."""
+    if event.sla_policy_id and event.response_due_at and event.resolution_due_at:
+        return event  # el SLA se fijó al crear: editar la política no mueve eventos existentes
     priority = event.priority
     policy, response_due_at, resolution_due_at = resolve_sla(
         event.service, priority, event.first_seen_at

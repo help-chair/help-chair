@@ -21,7 +21,7 @@ RUN groupadd --system --gid 10001 app \
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY . .
-RUN SECRET_KEY=build-only python manage.py collectstatic --noinput \
+RUN SECRET_KEY=build-only ALLOWED_HOSTS=localhost,127.0.0.1 python manage.py collectstatic --noinput \
  && chown -R app:app /app
 USER app
 EXPOSE 8001

@@ -14,6 +14,10 @@ info:
     - Estados del problema: registrado -> en_analisis -> causa_identificada -> error_conocido -> resuelto -> cerrado.
       El estado solo cambia con `POST /api/problems/v1/problemas/{id}/estado/`, no con `PATCH`.
     - Fechas en ISO 8601 con zona horaria (UTC).
+    - Autorización normativa: contracts/knowledge/authorization.md (#255), matriz
+      adoptada por Pablo con implementación pendiente en PR separados. Requiere
+      rol firmado, scopes existentes, empresa y condiciones del objeto; no acredita
+      despliegue. Validación JWT actual RS256/JWKS de Accesos (PR381/392 integrados).
     - Las rutas usan el prefijo /api/problems/v1, igual que el resto de servicios (el proxy de Vite y el gateway enrutan por /api/<servicio>).
 servers:
   - url: http://localhost:8005
@@ -21,6 +25,8 @@ servers:
 security:
   - bearerAuth: []
 x-identity-errors-status: propuesta-pendiente-revision
+x-authorization-status: adoptada-implementacion-pendiente
+x-authorization-policy: ../knowledge/authorization.md
 tags:
   - name: problemas
     description: Problemas y sus incidentes vinculados

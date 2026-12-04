@@ -7,9 +7,10 @@ info:
     de consumidores y CODEOWNERS; no son acuerdos aprobados ni certificación ITIL.
     El modelo de referencia es el del PR #228 (commit 4f8573d), ya integrado.
     Las ocho operaciones de negocio están implementadas y validan el JWT de Accesos,
-    pero su acceso sigue cerrado (401 sin JWT válido, 403 con él) hasta acordar la
-    matriz de permisos con Accesos: x-implementation-status
-    implementada-acceso-denegado-sin-matriz. Las rutas health existen y son públicas.
+    pero la matriz adoptada por Pablo en authorization.md (#255) requiere implementación
+    en PR separados: rol firmado, scopes existentes, empresa y condiciones del objeto.
+    No acredita activación ni despliegue. x-implementation-status conserva el estado
+    histórico de denegación hasta verificar runtime; las health existen y son públicas.
     El prefijo /api/knowledge/v1 se propone para el proxy de Frontend/Plataforma.
     La categoría pertenece a KB, no al catálogo/clasificación de Eventos.
     Referencias externas por ID, sin FK entre servicios. Estado y audiencia son
@@ -22,11 +23,14 @@ servers:
 security:
   - bearerAuth: []
 x-contract-status: propuesta-pendiente-revision
+x-authorization-status: adoptada-implementacion-pendiente
+x-authorization-policy: authorization.md
 x-model-reference: https://github.com/help-chair/help-chair/pull/228
 x-model-commit: 4f8573d442de3c01a4f866d5468f3f4ac6e2d4ec
 x-open-decisions:
   - Prefijo, paginación, errores y política editorial pendientes de consumidores.
-  - Permisos de KB e identidad delegada entre servicios pendientes de Accesos.
+  - Matriz adoptada en authorization.md; implementación y revisión de consumidores pendientes.
+  - Identidad delegada entre servicios pendiente; no se acepta identidad del cuerpo.
   - Aplicabilidad, selección de soluciones y timeout pendientes de Eventos.
 tags:
   - name: articulos
@@ -78,7 +82,8 @@ paths:
       summary: Crear un borrador
       x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
-        Requiere autorización editorial pendiente de acuerdo con Accesos.
+        Requiere la autorización editorial adoptada en authorization.md,
+        pendiente de implementación y verificación.
         Un cuerpo vacío crea un borrador incompleto; estado inicial borrador,
         audiencia inicial soporte. El servidor genera UUID/fechas y toma autor_id
         del sub validado, nunca del cuerpo. No publica ni verifica autor por BD ajena.
@@ -189,8 +194,8 @@ paths:
         no admite parámetros de consulta ni propiedades. UUID mal formado da400.
         Requiere identidad verificada y operación más alcance editorial soporte;
         no basta un rol, permiso de lectura, UUID o contexto enviado en el cuerpo.
-        Depende de integrar PR315 y acordar ambas asociaciones; sigue denegado
-        mientras falten, incluso si el CRUD conserva su política provisional.
+        PR315 ya integrado. authorization.md adopta N2/admin con tickets:atender
+        y tickets:escalar; la activación requiere implementar y verificar la matriz.
         Borrador pasa a publicado si título/contenido no blancos, categoría activa
         y autor existente satisfacen el modelo. Fechas en servidor; no se inventa
         autor ni cambia identidad/contenido/visibilidad. Reintento publicado da200
@@ -226,8 +231,8 @@ paths:
       summary: Archivar conservando identidad (propuesta editorial)
       x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
-        Propuesta #261 pendiente de consumidores y matriz. Misma identidad,
-        dependencia315 y alcance editorial soporte que publicar. Cuerpo ausente o
+        Propuesta #261 pendiente de consumidores. Misma identidad y política
+        adoptada en authorization.md que publicar. Cuerpo ausente o
         vacío, sin propiedades ni parámetros de consulta; UUID inválido da400.
         Borrador o publicado pasa a archivado con fecha del servidor, preservando
         UUID, autor, contenido y última publicación. Borrador incompleto puede
@@ -265,9 +270,9 @@ paths:
       tags: [articulos]
       operationId: registrarValoracionArticulo
       summary: Crear o sustituir la valoración vigente de un uso propio
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
-        Propuesta #264, sin acuerdo de consumidores o matriz de autorización.
+        Propuesta #264, pendiente de consumidores; autorización adoptada en authorization.md.
         Solo util booleano JSON estricto, sin query o campos adicionales.
         JWT validado aporta actor/empresa; uso existente de ese actor/empresa y
         artículo obligatorio. Ausente/ajeno404 indistinguible. Artículo publicado
@@ -371,8 +376,9 @@ paths:
       summary: Confirmar explícitamente un uso
       x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
-        Propuesta #263 pendiente de consumidores; requiere autenticación315,
-        persistencia383 y matriz explícita todavía no acordada. Sin query.
+        Propuesta #263 pendiente de consumidores; autenticación315 integrada.
+        Requiere persistencia383 y matriz adoptada en authorization.md,
+        cuya implementación y verificación siguen pendientes. Sin query.
         Identidad empresa/actor/interaccion_id validada; no se acepta del cuerpo.
         Artículo publicado y visible en cada llamada, incluso reintento/soporte.
         Primera confirmación201; repetición idéntica200 conserva id/fecha;
@@ -478,10 +484,11 @@ components:
       description: |
         Token de Accesos, sin valores de ejemplo. Claims documentados por Accesos:
         sub (UUID), empresa, rol, permisos, iat, exp, iss. Verificar firma,
-        expiración, emisor y empresa del stack; política exacta y principal
-        delegado pendientes. Accesos v0 declara HS256; RS256/JWKS es posterior,
-        no se afirma operativo. KB no emite tokens ni incorpora secretos.
-        Los permisos KB no figuran aún en el enum de Accesos: no inventar scopes.
+        expiración, emisor y empresa del stack. Verificación actual RS256/JWKS
+        (PR315/381/392 integrados); HS256 describe la v0 histórica de Accesos.
+        Política adoptada en authorization.md, pendiente de implementación;
+        principal delegado sin acuerdo. KB no emite tokens ni incorpora secretos.
+        Se reutilizan scopes existentes de Accesos, sin scopes KB nuevos.
   parameters:
     ArticuloId:
       name: id

@@ -1,5 +1,17 @@
 # Contrato de KB — v1 (#277) sobre #112 / #134
 
+## Matriz adoptada de autorización — #255
+
+La [política normativa única de Problems y KB](authorization.md) es la matriz
+adoptada por Pablo. Combina rol firmado, scopes existentes, empresa, audiencia,
+estado y propiedad; no crea scopes KB. Su implementación se entrega en una serie
+de PR, sin afirmar activación o despliegue por esta contribución documental.
+PR315/381/392 ya están integrados; la comprobación actual usa RS256/JWKS.
+Las referencias posteriores a matriz pendiente, HS256 y PR315 abierto documentan
+el corte histórico de cada aporte. Esta sección y la política enlazada prevalecen
+para autorización; los estados de implementación del YAML mantienen la evidencia
+previa hasta comprobar runtime. Tampoco equivalen al OK de todos los consumidores.
+
 ## Contrato v1 — #277
 
 - `info.version` es **1.0.0**, igual que `SPECTACULAR_SETTINGS["VERSION"]` del servicio.
@@ -195,8 +207,9 @@ de 503/timeout y no activa automáticamente auto-respuesta.
 
 No hay tokens/JWT de muestra ni valores de configuración secretos. El contrato y
 sus verificadores no requieren SECRET_KEY, DATABASE_URL, `.env`, Django ni una BD.
-No leen ni vuelcan el entorno del servicio. Configuración de #111: entorno real
-del proceso, secretos fuera de Git, sin defaults secretos ni `.env` automático.
+No leen ni vuelcan el entorno del servicio. Configuración vigente: `.env` privado
+admitido, secretos fuera de Git, imágenes, logs y evidencia, sin defaults secretos
+ni valores de runtime de ejemplo.
 
 ## Verificación reproducible
 

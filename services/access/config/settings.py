@@ -128,6 +128,19 @@ SIMPLE_JWT = {
     "ISSUER": env("JWT_ISSUER", default="help-chair-access"),
 }
 
+# Cookie httpOnly para el token de refresco (#195).
+# Mantiene respaldo en el cuerpo JSON para compatibilidad con v1.
+# `REFRESH_COOKIE_DOMAIN` vacío deja la cookie acotada al subdominio exacto
+# de la empresa (`empresaN.help-chair.com`) para que el gateway/ingress la pase
+# sin exponerla a subdominios de otras empresas.
+REFRESH_COOKIE_NAME = env("REFRESH_COOKIE_NAME", default="hc_refresh")
+CSRF_COOKIE_NAME_ACCESS = env("CSRF_COOKIE_NAME_ACCESS", default="hc_csrf")
+REFRESH_COOKIE_PATH = env("REFRESH_COOKIE_PATH", default="/api/access/v1")
+REFRESH_COOKIE_DOMAIN = env("REFRESH_COOKIE_DOMAIN", default="") or None
+REFRESH_COOKIE_SAMESITE = env("REFRESH_COOKIE_SAMESITE", default="Lax")
+REFRESH_COOKIE_SECURE = env.bool("REFRESH_COOKIE_SECURE", default=not DEBUG)
+CSRF_HEADER_NAME_ACCESS = "HTTP_X_CSRF_TOKEN"
+
 # Broker de mensajes (NATS). Lo usa `manage.py publicar_eventos` para vaciar la
 # bandeja de salida; el servicio nunca lo toca al atender una petición.
 BROKER_URL = env("BROKER_URL", default="")

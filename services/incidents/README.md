@@ -204,6 +204,56 @@ Para conectarse desde la computadora anfitriona se utiliza el puerto `localhost:
 
 Las credenciales anteriores son exclusivamente para desarrollo local. No deben utilizarse en producción.
 
+### CI/CD y despliegue
+
+El microservicio Incidents cuenta con su propio pipeline de Jenkins en [`services/incidents/Jenkinsfile`](Jenkinsfile), basado en la plantilla común [`platform/templates/Jenkinsfile.template`](../../platform/templates/Jenkinsfile.template) y siguiendo el mismo patrón que `services/access` y `services/events`.
+
+El pipeline se ejecuta cuando hay cambios en `services/incidents/**` (o forzado con el parámetro `FORCE_CI`) y consta de las siguientes etapas:
+
+1. **Checkout**: obtiene el código del repositorio.
+2. **Lint**: ejecuta `make lint` (ruff check + ruff format --check).
+3. **Test**: ejecuta `make test` (pytest con cobertura).
+4. **Build**: construye la imagen OCI con `make build TAG="$GIT_COMMIT"`, etiquetada como `ghcr.io/help-chair/hc-incidents:<commit>`.
+5. **Publish** (opcional): si se configuran `GHCR_USERNAME` y `GHCR_TOKEN` en Jenkins, ejecuta `make publish` para subir la imagen a GHCR con las etiquetas `<commit>` y `latest`.
+
+#### Variables de entorno requeridas en Jenkins
+
+| Variable | Descripción | Obligatoria |
+|---|---|---|
+| `GHCR_USERNAME` | Usuario de GitHub Container Registry | Solo para Publish |
+| `GHCR_TOKEN` | Token de acceso personal (PAT) de GitHub con `write:packages` | Solo para Publish |
+| `CI_CONTAINER` | Motor de contenedores (default: `podman`) | No |
+| `CI_DATABASE_URL` | URL de BD para pruebas (default: SQLite in-memory) | No |
+
+#### Descargar y ejecutar la imagen publicada
+
+Una vez publicada en GHCR, la imagen se puede descargar y ejecutar:
+
+```bash
+# Descargar la imagen
+podman pull ghcr.io/help-chair/hc-incidents:<TAG>
+
+# Ejecutar con PostgreSQL (variables de entorno requeridas)
+podman run -d --name incidents \
+  --network incidents-net \
+  -e DATABASE_URL="postgresql://incidents_user:incidents_dev_2026@incidents-db:5432/incidents_db" \
+  -e SECRET_KEY="..." \
+  -e DEBUG=false \
+  -p 8004:8004 \
+  ghcr.io/help-chair/hc-incidents:<TAG>
+```
+
+#### Construir localmente
+
+```bash
+cd services/incidents
+make build TAG=local
+podman run -d --name incidents -p 8004:8004 \
+  -e DATABASE_URL="postgresql://..." \
+  -e SECRET_KEY="..." \
+  localhost/incidents:local
+```
+
 ### Contrato mínimo de servicio
 
 - [x] `Dockerfile` y usuario no root
@@ -212,10 +262,10 @@ Las credenciales anteriores son exclusivamente para desarrollo local. No deben u
 - [x] Logs en JSON
 - [x] API documentada con OpenAPI en `contracts/incidents/` (v1.0.0, Fase 2 congelado)
 - [ ] Eventos según `contracts/messages/` (el sobre común aún no existe; Fase 2)
-- [ ] Imagen publicada en `ghcr.io/help-chair/hc-incidents` (Jenkins, Fase 2)
+- [x] Imagen publicada en `ghcr.io/help-chair/hc-incidents` (Jenkins, Fase 2; requiere credenciales GHCR configuradas en Jenkins)
 - [ ] `requests`/`limits` de recursos declarados (Helm, Fase 2–3)
 - [x] Cierre ordenado con `SIGTERM` (gunicorn como PID 1)
-- [ ] `Jenkinsfile` propio, filtrado por esta ruta (Fase 2)
+- [x] `Jenkinsfile` propio, filtrado por `services/incidents/**` (Fase 2)
 
 ### Pendiente para la Fase 2
 

@@ -37,7 +37,7 @@ endif
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup run migrate makemigrations test lint format build seed openapi lock clean db-up db-down db-status db-logs
+.PHONY: help setup run migrate makemigrations test lint format build seed openapi lock publish clean db-up db-down db-status db-logs
 
 help: ## Muestra esta ayuda
 	@echo "Servicio $(SERVICE) - modo: $(MODE)"
@@ -105,6 +105,11 @@ format: ## Corrige estilo y formato
 
 build: ## Construye la imagen OCI
 	$(CONTAINER) build -t $(IMAGE):$(TAG) .
+
+publish: ## Publica la imagen en GHCR (requiere GHCR_USERNAME y GHCR_TOKEN configurados)
+	$(CONTAINER) login ghcr.io -u $(GHCR_USERNAME) -p $(GHCR_TOKEN)
+	$(CONTAINER) push $(IMAGE):$(TAG)
+	$(CONTAINER) push $(IMAGE):latest
 
 seed: ## Carga 4 incidencias de ejemplo
 	$(RUN) python manage.py loaddata incidentes_ejemplo

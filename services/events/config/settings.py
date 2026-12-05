@@ -23,6 +23,16 @@ def validate_production_hosts(debug, allowed_hosts):
         )
 
 
+def validate_occurrence_retention(retention_days, default_window_days):
+    """La retención de ocurrencias (0 = sin límite) debe cubrir la ventana de recurrencia."""
+    if retention_days < 0:
+        raise ImproperlyConfigured("EVENT_OCCURRENCE_RETENTION_DAYS no puede ser negativo.")
+    if retention_days and default_window_days > retention_days:
+        raise ImproperlyConfigured(
+            "EVENT_WINDOW_DAYS_DEFAULT no puede ser mayor que EVENT_OCCURRENCE_RETENTION_DAYS."
+        )
+
+
 SECRET_KEY = env("SECRET_KEY", default="")
 if not SECRET_KEY:
     if DEBUG or "pytest" in sys.modules:
@@ -190,6 +200,10 @@ EVENT_RECURRENCE_DEFAULT = {
     "threshold_count": env.int("EVENT_THRESHOLD_DEFAULT", default=3),
     "window_days": env.int("EVENT_WINDOW_DAYS_DEFAULT", default=7),
 }
+EVENT_OCCURRENCE_RETENTION_DAYS = env.int("EVENT_OCCURRENCE_RETENTION_DAYS", default=90)
+validate_occurrence_retention(
+    EVENT_OCCURRENCE_RETENTION_DAYS, EVENT_RECURRENCE_DEFAULT["window_days"]
+)
 # --- Publicación al broker (outbox + NATS JetStream, docs/outbox.md) ---
 # Vacío = los mensajes se acumulan en outbox_message y `publish_outbox` falla avisando.
 BROKER_URL = env("BROKER_URL", default="")

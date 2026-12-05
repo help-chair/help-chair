@@ -605,3 +605,162 @@ uv run pytest -m integration tests/test_kb_real.py
 `events/clients/knowledge.py` (cliente de la KB), `events/models/knowledge.py` (tabla
 `event_kb_response`, migración `0009_kb_auto_response`), `events/views/knowledge.py` (encuesta) y
 la condición de dificultad en `events/rules.py`.
+
+### Ocurrencias en TimescaleDB y retención
+
+Cada llegada de un evento escribe una fila en `event_occurrence`. Sin partición ni retención, la
+tabla crece sin límite y el conteo por ventana de `similar_event_count` (regla 3) se vuelve lento.
+La migración `0013_event_occurrence_hypertable` convierte la tabla en *hypertable* de TimescaleDB
+y le aplica una política de retención.
+
+**Qué cambia en la base.** La migración solo actúa en PostgreSQL; en SQLite (`make test`) no hace
+nada.
+
+| | Antes (`0012`) | Después (`0013`) |
+|---|---|---|
+| Tabla | Normal | Hypertable particionada por `occurred_at` en chunks de 7 días |
+| Llave primaria | `id` | `(id, occurred_at)`: TimescaleDB exige que incluya la columna de partición |
+| Llave foránea a `event` | Sí | No (ver abajo) |
+| Índices | `ix_occ_fp_time`, `ix_occ_event_time` y el de `event_id` | Los mismos, con sus nombres |
+| Compresión | No aplica | Apagada |
+| Retención | Ninguna | `EVENT_OCCURRENCE_RETENTION_DAYS` (90 días por defecto) |
+
+- La tabla se reconstruye: la original se renombra, la nueva se crea con
+  `CREATE TABLE ... WITH (timescaledb.hypertable)`, se copian las filas y el contador del `id`, y
+  se borra la original. No se pierden filas ni identificadores.
+- El modelo de Django no cambia: sigue usando `id` como llave primaria y `makemigrations --check`
+  no detecta cambios. En la base, `id` sigue siendo único porque lo genera su columna de
+  identidad, aunque ya no lo garantiza una restricción por sí solo.
+- **Sin llave foránea en PostgreSQL.** Al crear cada chunk, TimescaleDB le copia la llave foránea
+  y para eso bloquea la tabla `event`; con registros simultáneos eso terminaba en *deadlock* (lo
+  reproducía `tests/test_deduplication_concurrency.py`). Django sigue aplicando
+  `on_delete=PROTECT`, así que borrar desde el ORM un evento con ocurrencias sigue fallando.
+
+**Retención.**
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `EVENT_OCCURRENCE_RETENTION_DAYS` | `90` | Días que se conservan las ocurrencias. `0` desactiva la retención; con un valor negativo el servicio no arranca |
+
+- TimescaleDB ejecuta la política una vez al día y borra chunks completos: un chunk se borra
+  cuando todas sus filas superan la retención, así que una ocurrencia puede durar hasta una
+  semana más.
+- Solo se borran ocurrencias. El evento conserva `occurrence_count`, `first_seen_at`,
+  `last_seen_at` y su historial.
+- La migración crea la política inicial con el valor de la variable. Para cambiarla después,
+  cambia la variable, reinicia el servicio (para que la API valide con el valor nuevo) y ejecuta
+  el comando. Mientras no lo ejecutes, la base conserva la política anterior.
+
+```powershell
+uv run python manage.py set_occurrence_retention
+```
+
+```text
+Retención de event_occurrence: 90 días.
+Retención de event_occurrence desactivada: las ocurrencias se guardan sin límite.
+```
+
+El comando termina con error, sin cambiar nada, cuando:
+
+- alguna política de recurrencia activa tiene `window_days` mayor que la retención (las lista con
+  su `#id`);
+- la base no es PostgreSQL;
+- `event_occurrence` todavía no es hypertable (falta aplicar `0013`).
+
+**Ventana de recurrencia y retención.** Una política no puede contar ocurrencias que la retención
+ya borró. Con retención `0` no hay límite.
+
+- Si `EVENT_WINDOW_DAYS_DEFAULT` es mayor que la retención, el servicio no arranca
+  (`ImproperlyConfigured`).
+- `POST /api/v1/recurrence-policies` y `PATCH /api/v1/recurrence-policies/{id}` responden `422`
+  (`validation_error`, con el mensaje en `fields.window_days`) si `window_days` supera la
+  retención. El `PATCH` también lo revisa al reactivar una política (`is_active: true`) con la
+  ventana que ya tenía.
+
+**Efectos al desplegar.**
+
+- La política corre en cuanto la migración la crea: al aplicar `0013` se borran de inmediato las
+  ocurrencias que ya superan la retención.
+- Mientras copia la tabla, la migración la bloquea y el registro de eventos espera. Con los
+  volúmenes de prueba fue instantánea; no se ha medido con millones de filas.
+- La idempotencia por `ingestion_key` solo alcanza a las ocurrencias que siguen guardadas y a la
+  última clave recibida por cada evento, que también queda en su `payload` como `_ingestion_key`.
+  Si una fuente reenvía una clave más antigua cuya ocurrencia ya se borró, el reenvío se registra
+  como una llegada nueva.
+
+**Rollback.** Desde `services/events`, con `DATABASE_URL` apuntando a la base:
+
+```powershell
+uv run python manage.py migrate events 0012   # vuelve a tabla normal
+uv run python manage.py migrate events        # vuelve a aplicar la 0013
+```
+
+- El rollback reconstruye la tabla como tabla normal, con llave primaria `id` y la llave foránea
+  `event_occurrence_event_id_fafa63f9_fk_event_id`. Conserva las filas, los `id`, el contador y
+  los índices. La política de retención desaparece junto con la hypertable.
+- Las ocurrencias que la retención ya borró no regresan.
+- Al volver a aplicar `0013`, la política se crea otra vez con el valor de la variable y borra lo
+  que ya la supere.
+- Todo corre en una transacción: si algo falla, la tabla queda como estaba. Por ejemplo, si una
+  ocurrencia apunta a un evento que ya no existe (solo pasa si se borraron eventos con SQL
+  directo), la llave foránea no se puede crear y el rollback se revierte completo.
+- Bloquea la tabla igual que la migración de ida.
+- Se probó en la TimescaleDB del compose con dos ciclos `0012 → 0013 → 0012 → 0013`: filas,
+  contenido, contador, índices y llave foránea quedaron idénticos en cada paso.
+
+**Revisar en la base.** En la TimescaleDB del compose (el nombre del contenedor aparece en
+`podman ps`):
+
+```powershell
+podman exec -it <contenedor-bd> psql -U events -d events -c "\d event_occurrence"
+podman exec -it <contenedor-bd> psql -U events -d events -c "SELECT num_chunks, compression_enabled FROM timescaledb_information.hypertables WHERE hypertable_name = 'event_occurrence'"
+podman exec -it <contenedor-bd> psql -U events -d events -c "SELECT proc_name, schedule_interval, config FROM timescaledb_information.jobs WHERE hypertable_name = 'event_occurrence'"
+```
+
+Con `0013` aplicada: llave primaria `(id, occurred_at)` sin llave foránea, la hypertable sin
+compresión y un job `policy_retention` con `drop_after` igual a la retención. Después del
+rollback, las dos consultas a `timescaledb_information` no devuelven filas y `\d` muestra la llave
+primaria `id` y la llave foránea.
+
+Para ver qué chunks recorre el conteo por ventana, usa una fecha fija; el plan solo debe listar
+los chunks que cubren la ventana (aparecen como `_hyper_<n>_<m>_chunk`):
+
+```sql
+EXPLAIN SELECT count(*) FROM event_occurrence
+WHERE fingerprint = '<huella>' AND occurred_at >= '<fecha de hace 7 días>';
+```
+
+**Pruebas.**
+
+- `tests/test_occurrence_retention.py` (SQLite y PostgreSQL): validación de la variable al
+  arrancar, el `422` de la API al crear, editar o reactivar una política, y la negativa del
+  comando cuando una política activa tiene una ventana más larga. En SQLite comprueba además que
+  el comando exige PostgreSQL.
+- `tests/test_occurrence_hypertable.py` (solo PostgreSQL con TimescaleDB; en SQLite se omite):
+  hypertable con chunks de 7 días y sin compresión, llave primaria `(id, occurred_at)` sin llave
+  foránea y con sus índices, política inicial según la variable, el comando que reemplaza o quita
+  la política, y que `similar_event_count` solo recorre el chunk de la ventana.
+- Contra la TimescaleDB del compose (paso 4 de [`docs/README.md`](docs/README.md)). Las dos
+  pruebas sueltas van con `--no-cov` porque la cobertura mínima se mide con toda la suite:
+
+```powershell
+$env:DATABASE_URL = "postgresql://events:events@127.0.0.1:5441/events"
+uv run pytest --no-cov tests/test_occurrence_hypertable.py tests/test_occurrence_retention.py
+uv run pytest                                   # toda la suite contra TimescaleDB
+```
+
+**Dependencias y límites.**
+
+- Requiere una versión reciente de TimescaleDB que acepte
+  `CREATE TABLE ... WITH (timescaledb.hypertable)`. Se probó con TimescaleDB 2.32.2 sobre
+  PostgreSQL 16 (`timescale/timescaledb:latest-pg16`, la imagen del compose y de Helm).
+- Ni el compose ni Helm definen `EVENT_OCCURRENCE_RETENTION_DAYS`, así que usan 90 días, y
+  ninguno ejecuta `set_occurrence_retention`: después de cambiar la variable hay que correrlo a
+  mano.
+- El admin de Django (`/admin/`) no revisa la ventana contra la retención; solo la API.
+- No hay prueba automática del rollback; se verificó a mano en la TimescaleDB del compose.
+
+**Código:** `events/migrations/0013_event_occurrence_hypertable.py` (migración y rollback),
+`events/management/commands/set_occurrence_retention.py` (comando), `config/settings.py`
+(`EVENT_OCCURRENCE_RETENTION_DAYS` y `validate_occurrence_retention`),
+`events/serializers/policies.py` (límite de `window_days`) y `.env.example`.

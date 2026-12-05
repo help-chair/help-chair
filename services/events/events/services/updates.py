@@ -5,12 +5,11 @@ from django.utils import timezone
 
 from ..models import TERMINAL_STATES, ActorType, ChangeType, EventState
 from ..outbox.messages import enqueue_state_changed
-from ..priority import resolve_priority, resolve_priority_from_base
 from .assignment import create_assignment_notification, ensure_assignment_sla
 from .classification import lookup_recurrence
 from .dispatch import schedule_dispatch
 from .lifecycle import EventConflict, assign_event, lock_event, record_history
-from .priority import priority_context, resolve_sla
+from .priority import priority_context, resolve_priority, resolve_priority_from_base, resolve_sla
 
 
 @transaction.atomic

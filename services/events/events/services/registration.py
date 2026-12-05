@@ -15,7 +15,6 @@ from ..models import (
     MatchKind,
 )
 from ..outbox.messages import enqueue_state_changed, enqueue_threshold_reached
-from ..priority import PriorityContext, resolve_priority, resolve_priority_from_base
 from .classification import (
     classify_event_type,
     lookup_recurrence,
@@ -31,7 +30,13 @@ from .dispatch import schedule_dispatch
 from .fingerprint import compute_fingerprint
 from .kb_response import try_auto_response
 from .lifecycle import auto_close_informational, record_history
-from .priority import priority_context, resolve_sla
+from .priority import (
+    PriorityContext,
+    priority_context,
+    resolve_priority,
+    resolve_priority_from_base,
+    resolve_sla,
+)
 from .routing import RULE_TO_MODEL_TYPE, dispatch_security_event, security_rule_decision
 
 

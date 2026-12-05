@@ -34,7 +34,8 @@
 ### Ejecución local
 ```bash
 cp .env.example .env
-# TODO: comandos para levantar el servicio
+uv run python manage.py migrate
+uv run python manage.py runserver
 ```
 
 ### Reglas del monorepo
@@ -57,7 +58,8 @@ See the checklist above.
 ### Running locally
 ```bash
 cp .env.example .env
-# TODO: commands to start the service
+uv run python manage.py migrate
+uv run python manage.py runserver
 ```
 
 ### Monorepo rules
@@ -94,7 +96,7 @@ Work **only inside this folder**. If you must change another one, open a separat
 ### Configuración (`SECRET_KEY`)
 
 1. Copia `.env.example` a `.env`.
-2. Define `SECRET_KEY` en tu `.env` (genera una con `tests/secretkey_gen.py` o con `python -c "from django.core.management.utils import get_random_secret_key as g; print(g())"`).
+2. Define `SECRET_KEY` en tu `.env` (genera una con `python -c "from django.core.management.utils import get_random_secret_key as g; print(g())"`).
 3. Sin `SECRET_KEY` el servicio no arranca (`ImproperlyConfigured`), salvo con `DEBUG=true` o bajo pytest, donde se usa una clave insegura de desarrollo.
 
 No subas tu clave real al repositorio: el `.env` está ignorado por git.

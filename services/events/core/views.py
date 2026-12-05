@@ -4,6 +4,9 @@ from django.db import connection
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET
 
+from events.models.choices import OutboxStatus
+from events.models.outbox import OutboxMessage
+
 logger = logging.getLogger(__name__)
 
 
@@ -26,4 +29,9 @@ def ready(request):
     except Exception:
         logger.exception("readiness: la base de datos no responde")
         return JsonResponse({"status": "unavailable", "database": "down"}, status=503)
-    return JsonResponse({"status": "ok", "database": "up"})
+    try:
+        outbox_pending = OutboxMessage.objects.filter(status=OutboxStatus.PENDING).count()
+    except Exception:
+        logger.exception("readiness: no se pudo contar el outbox")
+        outbox_pending = None
+    return JsonResponse({"status": "ok", "database": "up", "outbox_pending": outbox_pending})

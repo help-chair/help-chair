@@ -70,7 +70,7 @@ Work **only inside this folder**. If you must change another one, open a separat
 | Ruta | App | Descripción |
 |---|---|---|
 | `GET /health/live` | `core` | Liveness: el proceso responde (`{"status": "ok"}`). |
-| `GET /health/ready` | `core` | Readiness: ejecuta `SELECT 1` en la BD. Devuelve `{"status": "ok", "database": "up"}` o `503` con `"database": "down"`. |
+| `GET /health/ready` | `core` | Readiness: ejecuta `SELECT 1` en la BD y muestra `outbox_pending` (mensajes pendientes); el contador no afecta el estado saludable. Devuelve `503` si la BD no responde. |
 | `GET /api/v1/events` | `events` | Lista eventos. |
 | `POST /api/v1/events` | `events` | Registra y deduplica eventos; el JWT es opcional. |
 | `GET /api/v1/events/{id}` | `events` | Devuelve el detalle de un evento. |
@@ -92,6 +92,14 @@ Work **only inside this folder**. If you must change another one, open a separat
 - `core`: salud del servicio (`core/urls.py`, `core/views.py`).
 - `events`: lógica de eventos, registrada en `INSTALLED_APPS` (`config/settings.py`) y enrutada en `config/urls.py` con `include("events.urls")`.
 - `events/outbox/`: publicación de mensajes al broker con el patrón *outbox* (ver [Publicación al broker](#publicación-al-broker-outbox)).
+
+### Correlación y monitoreo
+
+El servicio acepta un `X-Correlation-ID` con formato UUID; si falta o no es válido, genera un UUID4.
+El identificador se devuelve en la respuesta, se incluye en los logs JSON y se propaga al sobre
+de los mensajes del outbox. `/health/ready` expone `outbox_pending`; si no se puede consultar el
+contador, devuelve `null` sin degradar la salud mientras la base de datos esté disponible.
+Si un navegador debe leer la cabecera entre orígenes, Plataforma debe exponerla mediante CORS.
 
 ### Configuración (`SECRET_KEY`)
 

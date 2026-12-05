@@ -17,6 +17,7 @@ from .choices import (
     Impact,
     MatchKind,
     Priority,
+    RecurrenceAction,
     Urgency,
 )
 
@@ -88,6 +89,11 @@ class Event(AuditModel):
     )
 
     state_reason = models.TextField(blank=True, default="")
+    recurrence_threshold = models.PositiveIntegerField(null=True, blank=True)
+    recurrence_window_days = models.PositiveIntegerField(null=True, blank=True)
+    recurrence_action = models.CharField(
+        max_length=20, choices=RecurrenceAction.choices, blank=True, default=""
+    )
 
     class Meta:
         db_table = "event"

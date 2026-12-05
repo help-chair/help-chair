@@ -72,6 +72,9 @@ serviceOverrides: {}
 
 # Crea los Secret de cada servicio (SECRET_KEY y POSTGRES_PASSWORD aleatorios y conservados al actualizar).
 # En producción los crea el aprovisionador: ponlo en false y consulta README.md.
+adminActivation:
+  enabled: false                 # #350: solo Accesos recibe el token interno
+
 secrets:
   create: false
 

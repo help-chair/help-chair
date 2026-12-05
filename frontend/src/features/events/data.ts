@@ -11,6 +11,7 @@ import type {
   EventType,
   Impact,
   KbResponseStatus,
+  RecurrenceAction,
   ServiceImportance,
 } from './types'
 
@@ -97,6 +98,19 @@ export const KB_RESPUESTA_LABEL: Record<KbResponseStatus, string> = {
   RESOLVED: 'Resuelto por la KB',
   NOT_RESOLVED: 'No resolvió el problema',
   EXPIRED: 'Encuesta vencida',
+}
+
+export const ACCION_RECURRENCIA_LABEL: Record<RecurrenceAction, string> = {
+  WATCH_ALERT: 'Vigilar y alertar',
+  CREATE_PROBLEM: 'Crear problema',
+}
+
+/** «15 min», «4 h», «1 h 30 min» */
+export function formatearMinutos(minutos: number): string {
+  if (minutos < 60) return `${minutos} min`
+  const horas = Math.floor(minutos / 60)
+  const resto = minutos % 60
+  return resto === 0 ? `${horas} h` : `${horas} h ${resto} min`
 }
 
 /** «11:15» */

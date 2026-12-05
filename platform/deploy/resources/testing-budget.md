@@ -1,5 +1,11 @@
 # Presupuesto del chart y cuota declarada de testing
 
+> Corte histórico del 28 de noviembre. El inventario vigente y la medición real
+> del 3 de diciembre están en [resources.md](../../../docs/reports/resources.md).
+> Actualmente hay 19 pods estables y 31 en la envolvente de rollout: los cinco
+> procesos de fondo se incorporaron después de este corte. La cuota legada ya
+> está conciliada con el perfil del chart; no aplicar dos LimitRange distintos.
+
 Complemento de [recursos y capacidad](../../../docs/reports/resources.md) y del
 [manifiesto de testing](../k8s/testing-resources.yaml), preservados.
 Refs #94. Las cifras siguientes son recursos declarados calculados offline,

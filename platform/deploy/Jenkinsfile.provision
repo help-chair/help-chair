@@ -18,6 +18,7 @@ pipeline {
     string(name: 'TENANT_VALUES', defaultValue: '', description: 'Ruta de valores públicos en el agente')
     booleanParam(name: 'ALTA_VERIFICADA', defaultValue: false, description: 'Solicitud/correo/cupo/subdominio comprobados por el operador autorizado')
     booleanParam(name: 'RETRY', defaultValue: false, description: 'Reintento revisado de la misma solicitud/configuración')
+    booleanParam(name: 'INITIALIZE_ADMIN', defaultValue: false, description: 'Invitar al administrador desde las credenciales privadas del registro y SMTP')
   }
   stages {
     stage('Checkout') { steps { checkout scm } }
@@ -39,21 +40,33 @@ pipeline {
               error('Aprovisionamiento fallido; consultar estado durable sin volcar secretos.')
             }
           }
+          def withDirectory = {
+            if (env.DIRECTORY_NOTIFY_URL?.trim()) {
+              withCredentials([file(credentialsId: 'directory-provisioner-token', variable: 'DIRECTORY_NOTIFY_TOKEN_FILE')]) {
+                provision()
+              }
+            } else {
+              provision()
+            }
+          }
           withEnv([
             "EMPRESA=${params.EMPRESA}", "SUBDOMINIO=${params.SUBDOMINIO}",
             "REQUEST_ID=${params.REQUEST_ID}", "AMBIENTE=${params.AMBIENTE}",
             "BASE_DOMAIN=${params.BASE_DOMAIN}", "KUBE_CONTEXT=${params.KUBE_CONTEXT}",
             "IMAGE_TAG=${params.IMAGE_TAG}", "TENANT_VALUES=${params.TENANT_VALUES}",
             "ALTA_VERIFICADA=${params.ALTA_VERIFICADA ? '1' : '0'}", "RETRY=${params.RETRY ? '1' : '0'}",
-            'ALLOW_LOCAL_NOTIFY=0'
+            'ALLOW_LOCAL_NOTIFY=0', "INITIALIZE_ADMIN=${params.INITIALIZE_ADMIN ? '1' : '0'}"
           ]) {
             withCredentials([file(credentialsId: 'kubeconfig-provisioner', variable: 'KUBECONFIG')]) {
-              if (env.DIRECTORY_NOTIFY_URL?.trim()) {
-                withCredentials([file(credentialsId: 'directory-provisioner-token', variable: 'DIRECTORY_NOTIFY_TOKEN_FILE')]) {
-                  provision()
+              if (params.INITIALIZE_ADMIN) {
+                withCredentials([
+                  file(credentialsId: 'tenant-admin-request', variable: 'ADMIN_REQUEST_FILE'),
+                  file(credentialsId: 'tenant-admin-smtp', variable: 'ADMIN_SMTP_FILE')
+                ]) {
+                  withDirectory()
                 }
               } else {
-                provision()
+                withDirectory()
               }
             }
           }

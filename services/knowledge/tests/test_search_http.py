@@ -54,13 +54,7 @@ def signed(settings, monkeypatch):
 
 
 @pytest.fixture
-def reader(signed, monkeypatch):
-    from articles.access import ARTICLE_SCOPES
-    from core.permissions import OPERATION_PERMISSIONS
-
-    for operation in ("articles.list", "solutions.list"):
-        monkeypatch.setitem(OPERATION_PERMISSIONS, operation, frozenset({"tickets:ver"}))
-        monkeypatch.setitem(ARTICLE_SCOPES, operation, frozenset({"empresa"}))
+def reader(signed):
     return signed()
 
 
@@ -72,7 +66,7 @@ def published(**kwargs):
 @pytest.mark.parametrize("method", ["get", "head", "options"])
 def test_closed(signed, url, method):
     assert getattr(APIClient(), method)(url, {"q": "red"}).status_code == 401
-    assert getattr(signed(), method)(url, {"q": "red"}).status_code == 403
+    assert getattr(signed(permisos=[]), method)(url, {"q": "red"}).status_code == 403
     assert getattr(signed(empresa="otra"), method)(url, {"q": "red"}).status_code == 401
 
 
@@ -158,11 +152,8 @@ def test_database_error(reader, url):
     assert "privado" not in response.content.decode()
 
 
-def test_editorial_scope_still_excludes_unpublished_solutions(reader, monkeypatch):
-    from articles.access import ARTICLE_SCOPES
-
-    for operation in ("articles.list", "solutions.list"):
-        monkeypatch.setitem(ARTICLE_SCOPES, operation, frozenset({"soporte"}))
+def test_editorial_scope_still_excludes_unpublished_solutions(signed):
+    reader = signed(rol="agente_n2", permisos=["tickets:ver", "tickets:atender"])
     draft = ArticleFactory(title="Conexiones")
     item = published(title="Conexiones")
     params = {"q": "conexión", "categoria": item.category_id}

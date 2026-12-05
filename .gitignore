@@ -25,3 +25,6 @@ __pycache__/
 target/
 
 kubeconfig-*.yaml
+
+# Reportes de seguridad locales (#355)
+.security-reports/

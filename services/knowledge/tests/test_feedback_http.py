@@ -1,4 +1,4 @@
-"""PostgreSQL/JWT reales; permisos positivos solo mediante asociaciones sintéticas."""
+"""PostgreSQL/JWT reales y autorización productiva adoptada #255."""
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
@@ -20,12 +20,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture
-def voter(reader, monkeypatch):
-    from articles.access import ARTICLE_SCOPES
-    from core.permissions import OPERATION_PERMISSIONS
-
-    monkeypatch.setitem(OPERATION_PERMISSIONS, "articles.feedback", frozenset({"tickets:ver"}))
-    monkeypatch.setitem(ARTICLE_SCOPES, "articles.feedback", frozenset({"empresa"}))
+def voter(reader):
     return reader
 
 
@@ -98,12 +93,12 @@ def test_query_invalid_ids_and_malformed_json(voter):
     assert not ArticleFeedback.objects.exists()
 
 
-@pytest.mark.parametrize("relation", ["actor", "company", "article", "missing"])
+@pytest.mark.parametrize("relation", ["actor", "admin", "company", "article", "missing"])
 def test_ownership(voter, signed, relation):
     row, interaction = used(voter)
     client = voter
-    if relation == "actor":
-        client = signed()
+    if relation in {"actor", "admin"}:
+        client = signed(rol="administrador" if relation == "admin" else "usuario_final")
     elif relation == "company":
         ArticleUsage.objects.update(company="another-synthetic-company")
     elif relation == "article":
@@ -116,7 +111,7 @@ def test_ownership(voter, signed, relation):
 
 @pytest.mark.parametrize("value", [True, False])
 @pytest.mark.parametrize("change", ["archive", "draft", "audience", "permission", "scope"])
-def test_revalidate_each_request(voter, monkeypatch, value, change):
+def test_revalidate_each_request(voter, signed, value, change):
     row, interaction = used(voter)
     target = url(row, interaction)
     assert voter.put(target, {"util": True}, format="json").status_code == 201
@@ -128,14 +123,7 @@ def test_revalidate_each_request(voter, monkeypatch, value, change):
     elif change == "audience":
         Article.objects.filter(pk=row.pk).update(visibility="soporte")
     else:
-        from articles.access import ARTICLE_SCOPES
-        from core.permissions import OPERATION_PERMISSIONS
-
-        monkeypatch.setitem(
-            OPERATION_PERMISSIONS if change == "permission" else ARTICLE_SCOPES,
-            "articles.feedback",
-            None,
-        )
+        voter = signed(permisos=[])
     assert voter.put(target, {"util": value}, format="json").status_code == (
         403 if change in {"permission", "scope"} else 404
     )
@@ -143,16 +131,13 @@ def test_revalidate_each_request(voter, monkeypatch, value, change):
 
 
 def test_production_denied(signed, django_assert_num_queries):
-    from articles.access import ARTICLE_SCOPES
-    from core.permissions import OPERATION_PERMISSIONS
-
-    assert OPERATION_PERMISSIONS.get("articles.feedback") is None
-    assert ARTICLE_SCOPES.get("articles.feedback") is None
     target = url(uuid4(), uuid4())
     with django_assert_num_queries(0):
         assert APIClient().put(target, {"util": True}, format="json").status_code == 401
         assert (
-            signed(rol="administrador").put(target, {"util": True}, format="json").status_code
+            signed(rol="administrador", permisos=[])
+            .put(target, {"util": True}, format="json")
+            .status_code
             == 403
         )
         assert signed(empresa="other").put(target, {"util": True}, format="json").status_code == 401

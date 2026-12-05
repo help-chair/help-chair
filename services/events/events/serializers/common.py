@@ -96,6 +96,32 @@ REQUIRED_BY_COMPONENT = {
     "BusinessServiceConfigPut": ["name", "importance", "is_active"],
     "PriorityMatrixCell": ["impact", "urgency", "priority"],
     "PriorityMatrixPage": ["items"],
+    "SlaPolicy": [
+        "id",
+        "service_code",
+        "priority",
+        "response_minutes",
+        "resolution_minutes",
+        "uses_business_hours",
+        "created_at",
+        "updated_at",
+    ],
+    "SlaPolicyCreate": ["priority", "response_minutes", "resolution_minutes"],
+    "SlaPolicyUpdate": [],
+    "RecurrencePolicy": [
+        "id",
+        "event_type",
+        "category",
+        "service_code",
+        "threshold_count",
+        "window_days",
+        "action",
+        "is_active",
+        "created_at",
+        "updated_at",
+    ],
+    "RecurrencePolicyCreate": ["threshold_count", "window_days", "action"],
+    "RecurrencePolicyUpdate": [],
 }
 
 
@@ -169,6 +195,16 @@ def contract_required_postprocessing(result, generator, request, public):
         ("/services/{id}", "delete"): [{"bearerAuth": []}],
         ("/priority-matrix", "get"): [{"bearerAuth": []}],
         ("/priority-matrix/{impact}/{urgency}", "put"): [{"bearerAuth": []}],
+        ("/sla-policies", "get"): [{"bearerAuth": []}],
+        ("/sla-policies", "post"): [{"bearerAuth": []}],
+        ("/sla-policies/{id}", "get"): [{"bearerAuth": []}],
+        ("/sla-policies/{id}", "patch"): [{"bearerAuth": []}],
+        ("/sla-policies/{id}", "delete"): [{"bearerAuth": []}],
+        ("/recurrence-policies", "get"): [{"bearerAuth": []}],
+        ("/recurrence-policies", "post"): [{"bearerAuth": []}],
+        ("/recurrence-policies/{id}", "get"): [{"bearerAuth": []}],
+        ("/recurrence-policies/{id}", "patch"): [{"bearerAuth": []}],
+        ("/recurrence-policies/{id}", "delete"): [{"bearerAuth": []}],
     }
     for (path, method), security in security_by_operation.items():
         operation = result.get("paths", {}).get(path, {}).get(method)

@@ -73,9 +73,40 @@ class Calculations(unittest.TestCase):
             budget.inventory([invalid])
 
     def test_unknown_workloads_rejected(self):
-        for kind in ("DaemonSet", "Job", "CronJob", "Pod", "ReplicaSet"):
+        for kind in ("DaemonSet", "CronJob", "Pod", "ReplicaSet"):
             with self.assertRaises(ValueError):
                 budget.inventory([{"kind": kind}])
+
+    def test_job_parallelism_pvc_and_intersection_of_quotas(self):
+        job = {
+            "kind": "Job",
+            "metadata": {"name": "migrate"},
+            "spec": {
+                "parallelism": 3,
+                "completions": 2,
+                "template": {"spec": {"containers": [container()]}},
+            },
+        }
+        demand = budget.totals(budget.inventory([job]), True)
+        self.assertEqual(demand["pods"], 2)
+        pvc = {
+            "kind": "PersistentVolumeClaim",
+            "spec": {"resources": {"requests": {"storage": "5Gi"}}},
+        }
+        self.assertEqual(budget.storage([pvc])["requests.storage"], 5 * 1024**3)
+        quotas = [
+            {
+                "kind": "ResourceQuota",
+                "metadata": {"name": name},
+                "spec": {"hard": {"pods": value}},
+            }
+            for name, value in (("legacy", "1"), ("helm", "40"))
+        ]
+        self.assertEqual(
+            [c["fits"] for c in budget.quota_checks(quotas, demand)], [False, True]
+        )
+        quotas[0]["spec"]["hard"] = {"cpu": "100m"}
+        self.assertFalse(budget.quota_checks(quotas, demand)[0]["fits"])
 
 
 if __name__ == "__main__":

@@ -330,7 +330,7 @@ class Command(BaseCommand):
         values = {
             "threshold_count": THRESHOLD_COUNT,
             "window_days": WINDOW_DAYS,
-            "action": RecurrenceAction.WATCH_ALERT,
+            "action": RecurrenceAction.CREATE_PROBLEM,
             "is_active": True,
         }
         policy, created = RecurrencePolicy.objects.get_or_create(

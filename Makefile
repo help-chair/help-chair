@@ -91,6 +91,16 @@ test-isolation: ## Comprueba aislamiento y cuotas con recursos temporales (KUBE_
 	@test -n "$(KUBE_CONTEXT)" || { echo "Define KUBE_CONTEXT explícitamente"; exit 1; }
 	python3 platform/deploy/cluster/test_isolation.py --context "$(KUBE_CONTEXT)"
 
+.PHONY: security-deps security-images security-zap
+security-deps: ## pip-audit de los servicios y npm audit del frontend (reportes en .security-reports/)
+	bash platform/deploy/security/scan.sh deps
+
+security-images: ## Trivy sobre las 7 imágenes publicadas (IMAGE_TAG=<sha>; falla con críticas sin justificar)
+	bash platform/deploy/security/scan.sh images
+
+security-zap: ## OWASP ZAP baseline contra testing (TARGET_URL=http://<ns>.<ip>.sslip.io)
+	bash platform/deploy/security/scan.sh zap
+
 testing-down: ## Apaga la VM de testing para no gastar crédito (GCP)
 	$(CLUSTER_DIR)/50-cluster-down.sh
 
@@ -107,6 +117,13 @@ testing-images: ## Construye y publica las imágenes en GHCR (GHCR_USER, GHCR_TO
 	  $(MAKE) -C services/$$s build TAG=$$tag && podman push ghcr.io/help-chair/hc-$$s:$$tag || exit 1; done
 
 .PHONY: tenant-provision tenant-provision-check
+.PHONY: tenant-admin-initialize tenant-admin-check
+tenant-admin-initialize: ## Invita al administrador mediante fuentes privadas
+	uv run --no-project --quiet --with pyyaml==6.0.2 python platform/deploy/cluster/admin_initialize.py
+
+tenant-admin-check: ## Pruebas críticas del administrador y correo
+	uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover -s platform/deploy/cluster/tests -p test_admin_initialize.py -v
+
 tenant-provision: ## Aprovisiona una solicitud verificada (ver runbook; dependencias #351/#359)
 	uv run --no-project --quiet --with pyyaml==6.0.2 python platform/deploy/cluster/tenant_provision.py
 
@@ -133,3 +150,7 @@ tenant-resume: ## Reactiva un stack suspendido (BD primero, luego apps); mismas 
 
 tenant-suspend-check: ## Pruebas de suspensión y reactivación, sin clúster
 	python3 -m unittest discover -s platform/deploy/cluster/tests -p test_tenant_suspend.py -v
+
+.PHONY: resource-check
+resource-check: ## Verifica inventario, colector y cuotas de testing/producción (requiere Helm)
+	uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover -s platform/deploy/resources -p 'test_*.py' -v

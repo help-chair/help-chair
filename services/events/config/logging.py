@@ -4,6 +4,8 @@ import json
 import logging
 import os
 
+from .correlation import correlation_id_context
+
 # Atributos que trae todo LogRecord; lo demás viene de `extra=` y se agrega al JSON.
 _STANDARD_ATTRS = set(vars(logging.LogRecord("", 0, "", 0, "", (), None))) | {
     "message",
@@ -20,6 +22,7 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "service": os.environ.get("SERVICE_NAME", "events"),
             "message": record.getMessage(),
+            "correlation_id": correlation_id_context.get(),
         }
         for key, value in vars(record).items():
             if key not in _STANDARD_ATTRS and key not in payload:

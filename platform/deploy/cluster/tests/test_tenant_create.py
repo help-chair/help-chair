@@ -79,6 +79,8 @@ class TenantCreateTests(unittest.TestCase):
         self.assertFalse(config["seed"]["enabled"])
         self.assertFalse(config["secrets"]["create"])
         self.assertTrue(config["defaults"]["externalRuntimeSecret"])
+        self.assertIn("soporte-a.example.test", config["defaults"]["allowedHosts"])
+        self.assertEqual(config["defaults"]["probes"]["host"], "soporte-a.example.test")
 
     def test_invalid_metadata_unverified_and_floating_images_rejected(self):
         for key, value in (

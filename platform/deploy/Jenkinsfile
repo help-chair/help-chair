@@ -65,6 +65,7 @@ pipeline {
         stage('Controlador de aprovisionamiento') {
           steps {
             sh 'make tenant-provision-check'
+            sh 'make tenant-admin-check'
           }
         }
 
@@ -83,6 +84,7 @@ pipeline {
         stage('Helm') {
           steps {
             sh 'make helm-check'
+            sh 'make resource-check'
             sh 'make tenant-create-check'
             sh 'make tenant-suspend-check'
           }

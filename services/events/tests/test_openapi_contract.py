@@ -80,7 +80,7 @@ def test_generated_schema_is_valid(generated_schema):
 
 
 def test_generated_schema_matches_v1_1_contract(generated_schema, contract_schema):
-    assert generated_schema["info"]["version"] == contract_schema["info"]["version"] == "1.1.0"
+    assert generated_schema["info"]["version"] == contract_schema["info"]["version"] == "1.2.0"
     assert generated_schema["servers"] == contract_schema["servers"]
     assert set(generated_schema["paths"]) == set(contract_schema["paths"])
     assert (
@@ -106,6 +106,16 @@ def test_generated_schema_matches_v1_1_contract(generated_schema, contract_schem
         ("/services/{id}", "delete"): [{"bearerAuth": []}],
         ("/priority-matrix", "get"): [{"bearerAuth": []}],
         ("/priority-matrix/{impact}/{urgency}", "put"): [{"bearerAuth": []}],
+        ("/sla-policies", "get"): [{"bearerAuth": []}],
+        ("/sla-policies", "post"): [{"bearerAuth": []}],
+        ("/sla-policies/{id}", "get"): [{"bearerAuth": []}],
+        ("/sla-policies/{id}", "patch"): [{"bearerAuth": []}],
+        ("/sla-policies/{id}", "delete"): [{"bearerAuth": []}],
+        ("/recurrence-policies", "get"): [{"bearerAuth": []}],
+        ("/recurrence-policies", "post"): [{"bearerAuth": []}],
+        ("/recurrence-policies/{id}", "get"): [{"bearerAuth": []}],
+        ("/recurrence-policies/{id}", "patch"): [{"bearerAuth": []}],
+        ("/recurrence-policies/{id}", "delete"): [{"bearerAuth": []}],
     }
     for (path, method), expected in security_by_operation.items():
         assert generated_schema["paths"][path][method]["security"] == expected
@@ -224,6 +234,9 @@ def test_list_query_constraints_match_view_validation(generated_schema):
         ("/services/{id}", "delete", {"204", "401", "403", "404", "409"}),
         ("/priority-matrix", "get", {"200", "401"}),
         ("/priority-matrix/{impact}/{urgency}", "put", {"200", "401", "403", "422"}),
+        ("/sla-policies", "post", {"201", "401", "403", "409", "422"}),
+        ("/sla-policies/{id}", "delete", {"204", "401", "403", "404", "409"}),
+        ("/recurrence-policies", "post", {"201", "401", "403", "409", "422"}),
     ],
 )
 def test_issue_response_codes(generated_schema, path, method, expected_codes):

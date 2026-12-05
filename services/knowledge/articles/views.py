@@ -18,7 +18,12 @@ from rest_framework.exceptions import (
 )
 from rest_framework.response import Response
 
-from articles.access import ArticlePermission, author_id_for, visible_articles
+from articles.access import (
+    ArticlePermission,
+    author_id_for,
+    check_visibility_write,
+    visible_articles,
+)
 from articles.editorial_api import EditorialActions
 from articles.models import Article
 from articles.serializers import (
@@ -29,6 +34,7 @@ from articles.serializers import (
     ArticleUpdateSerializer,
     DraftReadSerializer,
 )
+from core.audit import record_write
 from core.errors import Conflict
 from core.filters import filter_by_choices, filter_by_pattern
 from core.schemas import (
@@ -185,7 +191,10 @@ class ArticleViewSet(
         serializer = ArticleCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         # Nace siempre en borrador (el cuerpo no acepta estado) y con el autor del principal.
-        article = serializer.save(author_id=author_id_for(request))
+        check_visibility_write(request, serializer.validated_data)
+        with transaction.atomic():
+            article = serializer.save(author_id=author_id_for(request))
+            record_write(request, "articles.create", article.pk)
         location = reverse("article-detail", args=[article.pk])
         return Response(
             ArticleReadSerializer(article).data,
@@ -203,5 +212,7 @@ class ArticleViewSet(
                 )
             serializer = ArticleUpdateSerializer(article, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
+            check_visibility_write(request, serializer.validated_data, article)
             article = serializer.save()
+            record_write(request, "articles.update", article.pk)
         return Response(ArticleReadSerializer(article).data)

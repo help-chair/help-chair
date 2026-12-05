@@ -1,6 +1,7 @@
 """Exercise rendered tenant policies on disposable namespaces in an explicit context."""
 
 import argparse
+import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -10,8 +11,19 @@ import uuid
 
 import yaml
 
-CHART = Path(__file__).resolve().parents[1] / "helm" / "stack"
+DEPLOY_DIR = Path(__file__).resolve().parents[1]
+CHART = DEPLOY_DIR / "helm" / "stack"
 IMAGE = "docker.io/library/busybox:1.36.1"
+
+
+def load_budget():
+    path = DEPLOY_DIR / "resources" / "budget.py"
+    spec = importlib.util.spec_from_file_location("budget", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"No se pudo cargar budget.py desde {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def main():
@@ -44,6 +56,7 @@ def main():
         overrides = {
             "global": {"imageTag": "isolation-fixture"},
             "secrets": {"create": False},
+            "seed": {"enabled": True},
             "networkPolicy": {
                 "enabled": True,
                 "ingressController": {
@@ -258,6 +271,20 @@ def main():
         expect(namespaces["a"], "client", outside_ip, 8005, False)
         print(
             "PASS: aislamiento bidireccional, DNS, broker propio, ingress selectivo y salida externa bloqueada",
+            flush=True,
+        )
+        budget = load_budget()
+        rows = budget.inventory(docs)
+        demand = budget.totals(rows, rollout=True) | budget.storage(docs)
+        failed_quotas = [
+            check for check in budget.quota_checks(docs, demand) if not check["fits"]
+        ]
+        if failed_quotas:
+            raise RuntimeError(
+                f"Los workloads renderizados (incluidos CronJobs) exceden ResourceQuota: {failed_quotas}"
+            )
+        print(
+            f"PASS: inventario renderizado ({demand['pods']} pods en rollout) cabe en ResourceQuota",
             flush=True,
         )
         for doc in docs:

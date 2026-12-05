@@ -1,0 +1,115 @@
+{{- if .Values.backups.enabled }}
+{{- $b := .Values.backups }}
+{{- $services := include "stack.services" . | fromYaml }}
+{{- range $name := keys $services | sortAlpha }}
+{{- $svc := get $services $name }}
+{{- if and $svc.enabled $svc.db.enabled }}
+{{- $ctx := dict "root" $ "name" $name "svc" $svc }}
+{{- $db := $svc.db }}
+{{- $pvcName := printf "%s-db-backups" $name }}
+{{- $jobName := printf "%s-db-backup" $name }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $pvcName }}
+  labels:
+    {{- include "stack.labels" (dict "root" $ "name" $jobName "component" "backup") | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $b.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $b.storage }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $jobName }}
+  labels:
+    {{- include "stack.labels" (dict "root" $ "name" $jobName "component" "backup") | nindent 4 }}
+spec:
+  schedule: {{ required "backups.schedule obligatorio" $b.schedule | quote }}
+  timeZone: UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            {{- include "stack.labels" (dict "root" $ "name" $jobName "component" "backup") | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          {{- with $.Values.global.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml $db.securityContext | nindent 12 }}
+          containers:
+            - name: pg-dump
+              image: {{ $db.image }}
+              imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+              env:
+                - name: PGHOST
+                  value: {{ printf "%s-db" $name | quote }}
+                - name: PGPORT
+                  value: "5432"
+                - name: PGUSER
+                  value: {{ include "stack.dbUser" $ctx | quote }}
+                - name: PGDATABASE
+                  value: {{ include "stack.dbName" $ctx | quote }}
+                - name: RETENTION_DAYS
+                  value: {{ int $b.retentionDays | quote }}
+                {{- if $svc.externalRuntimeSecret }}
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "stack.secretName" $ctx }}
+                      key: DATABASE_URL
+                {{- else }}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "stack.secretName" $ctx }}
+                      key: POSTGRES_PASSWORD
+                {{- end }}
+              command:
+                - sh
+                - -ec
+                - |
+                  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+                  target="/backups/${PGDATABASE}-${ts}.dump"
+                  tmp="${target}.tmp"
+                  if [ -n "${DATABASE_URL:-}" ]; then
+                    pg_dump --format=custom --no-owner --no-acl --dbname="$DATABASE_URL" -f "$tmp"
+                  else
+                    pg_dump --format=custom --no-owner --no-acl -f "$tmp"
+                  fi
+                  pg_restore --list "$tmp" >/dev/null
+                  mv "$tmp" "$target"
+                  keep_days=$((RETENTION_DAYS - 1))
+                  find /backups -maxdepth 1 -type f -name "${PGDATABASE}-*.dump" -mtime "+${keep_days}" -delete
+                  echo "Backup completado: $target (retención: ${RETENTION_DAYS} días)"
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: {{ $pvcName }}
+{{- end }}
+{{- end }}
+{{- end }}

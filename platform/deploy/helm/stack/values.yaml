@@ -165,6 +165,16 @@ quota:                            # ResourceQuota + LimitRange del namespace de 
     limits: {cpu: 500m, memory: 256Mi}
     requests: {cpu: 50m, memory: 64Mi}
 
+backups:                          # En platform/deploy/helm/stack/values.yaml
+  enabled: false                  # activar en testing / production
+  schedule: "0 3 * * *"           # diario a las 03:00 UTC
+  retentionDays: 7                # retención de 7 días
+  storage: 1Gi                    # tamaño del PVC por base de datos
+  storageClass: ""                # vacío = clase por defecto del clúster
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 250m, memory: 256Mi}
+
 seed:                             # empresa de demostración (solo dev y testing; el aprovisionador en producción)
   enabled: false
   jobs:

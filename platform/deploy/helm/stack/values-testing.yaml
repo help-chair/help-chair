@@ -15,4 +15,4 @@ networkPolicy:
 quota:
   enabled: true
 backups:
-  enabled: true
+  enabled: false

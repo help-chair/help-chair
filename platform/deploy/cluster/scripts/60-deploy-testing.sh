@@ -29,6 +29,18 @@ fi
   run "${KUBECTL}" -n "$NS" create secret docker-registry ghcr-pull \
     --docker-server=ghcr.io --docker-username="$GHCR_USER" --docker-password="$GHCR_TOKEN"
 
+for svc in problems knowledge; do
+  if ! "${KUBECTL}" -n "$NS" get secret "${svc}-secret" >/dev/null 2>&1; then
+    log "Secret externo para ${svc} (${svc}-secret)"
+    pg_pass="$(openssl rand -hex 16)"
+    sec_key="$(openssl rand -hex 32)"
+    run "${KUBECTL}" -n "$NS" create secret generic "${svc}-secret" \
+      --from-literal=SECRET_KEY="$sec_key" \
+      --from-literal=POSTGRES_PASSWORD="$pg_pass" \
+      --from-literal=DATABASE_URL="postgresql://${svc}:${pg_pass}@${svc}-db:5432/${svc}"
+  fi
+done
+
 log "helm upgrade --install (migraciones por initContainer; siembra por hooks)"
 run helm upgrade --install "$NS" "$ROOT/platform/deploy/helm/stack" -n "$NS" \
   -f "$ROOT/platform/deploy/helm/stack/values-testing.yaml" \

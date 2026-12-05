@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 
 from articles.models import Article, ArticleFeedback, ArticleUsage
 from articles.usage_api import ClosedUsageSerializer, UsagePermission, UsageUnavailable
+from core.audit import record_write
 from core.identity import AccessAuthentication
 from core.schemas import INVALID_DATA, NOT_FOUND, UNAVAILABLE, ErrorSerializer
 
@@ -106,6 +107,7 @@ class FeedbackView(APIView):
                     record.updated_at = timezone.now()
                     record.save(update_fields=["is_helpful", "updated_at"])
                 body = FeedbackRead(record).data
+                record_write(request, self.operation, record.pk)
         except ProgrammingError as error:
             if getattr(error.__cause__, "sqlstate", None) == "42P01":
                 raise UsageUnavailable() from None

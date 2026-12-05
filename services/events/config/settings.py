@@ -23,6 +23,16 @@ def validate_production_hosts(debug, allowed_hosts):
         )
 
 
+def validate_occurrence_retention(retention_days, default_window_days):
+    """La retención de ocurrencias (0 = sin límite) debe cubrir la ventana de recurrencia."""
+    if retention_days < 0:
+        raise ImproperlyConfigured("EVENT_OCCURRENCE_RETENTION_DAYS no puede ser negativo.")
+    if retention_days and default_window_days > retention_days:
+        raise ImproperlyConfigured(
+            "EVENT_WINDOW_DAYS_DEFAULT no puede ser mayor que EVENT_OCCURRENCE_RETENTION_DAYS."
+        )
+
+
 SECRET_KEY = env("SECRET_KEY", default="")
 if not SECRET_KEY:
     if DEBUG or "pytest" in sys.modules:
@@ -55,6 +65,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.correlation_middleware.CorrelationIdMiddleware",
     "config.middleware.APIErrorResponseMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -140,15 +151,16 @@ SIMPLE_JWT = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Help-Chair Events Service API (Contrato v1.1)",
+    "TITLE": "Help-Chair Events Service API (Contrato v1.2)",
     "DESCRIPTION": (
-        "API de Eventos v1.1 para registro, consulta, clasificación, asignación y configuración "
-        "del catálogo de servicios y la matriz de prioridad. Las operaciones de gestión requieren "
-        "JWT Bearer de Accesos y el permiso funcional correspondiente. Las lecturas de "
-        "configuración requieren un JWT de cualquier rol y su escritura el permiso "
-        "empresa:configurar. El registro de eventos permite acceso anónimo o JWT opcional."
+        "API de Eventos v1.2 para registro, consulta, clasificación, asignación y configuración "
+        "del catálogo de servicios, la matriz de prioridad y las políticas de SLA y de recurrencia."
+        "Las operaciones de gestión requieren JWT Bearer de Accesos y el permiso funcional"
+        "correspondiente. Las lecturas de configuración requieren un JWT de cualquier rol y su"
+        " escritura el permiso empresa:configurar. El registro de eventos permite acceso anónimo"
+        "o JWT opcional."
     ),
-    "VERSION": "1.1.0",
+    "VERSION": "1.2.0",
     "SERVERS": [
         {"url": "/api/events/v1", "description": "API Gateway (externo)"},
         {"url": "/api/v1", "description": "Servicio directo (interno)"},
@@ -188,6 +200,10 @@ EVENT_RECURRENCE_DEFAULT = {
     "threshold_count": env.int("EVENT_THRESHOLD_DEFAULT", default=3),
     "window_days": env.int("EVENT_WINDOW_DAYS_DEFAULT", default=7),
 }
+EVENT_OCCURRENCE_RETENTION_DAYS = env.int("EVENT_OCCURRENCE_RETENTION_DAYS", default=90)
+validate_occurrence_retention(
+    EVENT_OCCURRENCE_RETENTION_DAYS, EVENT_RECURRENCE_DEFAULT["window_days"]
+)
 # --- Publicación al broker (outbox + NATS JetStream, docs/outbox.md) ---
 # Vacío = los mensajes se acumulan en outbox_message y `publish_outbox` falla avisando.
 BROKER_URL = env("BROKER_URL", default="")

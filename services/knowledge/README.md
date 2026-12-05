@@ -15,7 +15,10 @@ La [matriz de evidencia y conciliación](docs/foundations-evidence.md) distingue
 pruebas locales, cobertura KB de #111/#135/#136 y revisiones pendientes.
 El [contrato](../../contracts/knowledge/openapi.yaml) está congelado como v1 (1.0.0, #277)
 sobre el v0 de #230; `SPECTACULAR_SETTINGS["VERSION"]` es la misma. Sus ocho operaciones de
-negocio están implementadas y las asociaciones de permisos de negocio siguen pendientes de acuerdo. Las referencias de Accesos son externas; no se consultan otras bases de datos.
+negocio y la valoración están implementadas. La política #255 usa los roles y scopes
+existentes de Accesos; ver [autorización](docs/identity-activation.md). Esta contribución
+requiere revisión e integración y no acredita despliegue. Las referencias de Accesos
+son externas; no se consultan otras bases de datos.
 Clientes previstos: Eventos, Incidencias, Problemas y Service Desk. KB no
 registra problemas o errores conocidos ni decide la aplicabilidad de una
 solución. Accesos emite identidades; la API valida su contexto antes de autorizar.
@@ -39,8 +42,9 @@ Rutas actuales:
 | GET `/health/live`, `/health/ready` | `saludProceso`, `saludBaseDatos` | Existente; fuera de DRF |
 | GET `/api/schema/`, `/api/docs/` | — | Esquema runtime y Swagger UI |
 
-Las operaciones de negocio responden 401 sin JWT válido y 403 con él mientras no exista la
-matriz de permisos. El esquema generado documenta el runtime y coincide con el contrato en
+Las operaciones de negocio responden 401 sin JWT válido y 403 cuando falta autorización
+por rol/scopes; los recursos no visibles conservan 404. El esquema generado documenta el
+runtime y coincide con el contrato en
 rutas, métodos, campos, enums y códigos; health no aparece en él porque son vistas Django
 fuera de DRF, aunque el contrato las declara (igual que el de Problemas).
 
@@ -71,10 +75,12 @@ fuera de DRF, aunque el contrato las declara (igual que el de Problemas).
 - **Identidad y autorización:** JWT RS256 validado contra JWKS de Accesos; sesión del
   admin y Basic Auth no identifican a nadie en la API. `articles/access.py` restringe
   operaciones y audiencia antes de contar o paginar y toma el autor del `sub` validado.
-  Sin matriz de dominio acordada todas las operaciones quedan denegadas (403 con JWT
-  válido; 401 sin credencial válida). Ningún rol concede privilegios implícitos.
-  Las asociaciones positivas de pruebas no son política de producción. El esquema
-  runtime declara Bearer y los errores 401/403; ver [activación](docs/identity-activation.md).
+  Rol firmado, scopes, empresa y condiciones del objeto se exigen conjuntamente. N1
+  edita sus borradores; N2/admin editan borradores, y publicar/archivar/cambiar audiencia
+  exige atender+escalar. Uso/voto requiere publicado accesible e interacción propia,
+  incluso admin. La auditoría posterior al commit omite cuerpos y credenciales.
+  Fallos JWKS sin clave utilizable responden 503; kid desconocido válido conserva 401.
+  Ver [política y límites de evidencia](docs/identity-activation.md).
 - **Código:** `articles/serializers.py` mapea los nombres del contrato a los campos en inglés
   con `source=`; `articles/views.py` y `articles/urls.py` definen las rutas; `core/` contiene
   errores, paginación, filtros y piezas de esquema (adaptados de Problems, sin importarlos).
@@ -238,6 +244,11 @@ Seguir [CONTRIBUTING](../../CONTRIBUTING.md) y CODEOWNERS para la entrega.
 
 ## English
 
+Authorization #255 combines signed roles, existing Access scopes, stack company,
+article visibility/state and ownership. See [implementation and evidence limits](docs/identity-activation.md)
+and the adopted policy linked there. This contribution does not establish deployment.
+Private `.env` is supported; consumers never store Access private signing keys.
+
 ### Scope and requirements
 
 Team 5 owns this independent knowledge article/category service and its PostgreSQL
@@ -247,7 +258,8 @@ The [evidence and reconciliation](docs/foundations-evidence.md) separates local
 verification, the Knowledge portion of #111/#135/#136 and pending reviews.
 The [contract](../../contracts/knowledge/openapi.yaml) is frozen as v1 (1.0.0, #277) on top
 of the #230 v0, matching `SPECTACULAR_SETTINGS["VERSION"]`. Its eight business operations are
-implemented, and business permission mappings still require agreement.
+implemented, with feedback and the adopted #255 role/scope/object policy. Review
+and integration of this contribution remain pending; it does not establish deployment.
 Access identities remain external references; no other service database is read.
 Planned clients are Events, Incidents, Problems and Service Desk. KB does not
 record problems/known errors or decide applicability. Access issues identities;
@@ -271,9 +283,10 @@ a 400. PATCH edits drafts only (409 `estado_no_editable` otherwise); an empty bo
 (20 by default, max 100), and filtered by `estado` and `categoria` code (an unknown code returns
 an empty list); `q` searches title and content (#275). Errors always use `{codigo, detalle,
 campos?}`; an unreachable database is a 503. Authorization lives only in `articles/access.py`:
-Access RS256 JWT verification is active. All production operation mappings remain closed
-until reviewed domain authorization is agreed; a role alone never grants access. Tests use
-explicit test-only mappings with real signed JWTs. The author comes from the validated sub.
+Access RS256 JWT verification is active. The adopted #255 policy combines signed role,
+existing scopes, stack company, visibility/state and ownership. A role alone never grants
+access. Positive HTTP tests use the production policy with real signed JWTs; only the
+separate metrics helper retains synthetic mappings. The author comes from the validated sub.
 
 Naming: code identifiers are in English (`Category`, `Article`, `Article.Status`,
 `Article.Visibility`, `code`, `title`, `status`...) since migration

@@ -3,7 +3,9 @@
 Job parametrizado con `platform/deploy/Jenkinsfile.provision`. Sustituye la
 instalación manual de #359 cuando está disponible. No sustituye verificación de
 correo, reserva de subdominio, cupo ni la entrega del administrador de #350.
-No marca una empresa como `active` por haber terminado Helm.
+No marca una empresa como `active` por haber terminado Helm. La invitación opcional
+del administrador se configura en [README-admin.md](README-admin.md); requiere
+el frontend compatible antes de habilitar `INITIALIZE_ADMIN`.
 
 ## Dependencias y configuración
 

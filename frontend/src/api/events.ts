@@ -395,3 +395,98 @@ export function obtenerMatrizPrioridad() {
 export function actualizarCeldaMatriz(impact: Impact, urgency: Urgency, priority: Priority) {
   return apiPut<PriorityMatrixCell>(`${BASE}/priority-matrix/${impact}/${urgency}`, { priority })
 }
+
+// ─── Políticas de SLA y Umbrales de Recurrencia (#333 / #156) ─────────────────
+
+export interface SlaPolicy {
+  id: number
+  service_code: string | null
+  priority: Priority
+  response_minutes: number
+  resolution_minutes: number
+  uses_business_hours: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface SlaPolicyCreate {
+  service_code?: string | null
+  priority: Priority
+  response_minutes: number
+  resolution_minutes: number
+  uses_business_hours?: boolean
+}
+
+export interface SlaPolicyUpdate {
+  response_minutes?: number
+  resolution_minutes?: number
+  uses_business_hours?: boolean
+}
+
+export function listarPoliticasSla(filtros: { priority?: Priority; service_code?: string } = {}) {
+  const query = new URLSearchParams()
+  if (filtros.priority) query.set('priority', filtros.priority)
+  if (filtros.service_code) query.set('service_code', filtros.service_code)
+  const sufijo = query.toString()
+  return apiGet<SlaPolicy[]>(`${BASE}/sla-policies${sufijo ? `?${sufijo}` : ''}`)
+}
+
+export function crearPoliticaSla(datos: SlaPolicyCreate) {
+  return apiPost<SlaPolicy>(`${BASE}/sla-policies`, datos)
+}
+
+export function actualizarPoliticaSla(id: number, cambios: SlaPolicyUpdate) {
+  return apiPatch<SlaPolicy>(`${BASE}/sla-policies/${id}`, cambios)
+}
+
+export function eliminarPoliticaSla(id: number) {
+  return apiDelete<void>(`${BASE}/sla-policies/${id}`)
+}
+
+export type RecurrenceAction = 'WATCH_ALERT' | 'CREATE_PROBLEM'
+
+export interface RecurrencePolicy {
+  id: number
+  event_type: EventType | null
+  category: EventCategory | null
+  service_code: string | null
+  threshold_count: number
+  window_days: number
+  action: RecurrenceAction
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface RecurrencePolicyCreate {
+  event_type?: EventType | null
+  category?: EventCategory | null
+  service_code?: string | null
+  threshold_count: number
+  window_days: number
+  action: RecurrenceAction
+  is_active?: boolean
+}
+
+export interface RecurrencePolicyUpdate {
+  threshold_count?: number
+  window_days?: number
+  action?: RecurrenceAction
+  is_active?: boolean
+}
+
+export function listarPoliticasRecurrencia() {
+  return apiGet<RecurrencePolicy[]>(`${BASE}/recurrence-policies`)
+}
+
+export function crearPoliticaRecurrencia(datos: RecurrencePolicyCreate) {
+  return apiPost<RecurrencePolicy>(`${BASE}/recurrence-policies`, datos)
+}
+
+export function actualizarPoliticaRecurrencia(id: number, cambios: RecurrencePolicyUpdate) {
+  return apiPatch<RecurrencePolicy>(`${BASE}/recurrence-policies/${id}`, cambios)
+}
+
+export function eliminarPoliticaRecurrencia(id: number) {
+  return apiDelete<void>(`${BASE}/recurrence-policies/${id}`)
+}

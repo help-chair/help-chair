@@ -1,55 +1,67 @@
-# Activación de identidad y autorización cerrada
+# Identidad y autorización — #255
 
-El proceso exige JWKS_URL, JWT_ISSUER y EMPRESA_ID además de la configuración
-PostgreSQL y Django. Solo lee el entorno real del proceso; no crea, copia ni carga
-.env. .env.example conserva únicamente nombres con asignaciones vacías. Compose
-reenvía variables por nombre; nunca suministrar secretos en Dockerfile o build ARG.
-JWKS_URL debe ser una URL confiable HTTP/HTTPS terminada en /.well-known/jwks.json,
-sin credenciales, query o fragmento. El operador fija esa URL; el token no elige
-URL ni claves. En producción debe protegerse el transporte y restringirse el
-origen a Accesos conforme a la infraestructura acordada.
+## Política implementada en esta contribución
 
-AccessAuthentication valida RS256, kid, firma, issuer, tiempos, tipo access,
-empresa, UUID sub y catálogos de roles/permisos existentes. No consulta bases
-ajenas, no implementa login y no usa la sesión staff del admin para la API.
-Sin credencial válida responde 401 con WWW-Authenticate: Bearer; con identidad
-válida pero sin autorización responde 403/no_permitido. El handler común conserva
-los cuerpos de validación, conflictos y errores de BD integrados por el CRUD.
+La fuente normativa única es la [matriz adoptada por Pablo](https://github.com/help-chair/help-chair/blob/e004bfc/contracts/knowledge/authorization.md)
+(PR477). Este servicio implementa sus nueve operaciones: listar, consultar,
+crear y editar artículos; publicar y archivar; consultar soluciones; registrar
+usos y valoraciones. La publicación de esta contribución no acredita integración,
+despliegue, aceptación de todos los consumidores ni UAT.
 
-OPERATION_PERMISSIONS y ARTICLE_SCOPES contienen None en producción: no existe una
-matriz de dominio acordada y este incremento no la inventa. Ningún rol, incluido
-administrador, concede acceso implícito. Operaciones o asociaciones desconocidas,
-vacías o con valores no reconocidos se deniegan. Para operaciones autorizadas por
-una asociación revisada, empresa solo ve publicado+empresa; soporte puede acceder
-al alcance editorial. Crear o editar exige explícitamente audiencia soporte.
-La audiencia se aplica antes de filtros, conteos, paginación y consulta de objetos;
-lo ajeno al alcance devuelve 404. El autor de un borrador nuevo procede del sub
-validado y nunca del cuerpo. PATCH conserva la autoría anterior.
+`core.permissions` exige conjuntamente rol firmado, scopes existentes y empresa
+del stack. `articles.access` filtra antes de buscar, contar y paginar. Un lector
+con `tickets:ver` consulta publicados empresa; soporte requiere además
+`tickets:atender`. N1 añade sus propios borradores; N2/admin con ambos scopes ven
+todos los estados. No se crean scopes KB. `articles.metrics` continúa sin entrada
+productiva y sus pruebas de helper sintéticas no habilitan una API de métricas.
 
-Las pruebas positivas declaran únicamente asociaciones de ensayo de permisos
-existentes de Accesos y audiencias explícitas. Usan tokens firmados con RSA privada
-efímera en memoria, verificación real y JWKS público sintético en el transporte
-simulado; no sustituyen permisos por True ni omiten las guardas. Esas asociaciones
-no acreditan una política aprobada. El contexto de prueba settings.ACCESS_IDENTITY
-se inyecta solo en fixtures; el arranque real sigue exigiendo entorno explícito.
+Crear/editar exige soporte con `tickets:atender`; N1 solo crea soporte y edita sus
+borradores. N2/admin pueden editar borradores de cualquier autor. El autor siempre
+procede del `sub` verificado en el alta y no cambia en PATCH. Publicados y archivados
+conservan 409 al intentar editar. Publicar, archivar o cambiar audiencia requieren
+N2/admin y `tickets:atender` más `tickets:escalar`. La audiencia se comprueba sobre
+los datos validados; PATCH conserva el bloqueo de fila y la transacción.
 
-Health live/ready siguen siendo vistas Django públicas, incluso con un Bearer
-inválido, sin consultas JWKS; readiness comprueba únicamente PostgreSQL. Los verbos
-no enrutados conservan 405 tras autenticación, sin conceder permiso a operaciones
-desconocidas. El esquema runtime declara Bearer y 401/403 sin modificar el contrato
-canónico. No se habilita búsqueda HTTP, soluciones, publicación, usos o valoración.
-Este es un incremento parcial de #255, no aprobación de consumidores ni prueba de
-Accesos remoto, Jenkins, despliegue o UAT.
+Soluciones, usos y votos exigen artículos publicados accesibles en cada llamada;
+ser editor no permite interactuar con borradores ni datos ajenos. Uso y voto toman
+actor/empresa del principal validado, incluso admin. Eventos cumple la misma
+política N1; no se acepta delegación desde campos del cliente. No se consulta la
+BD de Accesos ni se validan IDs externos remotamente.
 
-## Integración operativa pendiente
+## Firma, errores y configuración
 
-Este cambio cubre el Compose propio del servicio. El Compose global de Plataforma
-no reenvía todavía los tres nombres de identidad a Knowledge; requiere una
-contribución separada y revisión de sus responsables. No se acredita que todo el
-stack local arranque con este incremento. El runner común de CI también debe
-inyectar configuración de identidad de ensayo explícita y efímera antes de probar
-Knowledge, sin heredar secretos del operador ni volcar el entorno.
-El contrato canónico de GET detalle aún omite 403. El esquema runtime lo declara
-porque una identidad válida sin permiso de operación recibe 403 antes de buscar
-el objeto; una identidad autorizada que pide un artículo fuera de su audiencia
-recibe 404. La conciliación del contrato requiere revisión separada.
+`AccessAuthentication` valida RS256/JWKS, kid, firma, emisor, tiempos, token access,
+empresa, UUID sub y catálogos de rol/permisos de Accesos. La sesión del admin no
+autentica la API. HS256 corresponde al contrato histórico v0 de Accesos.
+401 identifica token inválido, ausente, expirado o empresa ajena; conserva el
+challenge Bearer. 403 deniega operación; 404 oculta recursos no visibles; las
+validaciones y conflictos 409 existentes permanecen. JWKS indisponible sin clave
+utilizable devuelve 503/identidad_no_disponible. Un kid desconocido con documento
+válido devuelve 401; la caché vigente permite usar claves conocidas y el fallo de
+red no prolonga su vida ni evita la limitación de refrescos.
+
+La configuración exige JWKS_URL, JWT_ISSUER y EMPRESA_ID, además de PostgreSQL y
+Django. Se admite el `.env` privado junto a manage.py mediante django-environ,
+con prioridad del entorno ya inyectado; consultar [dotenv](dotenv.md). No se
+versiona, imprime ni incorpora al contexto de build o imagen. `.env.example`
+contiene nombres vacíos/comentarios. Ningún consumidor guarda la clave privada
+de Accesos: solo valida sus claves públicas. No existen defaults secretos ni se
+crean credenciales o valores ficticios para ejecutar esta contribución.
+
+## Auditoría y evidencia
+
+Las escrituras autorizadas registran actor, operación y recurso con `on_commit`,
+después de confirmar la transacción. No registran cuerpos, JWT, claves, DSN ni
+credenciales. Los reintentos autorizados pueden registrar la operación aunque no
+creen otra fila. Las denegaciones no generan un evento de escritura autorizada.
+
+Los positivos HTTP usan JWT RSA firmados con clave efímera y JWKS público
+controlado, política productiva y PostgreSQL aislado. Los negativos de tablas
+malformadas verifican denegación; no son bypass positivos. Las pruebas sintéticas
+del helper de métricas permanecen separadas de esta evidencia. No se atribuye a
+estos ensayos autenticación remota con Accesos, UI, Jenkins ni despliegue.
+
+Las health públicas no validan JWT ni consultan JWKS; readiness comprueba BD.
+Los estados `x-implementation-status: implementada-acceso-denegado-sin-matriz`
+que permanezcan en el esquema describen el corte histórico anterior. No prueban
+el estado operativo de un entorno ni sustituyen la revisión de esta contribución.

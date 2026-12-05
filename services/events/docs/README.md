@@ -11,7 +11,7 @@
 | Fechas | `timestamptz` en UTC (`USE_TZ = True`) |
 | Huella de auditoría | Todas las tablas de configuración y estado heredan `AuditModel`: `created_at`, `updated_at`, `created_by_ref`, `updated_by_ref`. En las acciones por API, `*_by_ref` es el `sub` del JWT de Accesos (nunca una cabecera); `system` en los datos que siembra el servicio |
 | Huella de deduplicación | `fingerprint` (SHA-256 en hexadecimal, 64 caracteres) en `event` y `event_occurrence` |
-| Series de tiempo | Solo `event_occurrence` es *hypertable* de TimescaleDB |
+| Series de tiempo | Solo `event_occurrence` es *hypertable* de TimescaleDB (migración `0013`, solo en PostgreSQL), con retención configurable |
 
 ## 2. Ciclo de vida de un evento
 
@@ -171,20 +171,25 @@ Fuentes registradas, para la ingesta por webhook con clave de API.
 - **Único parcial** sobre `fingerprint` donde `state` no es `CLOSED`, `REJECTED` ni `CANCELLED` (un solo evento abierto por huella).
 - (`state`), (`state`, `priority`), (`service_id`, `state`), (`assigned_to_ref`, `state`), (`created_at` descendente) y (`resolution_due_at`) donde el evento está abierto.
 ### `event_occurrence` (hypertable de TimescaleDB)
-Cada llegada cruda de un evento. Permite calcular `n_eventos_similares` en una ventana T, analizar tendencias y aplicar retención.
+Cada llegada cruda de un evento. Permite calcular `n_eventos_similares` en una ventana T, analizar tendencias y aplicar retención. En PostgreSQL la migración `0013` la convierte en hypertable con chunks de 7 días por `occurred_at`; en SQLite es una tabla normal.
 
 | Campo | Tipo | Nulo | Notas |
 |---|---|---|---|
-| id | bigint | no | parte de la llave primaria |
+| id | bigint | no | identidad; parte de la llave primaria |
 | occurred_at | timestamptz | no | parte de la llave primaria y **columna de partición** |
-| event_id | FK `event` | no | `PROTECT` |
+| event_id | uuid (`event`) | no | `PROTECT` en Django; en PostgreSQL sin llave foránea en la base |
 | fingerprint | char(64) | no | |
 | source | varchar(100) | no | |
 | payload | jsonb | no | |
-| ingestion_key | varchar(100) | sí | idempotencia; único junto con `occurred_at` |
+| ingestion_key | varchar(100) | no | vacío si la fuente no la envía. Sin restricción única: la idempotencia la resuelve el registro (ver abajo) |
 | received_at | timestamptz | no | |
 
-Índices: (`fingerprint`, `occurred_at` descendente), (`event_id`, `occurred_at` descendente).
+- **Llave primaria** (`id`, `occurred_at`): TimescaleDB exige que incluya la columna de partición. El modelo de Django sigue usando `id`.
+- **Índices:** (`fingerprint`, `occurred_at` descendente), (`event_id`, `occurred_at` descendente) y (`event_id`).
+- **Sin llave foránea hacia `event` en PostgreSQL:** TimescaleDB la copiaría a cada chunk nuevo bloqueando `event`, y con registros simultáneos eso terminaba en *deadlock*. Django sigue aplicando `PROTECT`.
+- **Retención:** `EVENT_OCCURRENCE_RETENTION_DAYS` (90 días por defecto, `0` = sin límite); se cambia con `manage.py set_occurrence_retention`. Ninguna política de recurrencia puede tener una ventana T mayor.
+- **Idempotencia por `ingestion_key`:** el registro busca la clave en las ocurrencias y en `event.payload._ingestion_key`, donde queda la última clave recibida por cada evento. Las claves de ocurrencias que la retención ya borró no se reconocen.
+- Rollback, efectos al desplegar y cómo verificarlo: [Ocurrencias en TimescaleDB y retención](../README.md#ocurrencias-en-timescaledb-y-retención).
 
 ### `event_history` (antes `EventsHistory`)
 Bitácora de cambios, solo de inserción.
@@ -334,7 +339,7 @@ podman ps --format '{{.Names}}  {{.Status}}'                              # debe
 En `services/events/.env` descomenta o define:
 
 ```bash
-DATABASE_URL=postgresql://events:events@localhost:5441/events
+DATABASE_URL=postgresql://events:events@127.0.0.1:5441/events
 ```
 
 #### 5. Migraciones
@@ -588,7 +593,7 @@ uv run python manage.py makemigrations --check --dry-run    # "No changes detect
 
 # database (PostgreSQL + TimescaleDB), from the repo root
 podman compose -f platform/deploy/local/compose.yaml up -d events-db
-# in services/events/.env:  DATABASE_URL=postgresql://events:events@localhost:5441/events
+# in services/events/.env:  DATABASE_URL=postgresql://events:events@127.0.0.1:5441/events
 
 make migrate && uv run python manage.py showmigrations events
 make run                                                    # http://localhost:8001

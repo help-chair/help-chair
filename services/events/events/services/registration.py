@@ -1,5 +1,7 @@
 """Registro de eventos: clasificación, huella, deduplicación, prioridad, SLA y reglas 1, 2 y 3."""
 
+import logging
+
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -7,6 +9,7 @@ from django.utils import timezone
 from ..models import (
     ActorType,
     ChangeType,
+    ClosureCode,
     Event,
     EventCategory,
     EventOccurrence,
@@ -15,8 +18,12 @@ from ..models import (
     MatchKind,
 )
 from ..outbox.messages import enqueue_state_changed, enqueue_threshold_reached
-from ..priority import PriorityContext, resolve_priority, resolve_priority_from_base
-from .classification import classify_event_type, resolve_recurrence, watch_warning
+from .classification import (
+    classify_event_type,
+    lookup_recurrence,
+    resolve_recurrence,
+    watch_warning,
+)
 from .deduplication import (
     find_fuzzy_match,
     find_open_event_by_fingerprint,
@@ -26,8 +33,38 @@ from .dispatch import schedule_dispatch
 from .fingerprint import compute_fingerprint
 from .kb_response import try_auto_response
 from .lifecycle import auto_close_informational, record_history
-from .priority import priority_context, resolve_sla
+from .priority import (
+    PriorityContext,
+    priority_context,
+    resolve_priority,
+    resolve_priority_from_base,
+    resolve_sla,
+)
 from .routing import RULE_TO_MODEL_TYPE, dispatch_security_event, security_rule_decision
+
+logger = logging.getLogger(__name__)
+
+
+def _log_registration_result(event, result: str) -> None:
+    logger.info(
+        "event_registration_result",
+        extra={
+            "event_id": str(event.pk),
+            "event_type": event.event_type,
+            "result": result,
+        },
+    )
+
+
+def _resolve_policy_source(event, recurrence) -> str:
+    if recurrence.source != "snapshot":
+        return recurrence.source
+    live = lookup_recurrence(
+        event_type=event.event_type,
+        category=event.category,
+        service_id=event.service_id,
+    )
+    return live.source
 
 
 def _watch_and_enqueue_threshold(event, *, occurrence, occurred_at) -> None:
@@ -55,7 +92,7 @@ def _watch_and_enqueue_threshold(event, *, occurrence, occurred_at) -> None:
             occurrence_count=current_count,
             threshold_count=recurrence.threshold_count,
             window_days=recurrence.window_days,
-            policy=recurrence.source,
+            policy=_resolve_policy_source(event, recurrence),
             occurred_at=occurred_at,
         )
 
@@ -155,6 +192,7 @@ def register_event(
             .first()
         )
         if existing:
+            _log_registration_result(existing, "duplicate")
             return existing, False
 
     service = validated_data.get("service")
@@ -195,6 +233,7 @@ def register_event(
             actor_ref=actor_ref,
         )
         dispatch_security_event(event, security_exception=security_exception)
+        _log_registration_result(event, "duplicate")
         return event
 
     # Etapa 1: misma huella en un evento abierto. Etapa 2 (opcional): similitud.
@@ -233,6 +272,12 @@ def register_event(
     if ingestion_key:
         stored_payload["_ingestion_key"] = ingestion_key
 
+    recurrence = lookup_recurrence(
+        event_type=event_type,
+        category=category,
+        service_id=service.id if service else None,
+    )
+
     try:
         with transaction.atomic():  # savepoint: un IntegrityError no rompe la transacción externa
             event = Event.objects.create(
@@ -258,6 +303,9 @@ def register_event(
                 sla_policy=sla_policy,
                 response_due_at=response_due_at,
                 resolution_due_at=resolution_due_at,
+                recurrence_threshold=recurrence.threshold_count,
+                recurrence_window_days=recurrence.window_days,
+                recurrence_action=recurrence.action,
                 closed_at=None,
                 created_by_ref=actor_ref,
                 updated_by_ref=actor_ref,
@@ -300,4 +348,10 @@ def register_event(
     dispatch_security_event(event, security_exception=security_exception)
     if not try_auto_response(event, user_token=kb_token):
         schedule_dispatch(event.pk)  # reglas 4 a 9: no hace nada si el evento ya se cerró (R1)
+    result = (
+        "auto_closed"
+        if event.state == EventState.CLOSED and event.closure_code == ClosureCode.AUTO_LOGGED
+        else "created"
+    )
+    _log_registration_result(event, result)
     return event, True

@@ -379,16 +379,25 @@ describe('sesión renovada #255', () => {
   })
 
   it('refresh fallido limpia la sesión de App y vuelve al login', async () => {
+    let renovaciones = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input).endsWith('/login')) return json(sesion)
-      return json({}, 401)
+      const url = String(input)
+      if (url.endsWith('/login')) return json(sesion)
+      if (url.endsWith('/refresh')) {
+        renovaciones++
+        return json({}, 401)
+      }
+      if (url === '/api/probe') return json({}, 401)
+      return json({ count: 0, next: null, previous: null, results: [] })
     })
     render(<App />)
     await entrar()
     await screen.findByRole('navigation', { name: /secciones/i })
+    expect(renovaciones).toBe(0)
     await act(async () => {
       await apiGet('/api/probe').catch(() => undefined)
     })
+    expect(renovaciones).toBe(1)
     expect(screen.getByRole('heading', { name: /inicia sesión/i })).toBeInTheDocument()
     expect(getAccessToken()).toBeNull()
     expect(getRefreshToken()).toBeNull()
@@ -407,11 +416,13 @@ describe('sesión renovada #255', () => {
         })
       }
       if (url.endsWith('/logout')) return new Response(null, { status: 204 })
-      return json({}, 401)
+      if (url === '/api/probe') return json({}, 401)
+      return json({ count: 0, next: null, previous: null, results: [] })
     })
     render(<App />)
     const user = await entrar()
     await screen.findByRole('navigation', { name: /secciones/i })
+    expect(refrescando).toBe(false)
     const peticion = apiGet('/api/probe').catch(() => undefined)
     await waitFor(() => expect(refrescando).toBe(true))
     await user.click(screen.getByRole('button', { name: /salir/i }))
@@ -421,5 +432,6 @@ describe('sesión renovada #255', () => {
     })
     expect(screen.getByRole('heading', { name: /inicia sesión/i })).toBeInTheDocument()
     expect(getAccessToken()).toBeNull()
+    expect(getRefreshToken()).toBeNull()
   })
 })

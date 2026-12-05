@@ -200,13 +200,16 @@ def test_jwks_failure_is_generic(context, private_key, monkeypatch, error):
         raise error
 
     monkeypatch.setattr(jwks, "download_keys", fail)
-    assert_rejected(signed(private_key, claims))
+    response = invoke(signed(private_key, claims))
+    assert response.status_code == 503
+    assert response.data["codigo"] == "identidad_no_disponible"
+    assert "private failure" not in str(response.data)
 
 
 def test_missing_config_fails_closed(context, private_key, settings):
     claims, _ = context
     del settings.ACCESS_IDENTITY
-    assert_rejected(signed(private_key, claims))
+    assert invoke(signed(private_key, claims)).status_code == 503
 
 
 def test_empty_permissions_and_each_real_role(context, private_key):
@@ -214,3 +217,26 @@ def test_empty_permissions_and_each_real_role(context, private_key):
     for role in ("administrador", "agente_n1", "agente_n2", "usuario_final"):
         claims.update(rol=role, permisos=[])
         assert invoke(signed(private_key, claims)).status_code == 200
+
+
+def test_jwks_outage_throttle_and_valid_cached_key(context, private_key, monkeypatch):
+    claims, calls = context
+    now = [1000.0]
+    monkeypatch.setattr(jwks.time, "monotonic", lambda: now[0])
+    token = signed(private_key, claims)
+    assert invoke(token).status_code == 200
+    assert invoke(signed(private_key, claims, kid="unknown")).status_code == 401
+
+    def unavailable(url):
+        raise URLError("private transport marker")
+
+    monkeypatch.setattr(jwks, "download_keys", unavailable)
+    now[0] += jwks.REFRESH_SECONDS
+    assert invoke(signed(private_key, claims, kid="unknown")).status_code == 503
+    assert invoke(signed(private_key, claims, kid="unknown")).status_code == 503
+    assert invoke(token).status_code == 200  # La clave conocida sigue vigente.
+    now[0] += jwks.CACHE_SECONDS
+    response = invoke(token)
+    assert response.status_code == 503
+    assert "private transport marker" not in str(response.data)
+    assert len(calls) == 1

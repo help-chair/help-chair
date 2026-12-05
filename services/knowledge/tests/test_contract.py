@@ -10,8 +10,7 @@ el cuerpo y los encabezados tengan la forma declarada para ese código.
 - Las rutas con ``{id}`` usan un artículo que existe; así se prueban las respuestas 200 y no solo
   el 404. El 404 ya lo cubren las pruebas de cada endpoint.
 - Se manda un JWT RS256 de prueba (clave efímera y JWKS simulado, como en las pruebas de
-  identidad). Si existe la fixture ``article_test_policy`` (llega con la activación de identidad),
-  se usa la misma asociación de ensayo de permisos que las demás pruebas de la API.
+  identidad). Se usa la matriz productiva adoptada, sin sustituir permisos.
 - Mientras el servicio no tenga clases de autenticación se omite la comprobación de 401 sin token
   (``ignored_auth``); se activa sola cuando ``DEFAULT_AUTHENTICATION_CLASSES`` deje de estar vacía.
 """
@@ -70,8 +69,8 @@ def token(settings, monkeypatch):
         "exp": ahora + 600,
         "iss": IDENTIDAD["issuer"],
         "empresa": IDENTIDAD["company"],
-        "rol": "agente_n1",
-        "permisos": ["tickets:ver", "tickets:atender"],
+        "rol": "administrador",
+        "permisos": ["tickets:ver", "tickets:atender", "tickets:escalar"],
         "token_type": "access",
     }
     yield jwt.encode(claims, CLAVE, algorithm="RS256", headers={"kid": "contrato"})

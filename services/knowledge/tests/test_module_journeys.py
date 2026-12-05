@@ -6,9 +6,7 @@ import pytest
 from django.db import connection
 from rest_framework.test import APIClient
 
-from articles.access import ARTICLE_SCOPES
 from articles.models import Article, ArticleUsage
-from core.permissions import OPERATION_PERMISSIONS
 from tests.factories import CategoryFactory
 
 pytestmark = pytest.mark.django_db
@@ -16,34 +14,22 @@ BASE = "/api/knowledge/v1/"
 ARTICLES = BASE + "articulos/"
 
 
-def test_unagreed_journey_is_closed(signed_client):
+def test_journey_without_permissions_is_denied(signed_client):
     assert APIClient().post(ARTICLES, {}, format="json").status_code == 401
     assert (
-        signed_client({"rol": "administrador"}).post(ARTICLES, {}, format="json").status_code == 403
+        signed_client({"rol": "administrador", "permisos": []})
+        .post(ARTICLES, {}, format="json")
+        .status_code
+        == 403
     )
     assert not Article.objects.exists() and not ArticleUsage.objects.exists()
 
 
-@pytest.fixture
-def journey_policy(article_test_policy, monkeypatch):
-    # Asociación SINTÉTICA de ensayo; no se adopta una matriz de permisos real.
-    for operation in ("articles.publish", "articles.archive", "articles.usage", "solutions.list"):
-        editorial = operation in ("articles.publish", "articles.archive")
-        monkeypatch.setitem(
-            OPERATION_PERMISSIONS,
-            operation,
-            frozenset({"tickets:atender" if editorial else "tickets:ver"}),
-        )
-        monkeypatch.setitem(
-            ARTICLE_SCOPES, operation, frozenset({"soporte" if editorial else "empresa"})
-        )
-    for operation in ("articles.list", "articles.retrieve"):
-        monkeypatch.setitem(ARTICLE_SCOPES, operation, frozenset({"empresa"}))
-
-
-def test_draft_publication_search_usage_retry_and_archive(signed_client, journey_policy, settings):
+def test_draft_publication_search_usage_retry_and_archive(signed_client, settings):
     assert connection.vendor == "postgresql"
-    editor = signed_client({"permisos": ["tickets:ver", "tickets:atender"]})
+    editor = signed_client(
+        {"rol": "administrador", "permisos": ["tickets:ver", "tickets:atender", "tickets:escalar"]}
+    )
     reader = signed_client({"permisos": ["tickets:ver"]})
     category = CategoryFactory()
     created = editor.post(ARTICLES, {}, format="json")

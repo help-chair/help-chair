@@ -20,6 +20,7 @@ from articles.serializers import (
     ArticleReadSerializer,
     PublishedReadSerializer,
 )
+from core.audit import record_write
 from core.identity import AccessAuthentication, Identity
 from core.schemas import ARTICLE_ID, INVALID_DATA, NOT_FOUND, UNAVAILABLE, ErrorSerializer
 
@@ -100,6 +101,7 @@ class EditorialActions:
                     detail or "El artículo no cumple las reglas editoriales."
                 ) from None
             body = ArticleReadSerializer(article).data
+            record_write(request, OPERATIONS[self.action], article.pk)
         return Response(body)
 
     @extend_schema(

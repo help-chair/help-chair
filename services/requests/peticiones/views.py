@@ -11,8 +11,9 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .models import CatalogItem, ServiceRequest
+from .models import CatalogItem, ChangeApproverConfig, ServiceRequest
 from .permissions import (
     REQUESTER_STATUS_CHANGES,
     can_attend,
@@ -23,6 +24,7 @@ from .serializers import (
     ApproveChangeSerializer,
     AssignRequestSerializer,
     CatalogItemSerializer,
+    ChangeApproverConfigSerializer,
     RejectChangeSerializer,
     SatisfactionSurveySerializer,
     ServiceRequestSerializer,
@@ -379,9 +381,45 @@ class ServiceRequestViewSet(viewsets.ModelViewSet):
         service_request.save()
         return Response(ServiceRequestSerializer(service_request).data)
 
+    @extend_schema(
+        request=None,
+        responses={
+            200: ServiceRequestSerializer,
+            400: ERROR_400,
+            404: OpenApiResponse(description="Petición no encontrada."),
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="implementar")
+    def implementar(self, request, pk=None):
+        """Marca un cambio aprobado en ejecución como implementado."""
+        peticion = self.get_object()
+        try:
+            peticion.mark_implemented()
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        return Response(ServiceRequestSerializer(peticion).data)
+
 
 def _approver_from_token(request, approver_id: str) -> str:
     """Con JWT, nadie aprueba ni rechaza en nombre de otra persona."""
     if jwt_enabled() and approver_id != token_user_id(request):
         raise PermissionDenied("Solo puedes aprobar o rechazar con tu propio usuario.")
     return approver_id
+
+
+class ChangeApproverConfigView(APIView):
+    @extend_schema(responses={200: ChangeApproverConfigSerializer})
+    def get(self, request):
+        config, _ = ChangeApproverConfig.objects.get_or_create(pk=1)
+        return Response(ChangeApproverConfigSerializer(config).data)
+
+    @extend_schema(
+        request=ChangeApproverConfigSerializer,
+        responses={200: ChangeApproverConfigSerializer, 400: ERROR_400},
+    )
+    def put(self, request):
+        config, _ = ChangeApproverConfig.objects.get_or_create(pk=1)
+        serializer = ChangeApproverConfigSerializer(instance=config, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)

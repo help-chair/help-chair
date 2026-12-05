@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
-from .models import CatalogItem, SatisfactionSurvey, ServiceRequest
+from .models import CatalogItem, ChangeApproverConfig, SatisfactionSurvey, ServiceRequest
 
 
 class CatalogItemSerializer(serializers.ModelSerializer):
@@ -25,6 +25,18 @@ class CatalogItemSerializer(serializers.ModelSerializer):
         model = CatalogItem
         fields = ["id", "nombre", "descripcion", "activo", "creado_en"]
         read_only_fields = ["id", "creado_en"]
+
+
+class ChangeApproverConfigSerializer(serializers.ModelSerializer):
+    aprobador_por_defecto_id = serializers.CharField(
+        source="default_approver_id", max_length=64, allow_blank=True
+    )
+    actualizado_en = serializers.DateTimeField(source="updated_at", read_only=True)
+
+    class Meta:
+        model = ChangeApproverConfig
+        fields = ["id", "aprobador_por_defecto_id", "actualizado_en"]
+        read_only_fields = ["id", "actualizado_en"]
 
 
 class SatisfactionSurveySerializer(serializers.ModelSerializer):
@@ -101,6 +113,8 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
         request_type = validated_data.get("request_type", ServiceRequest.RequestType.SERVICE)
         if request_type == ServiceRequest.RequestType.CHANGE:
             validated_data["approval_status"] = ServiceRequest.ApprovalStatus.PENDING
+            if not validated_data.get("approver_id"):
+                validated_data["approver_id"] = ChangeApproverConfig.get_default_approver_id()
         else:
             validated_data["approval_status"] = ServiceRequest.ApprovalStatus.NOT_REQUIRED
         return super().create(validated_data)

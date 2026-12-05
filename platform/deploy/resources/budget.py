@@ -66,15 +66,24 @@ def inventory(documents):
     for doc in documents:
         if doc and doc.get("kind") in {
             "DaemonSet",
-            "CronJob",
             "Pod",
             "ReplicaSet",
             "ReplicationController",
         }:
             raise ValueError("Tipo de workload no soportado; ampliar inventario")
-        if not doc or doc.get("kind") not in {"Deployment", "StatefulSet", "Job"}:
+        if not doc or doc.get("kind") not in {
+            "Deployment",
+            "StatefulSet",
+            "Job",
+            "CronJob",
+        }:
             continue
-        spec = doc["spec"]["template"]["spec"]
+        if "spec" not in doc:
+            raise ValueError("Documento sin spec")
+        if doc["kind"] == "CronJob":
+            spec = doc["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        else:
+            spec = doc["spec"]["template"]["spec"]
         if "resources" in spec:
             raise ValueError("Recursos a nivel pod no soportados")
         replicas = doc["spec"].get("replicas", 1)
@@ -82,6 +91,8 @@ def inventory(documents):
             replicas = doc["spec"].get("parallelism", 1)
             if doc["spec"].get("completions") is not None:
                 replicas = min(replicas, doc["spec"]["completions"])
+        elif doc["kind"] == "CronJob":
+            replicas = 0 if doc["spec"].get("suspend") else 1
         if not isinstance(replicas, int) or replicas < 0:
             raise ValueError("Réplicas inválidas")
         row = {"name": doc["metadata"]["name"], "pods": replicas, "surge": 0}

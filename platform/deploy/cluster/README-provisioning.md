@@ -171,3 +171,51 @@ no son tiempos del stack Django completo ni acreditan su meta de diez minutos.
 El render canónico se probó solo en composición privada con #351/#359. No se
 ejecutó el Jenkinsfile en Jenkins ni se notificó al gateway real. Recursos y
 clúster de prueba retirados; fuentes, respuestas y credenciales no versionadas.
+
+## Verificación del job real (#349)
+
+El pipeline comprueba uv y las herramientas del agente y fija Python 3.12 para
+el runner. Conserva el target de Make existente, que ya prepara PyYAML mediante
+uv. Requiere uv, Make, Helm, kubectl y OpenSSL; instalar solo herramientas ausentes.
+
+`tests/run_provisioning_e2e.py` dispara un job existente y comprueba su resultado
+contra el estado persistido de Kubernetes. Usar solo un laboratorio de testing
+autorizado, con job/agente propios; no configura Jenkins ni altera `casc.yaml`.
+La preparación de clúster, imágenes, credenciales y solicitudes es externa al repo.
+
+Preparar directorio privado 0700 y archivos regulares 0600:
+
+- Autenticación Jenkins: JSON con `username` y `password`; no usar credenciales
+  en URL ni argumentos. HTTP se permite únicamente para Jenkins en loopback.
+- Parámetros: JSON con los once nombres exactos del pipeline; cadenas y booleanos,
+  `AMBIENTE=testing`, contexto explícito e `IMAGE_TAG` igual al SHA probado.
+  Las credenciales de Kubernetes/administrador/SMTP siguen en Jenkins, no aquí.
+- Salida: ruta nueva en directorio privado. Solo incluye resultados, tiempos,
+  metadatos de recursos y revisiones; no incluye valores de Secrets ni consola.
+
+```bash
+python3 platform/deploy/cluster/tests/run_provisioning_e2e.py \
+  --jenkins-url http://localhost:8090 --job provision-349 \
+  --auth-file "$AUTH_FILE" --parameters-file "$PARAMETERS_FILE" \
+  --context "$KUBE_CONTEXT" --source-sha "$IMAGE_TAG" \
+  --expect ready --output "$RECEIPT_FILE"
+```
+
+Secuencia crítica: alta A; fallo controlado de B; recuperación de B con la misma
+solicitud y `RETRY=true`; replay de una solicitud lista. Para el fallo, añadir una
+ResourceQuota temporal que prohíba Services exclusivamente en el namespace de B,
+propiedad de esa solicitud. Retirar solo esa cuota antes de reintentar. No usar
+una imagen defectuosa y luego cambiar la configuración: dejaría de ser el mismo
+intento. El ejecutor no crea, elimina ni modifica recursos Kubernetes.
+
+Usar `--expect error` en el build fallido; `--baseline` con su recibo al recuperar
+B para comparar UID/resourceVersion de Secrets y UID de PVC existentes. En el
+replay añadir `--baseline` y `--replay`: tampoco puede cambiar la revisión Helm.
+Conservar los otros parámetros y el mismo SHA; cada ejecución usa una salida nueva.
+
+Un alta lista sin receptor produce `UNSTABLE` y conserva el outbox; un fallo de
+instalación produce `FAILURE`. `SUCCESS` requiere outbox vacío. Para `ready` se
+comprueban seis API, initContainers de migración completos y todos los Deployments
+listos. Esto no acredita aceptación del directorio, activación o APIs de negocio:
+esas evidencias se registran por separado. Nunca sustituir el receptor ausente por
+un ACK ficticio ni cerrar #349 por un resultado local.

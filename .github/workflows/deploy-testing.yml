@@ -1,0 +1,189 @@
+name: Desplegar a testing
+
+on:
+  workflow_run:
+    workflows: ["Publicar imágenes"]
+    types: [completed]
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "SHA de la imagen ya publicada en GHCR"
+        required: true
+        type: string
+      namespace:
+        description: "Namespace de testing"
+        required: false
+        default: "empresa-demo"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-testing:
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'develop' &&
+       github.event.workflow_run.conclusion == 'success')
+    timeout-minutes: 30
+    env:
+      IMAGE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.image_tag || github.event.workflow_run.head_sha }}
+      NAMESPACE: ${{ github.event_name == 'workflow_dispatch' && inputs.namespace || 'empresa-demo' }}
+      RELEASE_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.namespace || 'empresa-demo' }}
+      GCP_ZONE: us-central1-a
+      VM_NAME: hc-testing
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Instalar herramientas (kubectl, helm, gcloud)
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+          service_account_key: ${{ secrets.GCP_DEPLOYER_KEY }}
+          export_default_credentials: true
+
+      - name: Instalar kubectl y helm
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://dl.k8s.io/release/$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl" -o /usr/local/bin/kubectl
+          chmod +x /usr/local/bin/kubectl
+          curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+      - name: Configurar kubeconfig y abrir túnel IAP al clúster
+        id: kube
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_DEPLOYER_B64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBECONFIG_B64" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          export KUBECONFIG="$HOME/.kube/config"
+
+          gcloud compute start-iap-tunnel "$VM_NAME" 6443 \
+            --local-host-port=127.0.0.1:6443 \
+            --zone "$GCP_ZONE" \
+            --project "${{ secrets.GCP_PROJECT_ID }}" >/tmp/iap-tunnel.log 2>&1 &
+          TUNNEL_PID=$!
+          echo "tunnel_pid=$TUNNEL_PID" >> "$GITHUB_OUTPUT"
+
+          for _ in $(seq 1 20); do
+            if kubectl get --raw=/readyz >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          cat /tmp/iap-tunnel.log || true
+          echo "No fue posible conectar con el API server vía túnel IAP" >&2
+          exit 1
+
+      - name: Cerrar túnel IAP al finalizar
+        if: always() && steps.kube.outputs.tunnel_pid != ''
+        run: kill "${{ steps.kube.outputs.tunnel_pid }}" 2>/dev/null || true
+
+      - name: Desplegar con Helm y validar smoke test (con rollback)
+        id: deploy
+        env:
+          KUBECONFIG: ${{ runner.temp }}/.kube-active
+          TESTING_IP: ${{ secrets.TESTING_IP }}
+          GHCR_USER: ${{ secrets.GHCR_USER }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          cp "$HOME/.kube/config" "$KUBECONFIG"
+
+          PREV_REV="$(helm history "$RELEASE_NAME" -n "$NAMESPACE" --max 1 -o json 2>/dev/null \
+            | python3 -c 'import sys, json; d=json.load(sys.stdin); print(d[0]["revision"] if d else "")')"
+
+          set +e
+          NS="$NAMESPACE" make testing-deploy \
+            TESTING_IP="$TESTING_IP" \
+            IMAGE_TAG="$IMAGE_TAG" \
+            GHCR_USER="$GHCR_USER" \
+            GHCR_TOKEN="$GHCR_TOKEN"
+          DEPLOY_EXIT=$?
+
+          if [ "$DEPLOY_EXIT" -eq 0 ]; then
+            SMOKE_NAMESPACE="$NAMESPACE" bash platform/deploy/smoke-ready.sh > /tmp/smoke.log 2>&1
+            SMOKE_EXIT=$?
+            cat /tmp/smoke.log
+          else
+            SMOKE_EXIT=1
+          fi
+          set -e
+
+          if [ "$DEPLOY_EXIT" -ne 0 ] || [ "$SMOKE_EXIT" -ne 0 ]; then
+            echo "status=ROLLED_BACK" >> "$GITHUB_OUTPUT"
+            if [ -n "$PREV_REV" ]; then
+              echo "Smoke test o despliegue falló; revirtiendo $RELEASE_NAME a la revisión $PREV_REV..."
+              helm rollback "$RELEASE_NAME" "$PREV_REV" -n "$NAMESPACE" --wait --timeout 10m
+            else
+              echo "Sin revisión previa en Helm; eliminando release fallido..."
+              helm uninstall "$RELEASE_NAME" -n "$NAMESPACE" || true
+            fi
+            exit 1
+          fi
+
+          echo "status=DEPLOYED" >> "$GITHUB_OUTPUT"
+
+      - name: Notificar resultado por correo (SMTP / Mailpit)
+        if: always()
+        env:
+          DEPLOY_STATUS: ${{ steps.deploy.outputs.status || 'FAILED' }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT || '587' }}
+          SMTP_USER: ${{ secrets.SMTP_USER || '' }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD || '' }}
+          SMTP_USE_TLS: ${{ secrets.SMTP_USE_TLS || 'true' }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, smtplib
+          from email.message import EmailMessage
+
+          host = os.environ.get("SMTP_HOST", "").strip()
+          if not host:
+              print("SMTP_HOST no configurado; se omite envío de correo.")
+              raise SystemExit(0)
+
+          port = int(os.environ.get("SMTP_PORT", "587"))
+          user = os.environ.get("SMTP_USER", "").strip()
+          password = os.environ.get("SMTP_PASSWORD", "")
+          use_tls = os.environ.get("SMTP_USE_TLS", "true").lower() == "true"
+          mail_from = os.environ["MAIL_FROM"]
+          mail_to = [x.strip() for x in os.environ["MAIL_TO"].split(",") if x.strip()]
+
+          status = os.environ["DEPLOY_STATUS"]
+          sha = os.environ["IMAGE_TAG"]
+          ns = os.environ["NAMESPACE"]
+          run_url = os.environ["RUN_URL"]
+
+          msg = EmailMessage()
+          msg["Subject"] = f"[hc-testing] {status} | sha={sha[:8]} | ns={ns}"
+          msg["From"] = mail_from
+          msg["To"] = ", ".join(mail_to)
+          msg.set_content(
+              f"Estado del despliegue en testing: {status}\n"
+              f"Commit SHA: {sha}\n"
+              f"Namespace / Release: {ns}\n"
+              f"Workflow run: {run_url}\n"
+          )
+
+          with smtplib.SMTP(host, port, timeout=15) as smtp:
+              if use_tls and user:
+                  smtp.starttls()
+              if user:
+                  smtp.login(user, password)
+              smtp.send_message(msg)
+          print("Correo de notificación enviado correctamente.")
+          PY

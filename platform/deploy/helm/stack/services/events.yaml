@@ -28,8 +28,3 @@ jobs:
     command: [python, manage.py, publish_outbox, --loop]
   - name: access-consumer
     command: [python, manage.py, consume_access_events]
-workers:
-  - name: worker
-    command: [python, manage.py, retry_routing, --loop, --interval, "5"]
-  - name: publisher
-    command: [python, manage.py, publish_outbox, --loop]

@@ -1,5 +1,6 @@
 """Serializers de las políticas de SLA y de recurrencia."""
 
+from django.conf import settings
 from rest_framework import serializers
 
 from ..models import (
@@ -24,6 +25,19 @@ def _reject_immutable(serializer, names):
 def _require_one_field(attrs):
     if not attrs:
         raise serializers.ValidationError("Envía al menos un campo.")
+
+
+def _check_retention(window_days):
+    """La ventana no puede contar ocurrencias que la retención ya borró."""
+    retention_days = settings.EVENT_OCCURRENCE_RETENTION_DAYS
+    if retention_days and window_days > retention_days:
+        raise serializers.ValidationError(
+            {
+                "window_days": (
+                    f"No puede ser mayor que la retención de ocurrencias ({retention_days} días)."
+                )
+            }
+        )
 
 
 def _service_field():
@@ -126,6 +140,7 @@ class RecurrencePolicyCreateSerializer(serializers.ModelSerializer):
         for name in ("event_type", "category"):
             if attrs.get(name) is None:
                 attrs[name] = ""
+        _check_retention(attrs["window_days"])
         return attrs
 
     def to_representation(self, instance):
@@ -160,4 +175,6 @@ class RecurrencePolicyUpdateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         _reject_immutable(self, ("event_type", "category", "service_code"))
         _require_one_field(attrs)
+        if "window_days" in attrs or attrs.get("is_active"):
+            _check_retention(attrs.get("window_days", self.instance.window_days))
         return attrs

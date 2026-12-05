@@ -6,6 +6,8 @@ foránea: cada servicio tiene su propia base de datos.
 """
 
 from django.db import models
+from django.db.models.signals import pre_save, post_save
+from django.dispatch import receiver
 from django.utils import timezone
 
 from .priority import Impact, Priority, Urgency, calculate_priority
@@ -139,3 +141,88 @@ class Incident(models.Model):
 
     def can_transition_to(self, new_status: str) -> bool:
         return new_status in TRANSITIONS[self.status]
+
+
+class IncidentHistory(models.Model):
+    """Bitácora de cambios de un incidente (quién, qué campo, antes/después, cuándo)."""
+
+    incident = models.ForeignKey(
+        Incident,
+        on_delete=models.CASCADE,
+        related_name="history_entries",
+        verbose_name="incidente",
+    )
+    changed_by = models.CharField(
+        "cambiado por",
+        max_length=64,
+        help_text="ID del usuario (Accesos) que realizó el cambio.",
+    )
+    field_name = models.CharField("campo", max_length=100)
+    old_value = models.TextField("valor anterior", null=True, blank=True)
+    new_value = models.TextField("valor nuevo", null=True, blank=True)
+    changed_at = models.DateTimeField("cambiado en", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "entrada de historial"
+        verbose_name_plural = "entradas de historial"
+        ordering = ["-changed_at", "-id"]
+        indexes = [
+            models.Index(fields=["incident", "-changed_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.incident.code} · {self.field_name} · {self.changed_at}"
+
+
+# Campos que se rastrean en el historial de cambios.
+TRACKED_FIELDS = [
+    "title",
+    "description",
+    "impact",
+    "urgency",
+    "status",
+    "affected_service",
+    "reported_by",
+    "assigned_to",
+    "assignment_group",
+    "source_event_id",
+    "problem_id",
+    "sla_due_at",
+]
+
+
+@receiver(pre_save, sender=Incident)
+def _capture_previous_state(sender, instance, **kwargs):
+    """Guarda los valores previos antes de guardar, para comparar después."""
+    if instance.pk:
+        try:
+            previous = Incident.objects.get(pk=instance.pk)
+            instance._previous_values = {
+                field: getattr(previous, field) for field in TRACKED_FIELDS
+            }
+        except Incident.DoesNotExist:
+            instance._previous_values = {}
+    else:
+        instance._previous_values = {}
+
+
+@receiver(post_save, sender=Incident)
+def _create_history_entries(sender, instance, created, **kwargs):
+    """Crea entradas de historial para cada campo que cambió."""
+    if created:
+        return
+
+    previous = getattr(instance, "_previous_values", {})
+    changed_by = getattr(instance, "_changed_by", "sistema")
+
+    for field in TRACKED_FIELDS:
+        old_value = previous.get(field)
+        new_value = getattr(instance, field)
+        if old_value != new_value:
+            IncidentHistory.objects.create(
+                incident=instance,
+                changed_by=changed_by,
+                field_name=field,
+                old_value=str(old_value) if old_value is not None else None,
+                new_value=str(new_value) if new_value is not None else None,
+            )

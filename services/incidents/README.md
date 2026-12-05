@@ -80,6 +80,7 @@ nuevo ──► asignado ──► en_proceso ⇄ en_espera
 | `POST`  | `/api/incidents/v1/incidents/`      | Registra un incidente (`title`, `impact`, `urgency`, `reported_by` obligatorios)               |
 | `GET`   | `/api/incidents/v1/incidents/{id}/` | Detalle                                                                                        |
 | `PATCH` | `/api/incidents/v1/incidents/{id}/` | Asignar, cambiar impacto o urgencia, o cambiar de estado                                       |
+| `GET`   | `/api/incidents/v1/incidents/{id}/history/` | Bitácora de cambios: quién, qué campo, valor antes y valor nuevo                            |
 
 No hay `PUT` ni `DELETE`: un incidente no se borra, se cancela. Documentación interactiva en `http://localhost:8004/api/docs/`.
 
@@ -87,6 +88,35 @@ No hay `PUT` ni `DELETE`: un incidente no se borra, se cancela. Documentación i
 curl -X POST localhost:8004/api/incidents/v1/incidents/ -H "Content-Type: application/json" \
   -d '{"title":"No abre nómina","impact":"medio","urgency":"alta","reported_by":"usr-ana"}'
 ```
+
+### Historial de cambios
+
+Cada modificación de un incidente (estado, prioridad, asignación, urgencia, etc.) queda registrada en una bitácora consultable a través del endpoint:
+
+```
+GET /api/incidents/v1/incidents/{id}/history/
+```
+
+La respuesta es una lista ordenada cronológicamente (más reciente primero) con los siguientes campos por entrada:
+
+| Campo | Descripción |
+|---|---|
+| `id` | Identificador de la entrada de historial |
+| `incident` | ID del incidente al que pertenece |
+| `changed_by` | ID del usuario (Accesos) que hizo el cambio |
+| `field_name` | Nombre del campo modificado |
+| `old_value` | Valor anterior del campo |
+| `new_value` | Valor nuevo del campo |
+| `changed_at` | Fecha y hora del cambio |
+
+Para registrar quién hizo el cambio, incluye el campo `changed_by` en el cuerpo de la petición `PATCH`:
+
+```bash
+curl -X PATCH localhost:8004/api/incidents/v1/incidents/1/ -H "Content-Type: application/json" \
+  -d '{"status":"asignado","assigned_to":"usr-marta","changed_by":"usr-marta"}'
+```
+
+Si no se envía `changed_by`, se registra como `"sistema"`.
 
 ### Ejecución local
 
@@ -266,13 +296,13 @@ podman run -d --name incidents -p 8004:8004 \
 - [ ] `requests`/`limits` de recursos declarados (Helm, Fase 2–3)
 - [x] Cierre ordenado con `SIGTERM` (gunicorn como PID 1)
 - [x] `Jenkinsfile` propio, filtrado por `services/incidents/**` (Fase 2)
+- [x] Historial de cambios (`GET /api/incidents/v1/incidents/{id}/history/`)
 
 ### Pendiente para la Fase 2
 
-- **Autenticación:** validar el JWT de Accesos. Hoy la API v0 **no tiene autenticación**: no exponerla fuera del entorno local.
+- **Autenticación:** validar el JWT de Accesos. Hoy la API v1 **no tiene autenticación**: no exponerla fuera del entorno local.
 - **SLA:** calcular `sla_due_at` con el SLA por prioridad de Eventos (D-11) y pausarlo en `en_espera`.
-- **Historial:** bitácora de cambios (quién, qué y cuándo) para el detalle del incidente.
-- **Mensajería:** consumidor de eventos (`manage.py consume_events`) y publicación de `incident.*` para Problemas, según `contracts/messages/`.
+- **Mensajería:** consumidor de eventos (`manage.py consume_events`) y publicación de `incident.*` para Problemas, según `contracts/messages/`. (No implementado: depende del contrato común `contracts/messages/` que aún no existe).
 - **Categorías** de incidentes (#27).
 
 ---

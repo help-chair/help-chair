@@ -2,70 +2,60 @@ openapi: 3.0.3
 info:
   title: Help Chair - incidents
   version: 1.0.0
-  description: |
-    Gestión de Incidencias (ITIL v4 · Incident Management) de Help Chair.
-
-    Contrato v1 (Fase 2 — Núcleo de servicios), congelado como versión estable.
-
-    Endpoints documentados:
-    - GET    /api/incidents/v1/incidents/   (listar, paginado, filtros)
-    - POST   /api/incidents/v1/incidents/   (registrar)
-    - GET    /api/incidents/v1/incidents/{id}/  (detalle)
-    - PATCH  /api/incidents/v1/incidents/{id}/  (actualizar parcialmente)
-
-    Pendiente para Fase 3: autenticación con JWT de Accesos, cálculo automático del SLA,
-    historial de cambios y mensajes por el broker. Mientras tanto, la API v1 no
-    requiere autenticación y no debe exponerse fuera del entorno local.
+  description: 'Gestión de Incidencias (ITIL v4 · Incident Management) de Help Chair.
+    Contrato v1 (Fase 2 — Núcleo de servicios), congelado como versión estable. Pendiente
+    para Fase 3: autenticación con JWT de Accesos, cálculo del SLA, historial de cambios
+    y mensajes por el broker.'
 paths:
   /api/incidents/v1/incidents/:
     get:
       operationId: incidents_list
-      description: |
-        Lista paginada de incidentes, ordenados por prioridad (P1 primero) y luego
-        del más reciente al más antiguo.
+      description: Ordenados por prioridad (P1 primero) y luego del más reciente al
+        más antiguo.
       summary: Listar incidentes
       parameters:
-        - in: query
-          name: assigned_to
-          schema:
-            type: string
-          description: Filtra por ID del agente asignado.
-        - in: query
-          name: page
-          required: false
-          schema:
-            type: integer
-          description: Número de página del resultado paginado.
-        - in: query
-          name: priority
-          schema:
-            type: string
-            enum:
-              - P1
-              - P2
-              - P3
-              - P4
-          description: Filtra por prioridad.
-        - in: query
-          name: status
-          schema:
-            type: string
-            enum:
-              - asignado
-              - cancelado
-              - cerrado
-              - en_espera
-              - en_proceso
-              - nuevo
-              - rechazado
-              - reabierto
-          description: Filtra por estado.
+      - in: query
+        name: assigned_to
+        schema:
+          type: string
+        description: Filtra por ID del agente asignado.
+      - name: page
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - in: query
+        name: priority
+        schema:
+          type: string
+          enum:
+          - P1
+          - P2
+          - P3
+          - P4
+        description: Filtra por prioridad.
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - asignado
+          - cancelado
+          - cerrado
+          - en_espera
+          - en_proceso
+          - nuevo
+          - reabierto
+          - rechazado
+          - resuelto
+        description: Filtra por estado.
       tags:
-        - incidents
+      - incidents
       security:
-        - cookieAuth: []
-        - basicAuth: []
-        - {}
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
       responses:
         '200':
           content:
@@ -77,22 +67,27 @@ paths:
           description: Método no permitido.
     post:
       operationId: incidents_create
-      description: |
-        Registra un incidente. Nace en estado «nuevo» y su prioridad se calcula
-        con la matriz impacto × urgencia.
+      description: El incidente nace en estado «nuevo» y su prioridad se calcula con
+        la matriz impacto × urgencia.
       summary: Registrar un incidente
       tags:
-        - incidents
+      - incidents
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/IncidentCreate'
+              $ref: '#/components/schemas/Incident'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Incident'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Incident'
         required: true
       security:
-        - cookieAuth: []
-        - basicAuth: []
-        - {}
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
       responses:
         '201':
           content:
@@ -107,21 +102,22 @@ paths:
   /api/incidents/v1/incidents/{id}/:
     get:
       operationId: incidents_retrieve
-      description: Obtiene el detalle de un incidente por su identificador.
+      description: 'Incidentes (ITIL v4 · Incident Management). v0: sin autenticación
+        (llega en la Fase 3).'
       summary: Ver un incidente
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: integer
-          description: Identificador único del incidente.
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este incidente.
+        required: true
       tags:
-        - incidents
+      - incidents
       security:
-        - cookieAuth: []
-        - basicAuth: []
-        - {}
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
       responses:
         '200':
           content:
@@ -135,30 +131,33 @@ paths:
           description: Método no permitido.
     patch:
       operationId: incidents_partial_update
-      description: |
-        Actualiza parcialmente un incidente. Permite asignar agente, cambiar
-        impacto u urgencia (la prioridad se recalcula), o cambiar de estado
-        siguiendo las transiciones permitidas.
+      description: Sirve para asignar, cambiar impacto o urgencia (la prioridad se
+        recalcula) o cambiar de estado siguiendo las transiciones permitidas.
       summary: Actualizar parcialmente un incidente
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: integer
-          description: Identificador único del incidente.
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este incidente.
+        required: true
       tags:
-        - incidents
+      - incidents
       requestBody:
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedIncident'
-        required: true
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedIncident'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedIncident'
       security:
-        - cookieAuth: []
-        - basicAuth: []
-        - {}
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
       responses:
         '200':
           content:
@@ -172,144 +171,139 @@ paths:
           description: Incidente no encontrado.
         '405':
           description: Método no permitido.
+  /api/incidents/v1/incidents/{id}/history/:
+    get:
+      operationId: incidents_history_retrieve
+      description: 'Lista cronológica de todos los cambios realizados en el incidente:
+        quién, qué campo, valor antes y valor nuevo.'
+      summary: Ver historial de cambios de un incidente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este incidente.
+        required: true
+      tags:
+      - incidents
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IncidentHistory'
+          description: Lista de entradas del historial de cambios.
+        '404':
+          description: Incidente no encontrado.
 components:
   schemas:
     ImpactEnum:
-      type: string
       enum:
-        - alto
-        - medio
-        - bajo
-      description: |
+      - alto
+      - medio
+      - bajo
+      type: string
+      description: |-
         * `alto` - Alto
         * `medio` - Medio
         * `bajo` - Bajo
-    UrgencyEnum:
-      type: string
-      enum:
-        - alta
-        - media
-        - baja
-      description: |
-        * `alta` - Alta
-        * `media` - Media
-        * `baja` - Baja
-    PriorityEnum:
-      type: string
-      enum:
-        - P1
-        - P2
-        - P3
-        - P4
-      description: |
-        * `P1` - P1 - Crítica
-        * `P2` - P2 - Alta
-        * `P3` - P3 - Media
-        * `P4` - P4 - Baja
-    StatusEnum:
-      type: string
-      enum:
-        - nuevo
-        - asignado
-        - en_proceso
-        - en_espera
-        - resuelto
-        - cerrado
-        - rechazado
-        - cancelado
-        - reabierto
-      description: |
-        * `nuevo` - Nuevo
-        * `asignado` - Asignado
-        * `en_proceso` - En proceso
-        * `en_espera` - En espera
-        * `resuelto` - Resuelto
-        * `cerrado` - Cerrado
-        * `rechazado` - Rechazado
-        * `cancelado` - Cancelado
-        * `reabierto` - Reabierto
     Incident:
       type: object
-      description: Representación completa de un incidente (respuesta de API).
       properties:
         id:
           type: integer
           readOnly: true
-          description: Identificador numérico del incidente.
         code:
           type: string
           readOnly: true
-          description: Identificador legible, p. ej. INC-000042.
+          description: Identificador legible del incidente, p. ej. INC-000042.
         title:
           type: string
           title: Título
           maxLength: 200
-          example: Correo caído
         description:
           type: string
           title: Descripción
-          example: Nadie puede enviar ni recibir correos desde las 9:00.
         impact:
-          $ref: '#/components/schemas/ImpactEnum'
+          allOf:
+          - $ref: '#/components/schemas/ImpactEnum'
           title: Impacto
         urgency:
-          $ref: '#/components/schemas/UrgencyEnum'
+          allOf:
+          - $ref: '#/components/schemas/UrgencyEnum'
           title: Urgencia
         priority:
-          $ref: '#/components/schemas/PriorityEnum'
+          allOf:
+          - $ref: '#/components/schemas/PriorityEnum'
           readOnly: true
           title: Prioridad
-          description: |
+          description: |-
             Se calcula sola con la matriz impacto × urgencia.
+
+            * `P1` - P1 - Crítica
+            * `P2` - P2 - Alta
+            * `P3` - P3 - Media
+            * `P4` - P4 - Baja
         status:
-          $ref: '#/components/schemas/StatusEnum'
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
           title: Estado
-          description: |
-            Estado ITIL. Al crear siempre es «nuevo»; después solo puede cambiar
-            siguiendo las transiciones permitidas.
+          description: |-
+            Estado ITIL. Al crear siempre es «nuevo»; después solo puede cambiar siguiendo las transiciones permitidas.
+
+            * `nuevo` - Nuevo
+            * `asignado` - Asignado
+            * `en_proceso` - En proceso
+            * `en_espera` - En espera
+            * `resuelto` - Resuelto
+            * `cerrado` - Cerrado
+            * `rechazado` - Rechazado
+            * `cancelado` - Cancelado
+            * `reabierto` - Reabierto
         affected_service:
           type: string
           title: Servicio afectado
           description: ID del servicio del catálogo (Eventos).
           maxLength: 100
-          example: svc-correo
         reported_by:
           type: string
           title: Reportado por
           description: ID del usuario que reporta (Accesos).
           maxLength: 64
-          example: usr-monitoreo
         assigned_to:
           type: string
           title: Asignado a
           description: ID del agente asignado (Accesos). Vacío = sin asignar.
           maxLength: 64
-          example: usr-marta
         assignment_group:
           type: string
           title: Grupo
           description: Grupo o departamento resolutor (Accesos).
           maxLength: 100
-          example: Infraestructura
         source_event_id:
           type: string
           title: Evento de origen
           description: ID del evento que originó el incidente (Eventos).
           maxLength: 64
-          example: evt-000101
         problem_id:
           type: string
           title: Problema relacionado
           description: ID del problema asociado (Problemas).
           maxLength: 64
-          example: prb-000007
         sla_due_at:
           type: string
           format: date-time
           readOnly: true
           nullable: true
           title: Vence SLA
-          description: Fecha objetivo de resolución.
+          description: Fecha objetivo de resolución. Se calculará con el SLA de Eventos
+            (Fase 2).
         created_at:
           type: string
           format: date-time
@@ -332,34 +326,100 @@ components:
           readOnly: true
           nullable: true
           title: Cerrado
+        changed_by:
+          type: string
+          writeOnly: true
+          description: ID del usuario (Accesos) que realiza el cambio. Se registra
+            en el historial.
       required:
-        - id
-        - code
-        - created_at
-        - updated_at
-    IncidentCreate:
+      - closed_at
+      - code
+      - created_at
+      - id
+      - impact
+      - priority
+      - reported_by
+      - resolved_at
+      - sla_due_at
+      - title
+      - updated_at
+      - urgency
+    PaginatedIncidentList:
       type: object
-      description: Datos necesarios para crear un nuevo incidente.
+      required:
+      - count
+      - results
       properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Incident'
+    PatchedIncident:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          readOnly: true
+          description: Identificador legible del incidente, p. ej. INC-000042.
         title:
           type: string
           title: Título
           maxLength: 200
-          example: Correo caído
         description:
           type: string
           title: Descripción
-          example: Nadie puede enviar ni recibir correos desde las 9:00.
         impact:
-          $ref: '#/components/schemas/ImpactEnum'
+          allOf:
+          - $ref: '#/components/schemas/ImpactEnum'
           title: Impacto
         urgency:
-          $ref: '#/components/schemas/UrgencyEnum'
+          allOf:
+          - $ref: '#/components/schemas/UrgencyEnum'
           title: Urgencia
+        priority:
+          allOf:
+          - $ref: '#/components/schemas/PriorityEnum'
+          readOnly: true
+          title: Prioridad
+          description: |-
+            Se calcula sola con la matriz impacto × urgencia.
+
+            * `P1` - P1 - Crítica
+            * `P2` - P2 - Alta
+            * `P3` - P3 - Media
+            * `P4` - P4 - Baja
         status:
-          $ref: '#/components/schemas/StatusEnum'
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
           title: Estado
-          description: Debe ser «nuevo» al crear.
+          description: |-
+            Estado ITIL. Al crear siempre es «nuevo»; después solo puede cambiar siguiendo las transiciones permitidas.
+
+            * `nuevo` - Nuevo
+            * `asignado` - Asignado
+            * `en_proceso` - En proceso
+            * `en_espera` - En espera
+            * `resuelto` - Resuelto
+            * `cerrado` - Cerrado
+            * `rechazado` - Rechazado
+            * `cancelado` - Cancelado
+            * `reabierto` - Reabierto
         affected_service:
           type: string
           title: Servicio afectado
@@ -370,7 +430,6 @@ components:
           title: Reportado por
           description: ID del usuario que reporta (Accesos).
           maxLength: 64
-          example: usr-ana
         assigned_to:
           type: string
           title: Asignado a
@@ -391,110 +450,120 @@ components:
           title: Problema relacionado
           description: ID del problema asociado (Problemas).
           maxLength: 64
-      required:
-        - title
-        - impact
-        - urgency
-        - reported_by
-    PatchedIncident:
-      type: object
-      description: Campos modificables para actualización parcial de un incidente.
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        code:
-          type: string
-          readOnly: true
-        title:
-          type: string
-          title: Título
-          maxLength: 200
-        description:
-          type: string
-          title: Descripción
-        impact:
-          $ref: '#/components/schemas/ImpactEnum'
-          title: Impacto
-        urgency:
-          $ref: '#/components/schemas/UrgencyEnum'
-          title: Urgencia
-        priority:
-          $ref: '#/components/schemas/PriorityEnum'
-          readOnly: true
-        status:
-          $ref: '#/components/schemas/StatusEnum'
-          title: Estado
-        affected_service:
-          type: string
-          title: Servicio afectado
-          maxLength: 100
-        reported_by:
-          type: string
-          title: Reportado por
-          maxLength: 64
-        assigned_to:
-          type: string
-          title: Asignado a
-          maxLength: 64
-        assignment_group:
-          type: string
-          title: Grupo
-          maxLength: 100
-        source_event_id:
-          type: string
-          title: Evento de origen
-          maxLength: 64
-        problem_id:
-          type: string
-          title: Problema relacionado
-          maxLength: 64
         sla_due_at:
           type: string
           format: date-time
           readOnly: true
           nullable: true
+          title: Vence SLA
+          description: Fecha objetivo de resolución. Se calculará con el SLA de Eventos
+            (Fase 2).
         created_at:
           type: string
           format: date-time
           readOnly: true
+          title: Creado
         updated_at:
           type: string
           format: date-time
           readOnly: true
+          title: Actualizado
         resolved_at:
           type: string
           format: date-time
           readOnly: true
           nullable: true
+          title: Resuelto
         closed_at:
           type: string
           format: date-time
           readOnly: true
           nullable: true
-    PaginatedIncidentList:
+          title: Cerrado
+        changed_by:
+          type: string
+          writeOnly: true
+          description: ID del usuario (Accesos) que realiza el cambio. Se registra
+            en el historial.
+    PriorityEnum:
+      enum:
+      - P1
+      - P2
+      - P3
+      - P4
+      type: string
+      description: |-
+        * `P1` - P1 - Crítica
+        * `P2` - P2 - Alta
+        * `P3` - P3 - Media
+        * `P4` - P4 - Baja
+    StatusEnum:
+      enum:
+      - nuevo
+      - asignado
+      - en_proceso
+      - en_espera
+      - resuelto
+      - cerrado
+      - rechazado
+      - cancelado
+      - reabierto
+      type: string
+      description: |-
+        * `nuevo` - Nuevo
+        * `asignado` - Asignado
+        * `en_proceso` - En proceso
+        * `en_espera` - En espera
+        * `resuelto` - Resuelto
+        * `cerrado` - Cerrado
+        * `rechazado` - Rechazado
+        * `cancelado` - Cancelado
+        * `reabierto` - Reabierto
+    UrgencyEnum:
+      enum:
+      - alta
+      - media
+      - baja
+      type: string
+      description: |-
+        * `alta` - Alta
+        * `media` - Media
+        * `baja` - Baja
+    IncidentHistory:
       type: object
-      required:
-        - count
-        - results
+      description: Entrada de la bitácora de cambios de un incidente.
       properties:
-        count:
+        id:
           type: integer
-          example: 123
-        next:
+          readOnly: true
+        incident:
+          type: integer
+          description: Identificador del incidente al que pertenece la entrada.
+        changed_by:
+          type: string
+          description: ID del usuario (Accesos) que realizó el cambio.
+        field_name:
+          type: string
+          description: Nombre del campo que cambió.
+        old_value:
           type: string
           nullable: true
-          format: uri
-          example: http://localhost:8004/api/incidents/v1/incidents/?page=4
-        previous:
+          description: Valor anterior del campo.
+        new_value:
           type: string
           nullable: true
-          format: uri
-          example: http://localhost:8004/api/incidents/v1/incidents/?page=2
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/Incident'
+          description: Valor nuevo del campo.
+        changed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Fecha y hora del cambio.
+      required:
+      - id
+      - incident
+      - changed_by
+      - field_name
+      - changed_at
   securitySchemes:
     basicAuth:
       type: http
@@ -504,5 +573,5 @@ components:
       in: cookie
       name: sessionid
 servers:
-  - url: http://localhost:8004
-    description: Local
+- url: http://localhost:8004
+  description: Local

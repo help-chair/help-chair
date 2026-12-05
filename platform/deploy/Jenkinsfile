@@ -84,6 +84,7 @@ pipeline {
         stage('Helm') {
           steps {
             sh 'make helm-check'
+            sh 'make resource-check'
             sh 'make tenant-create-check'
             sh 'make tenant-suspend-check'
           }

@@ -219,3 +219,54 @@ comprueban seis API, initContainers de migración completos y todos los Deployme
 listos. Esto no acredita aceptación del directorio, activación o APIs de negocio:
 esas evidencias se registran por separado. Nunca sustituir el receptor ausente por
 un ACK ficticio ni cerrar #349 por un resultado local.
+
+### Evidencia del job real — 5 de diciembre de 2026
+
+Se ejecutó el pipeline en Jenkins 2.580.2 LTS (`localhost:8090`), con controlador,
+agente y kind exclusivos. Fuentes e imágenes locales de las seis API y frontend:
+`c609c4109e33842214c9563ed4dfdee1f087842f`. Los archivos ejecutables del pipeline y
+verificador de esta revisión conservan los mismos blobs. Se reutilizaron Podman,
+Python 3.12, kind 0.26.0/Kubernetes 1.32.0, Helm 3.16.4 y kubectl 1.31.4; el
+laboratorio instaló Calico 3.30.3 y Traefik con chart 34.3.0. No se usaron clústeres,
+jobs o credenciales compartidos ni se modificó `casc.yaml`.
+
+| Ejecución | Jenkins | Estado durable | Job (s) | Disparo a recibo (s) |
+| --- | --- | --- | ---: | ---: |
+| Alta A, build 1 | UNSTABLE | ready, intento 1 | 446,625 | 493,607 |
+| B con cuota que impide Services, build 2 | FAILURE | error en install, intento 1 | 14,638 | 27,191 |
+| Recuperación B, build 3 | UNSTABLE | ready, intento 2 | 315,163 | 351,688 |
+| Replay A, build 4 | UNSTABLE | ready, intento 2 | 15,899 | 27,636 |
+
+En ambas instalaciones: seis API y seis PostgreSQL listos, migraciones completas,
+workers conservados y `migrate --check` correcto en los doce procesos de API.
+Se contrastaron los ID de imagen de aplicación e initContainer con las imágenes
+construidas. Eventos ejecutó `seed_defaults`: cuatro SLA y una política de
+recurrencia por empresa. Los initContainers no ejecutaron `seed_demo` ni `--reset`.
+No hubo UID de Secret/PVC compartidos entre empresas. La recuperación conservó
+UID/resourceVersion de los Secrets y UID de los PVC anteriores; el replay también
+conservó la revisión Helm. Las treinta pruebas críticas de aprovisionamiento,
+instalador y administrador pasaron; no se repitieron suites de negocio ajenas.
+
+Se reutilizó el flujo integrado de #350: un mensaje Mailpit por empresa; Chromium
+y Playwright 1.65.1 verificaron activación 204, login y `/me` 200, reutilización y
+token desconocido 400, y limpieza del fragmento. El ensayo HTTPS usó certificados
+privados del laboratorio: se verificaron CA/hostname y se fijó su clave pública
+en Chromium, sin instalar confianza global ni guardar trazas o credenciales.
+
+**Condiciones del ensayo:** imágenes precargadas, frontend y almacenamiento
+preparados por el operador. kind usó almacenamiento local; los PVC de backups
+requirieron consumidores temporales en A y selección de nodo en B. Se conservaron
+backups y workers del chart. Antes de otra alta, preparar volúmenes compatibles
+con `helm --wait`: los PVC de un CronJob con `WaitForFirstConsumer` no se enlazan
+hasta tener consumidor, y `Immediate` requiere soporte real del provisionador.
+También se configuraron la clase Traefik esperada, ExternalName y certificados.
+Estas condiciones e intervenciones son preparación de infraestructura; los tiempos
+anteriores incluyen las esperas del job, pero no construcción de imágenes ni
+creación del clúster. No acreditan la meta completa desde un entorno frío ni un
+alta sin intervención sobre un clúster que carezca de esas dependencias.
+
+El directorio real no recibió notificaciones: A conservó dos eventos y B cuatro.
+No se configuró un receptor ficticio ni se declaró SUCCESS. Falta acordar y
+comprobar receptor autenticado, ACK durable, orden/deduplicación y actualización
+real de empresa/errores. #349 sigue pendiente; no equivale a empresa activa o Done.
+Los recibos privados permanecen fuera de Git; solo se publica este resumen.

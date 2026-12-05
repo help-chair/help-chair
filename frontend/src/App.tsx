@@ -1,5 +1,10 @@
-import { useState } from 'react'
-import { logout as cerrarSesionEnAccesos, setAccessToken, setRefreshToken } from '@/api/access'
+import { useEffect, useState } from 'react'
+import {
+  logout as cerrarSesionEnAccesos,
+  setAccessToken,
+  setRefreshToken,
+  subscribeSession,
+} from '@/api/access'
 import { ServiceDeskLayout, type TabKey } from '@/components/layout/ServiceDeskLayout'
 import { useHasRole } from '@/auth/roleGuard'
 
@@ -22,6 +27,8 @@ export default function App() {
   const [sesion, setSesion] = useState<Sesion | null>(null)
   /** Permite seguir al Service Desk sin terminar el asistente; vuelve a salir al siguiente ingreso. */
   const [onboardingOmitido, setOnboardingOmitido] = useState(false)
+
+  useEffect(() => subscribeSession(setSesion), [])
 
   // Hooks MUST be called unconditionally (before any early return).
   const userRole = sesion?.usuario?.rol
@@ -61,6 +68,13 @@ export default function App() {
   const tabActual = secciones.includes(activeTab)
     ? activeTab
     : seccionInicial(sesion.usuario.permisos)
+
+  // Recargar las vistas descarta datos y formularios de una autorización anterior.
+  const authorizationKey = JSON.stringify([
+    sesion.usuario.id,
+    sesion.usuario.rol,
+    [...sesion.usuario.permisos].sort(),
+  ])
 
   function salir() {
     if (sesion) void cerrarSesionEnAccesos(sesion.refresco).catch(() => undefined)
@@ -112,8 +126,8 @@ export default function App() {
           </div>
         ))}
       {tabActual === 'incidents' && <IncidentsPage agenteId={sesion.usuario.id} />}
-      {tabActual === 'problems' && <ProblemsPage />}
-      {tabActual === 'knowledge' && <KnowledgePage />}
+      {tabActual === 'problems' && <ProblemsPage key={authorizationKey} usuario={sesion.usuario} />}
+      {tabActual === 'knowledge' && <KnowledgePage key={authorizationKey} />}
     </ServiceDeskLayout>
   )
 }

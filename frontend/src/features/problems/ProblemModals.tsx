@@ -3,7 +3,8 @@ import { Link2, ShieldAlert, Target, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/form'
 import { Modal } from '@/components/ui/modal'
-import { ANALISTAS, PRIORIDADES, codigoProblema } from './data'
+import { PRIORIDADES, codigoProblema } from './data'
+import { permisosProblemas, type SesionProblemas } from './permissions'
 import type { ErrorConocidoCrear, Prioridad, Problema, ProblemaCrear } from './types'
 
 // Los cuatro formularios del módulo. Cada uno vive dentro de <Modal>, así que se reinicia
@@ -96,12 +97,18 @@ function Formulario({
 // ---------------------------------------------------------------------------------------------
 
 interface NuevoProblemaModalProps {
+  usuario: SesionProblemas
   open: boolean
   onClose: () => void
   onRegistrar: (entrada: ProblemaCrear) => Envio
 }
 
-export function NuevoProblemaModal({ open, onClose, onRegistrar }: NuevoProblemaModalProps) {
+export function NuevoProblemaModal({
+  open,
+  onClose,
+  onRegistrar,
+  usuario,
+}: NuevoProblemaModalProps) {
   return (
     <Modal
       open={open}
@@ -110,15 +117,17 @@ export function NuevoProblemaModal({ open, onClose, onRegistrar }: NuevoProblema
       description="Abre un problema para investigar la causa de fondo de una o varias incidencias"
       icon={<ShieldAlert size={20} aria-hidden="true" />}
     >
-      <NuevoProblemaForm onCancelar={onClose} onRegistrar={onRegistrar} />
+      <NuevoProblemaForm usuario={usuario} onCancelar={onClose} onRegistrar={onRegistrar} />
     </Modal>
   )
 }
 
 function NuevoProblemaForm({
+  usuario,
   onCancelar,
   onRegistrar,
 }: {
+  usuario: SesionProblemas
   onCancelar: () => void
   onRegistrar: (entrada: ProblemaCrear) => Envio
 }) {
@@ -150,7 +159,9 @@ function NuevoProblemaForm({
         descripcion: descripcion.trim(),
         prioridad,
         origen: 'manual',
-        asignado_a_id: analista,
+        ...(permisosProblemas(usuario).asignar || usuario.rol === 'agente_n2'
+          ? { asignado_a_id: analista.trim() }
+          : {}),
       }),
     )
   }
@@ -194,20 +205,32 @@ function NuevoProblemaForm({
               ))}
             </Select>
           </Field>
-          <Field label="Asignar a" htmlFor={analistaId}>
-            <Select
-              id={analistaId}
-              value={analista}
-              onChange={(event) => setAnalista(event.target.value)}
+          {permisosProblemas(usuario).asignar ? (
+            <Field
+              label="Asignar a (ID de usuario)"
+              htmlFor={analistaId}
+              hint="Vacío deja el problema sin asignar."
             >
-              <option value="">Sin asignar</option>
-              {Object.entries(ANALISTAS).map(([id, nombre]) => (
-                <option key={id} value={id}>
-                  {nombre}
-                </option>
-              ))}
-            </Select>
-          </Field>
+              <Input
+                id={analistaId}
+                value={analista}
+                maxLength={64}
+                aria-describedby={`${analistaId}-description`}
+                onChange={(event) => setAnalista(event.target.value)}
+              />
+            </Field>
+          ) : usuario.rol === 'agente_n2' ? (
+            <Field label="Asignar a" htmlFor={analistaId}>
+              <Select
+                id={analistaId}
+                value={analista}
+                onChange={(event) => setAnalista(event.target.value)}
+              >
+                <option value="">Sin asignar</option>
+                <option value={usuario.id}>Asignarme el problema</option>
+              </Select>
+            </Field>
+          ) : null}
         </div>
       </div>
       <Acciones

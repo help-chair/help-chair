@@ -2,6 +2,28 @@
 
 Documentación técnica y funcional de la vista de **Gestión de Problemas** en el Service Desk de Help Chair (Equipo 5 · ITIL v4 *Problem Management*).
 
+## Autorización #255
+
+La [matriz adoptada](https://github.com/help-chair/help-chair/blob/e004bfc/contracts/knowledge/authorization.md)
+combina rol, permiso y responsabilidad. El menú conserva `tickets:escalar`.
+N1 registra sin responsable y vincula; N2 puede tomar un problema libre con un
+PATCH exclusivo a su ID y gestiona los propios. El administrador asigna mediante
+un ID real con `empresa:configurar`; no hay un catálogo ficticio de responsables.
+Crear y vincular requieren `tickets:escalar`, las acciones técnicas `tickets:atender`.
+Los controles y formularios reflejan estas reglas; el backend autoriza cada llamada.
+
+La renovación propaga la sesión completa a React. Cambiar identidad, rol o permisos
+remonta Problems y KB para descartar formularios y datos anteriores. Un 401 o refresco
+tardío de otra sesión no puede restaurarla, borrar la nueva ni reenviar su acción.
+El alta de error conocido tampoco continúa con el cambio de estado tras desmontar
+la vista. Tokens permanecen en memoria. KB conserva su interfaz de lectura existente;
+sus resultados ya llegan filtrados por la autorización del servidor.
+
+Esta contribución complementa [Problems #478](https://github.com/help-chair/help-chair/pull/478)
+y [Knowledge #479](https://github.com/help-chair/help-chair/pull/479); requiere integrar
+esas políticas para el recorrido funcional. Las capturas siguientes documentan el
+diseño anterior y no acreditan qué acciones tiene habilitadas cada rol actualmente.
+
 ---
 
 ## 1. Descripción funcional de la vista

@@ -1,12 +1,13 @@
 // API de Problemas. Contrato: contracts/problems/openapi.yaml (Equipo 5).
 // Las rutas completas son `/api/problems/v1/problemas/` y `/api/problems/v1/errores-conocidos/`.
-import { apiDelete, apiGet, apiPost } from './client'
+import { apiDelete, apiGet, apiPatch, apiPost } from './client'
 import type {
   CambioEstado,
   ErrorConocido,
   ErrorConocidoCrear,
   Problema,
   ProblemaCrear,
+  ProblemaActualizar,
   ProblemaIncidente,
 } from '@/features/problems/types'
 
@@ -56,6 +57,10 @@ export function listarErroresConocidos(
 
 export function crearProblema(entrada: ProblemaCrear) {
   return apiPost<Problema>(`${BASE}/problemas/`, entrada)
+}
+
+export function actualizarProblema(id: number, cambios: ProblemaActualizar) {
+  return apiPatch<Problema>(`${BASE}/problemas/${id}/`, cambios)
 }
 
 export function cambiarEstadoProblema(id: number, cambio: CambioEstado) {

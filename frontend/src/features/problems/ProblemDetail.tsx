@@ -1,21 +1,20 @@
+import { useId, useState, type FormEvent } from 'react'
+import { Field, Input } from '@/components/ui/form'
+import type { permisosProblemas } from './permissions'
 import { ArrowLeft, BookOpen, Link2, Target, Unlink, Wrench } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  ANALISTAS,
-  AVANCES,
-  codigoError,
-  codigoProblema,
-  formatFecha,
-  siguienteEstado,
-} from './data'
+import { AVANCES, codigoError, codigoProblema, formatFecha, siguienteEstado } from './data'
 import { EstadoBadge, OrigenEtiqueta, PrioridadBadge } from './ProblemBadges'
 import { ProblemLifecycle } from './ProblemLifecycle'
 import type { ErrorConocido, PorQue, Problema, ProblemaIncidente } from './types'
 
 interface ProblemDetailProps {
   problema: Problema
+  permisos: ReturnType<typeof permisosProblemas>
+  onAsignar: (usuarioId: string) => Promise<string | null>
+  onTomar: () => void
   incidentes: ProblemaIncidente[]
   errorConocido?: ErrorConocido
   analisis?: PorQue[]
@@ -28,6 +27,9 @@ interface ProblemDetailProps {
 /** Detalle de un problema: ciclo de vida, análisis de causa raíz, incidencias y error conocido. */
 export function ProblemDetail({
   problema,
+  permisos,
+  onAsignar,
+  onTomar,
   incidentes,
   errorConocido,
   analisis,
@@ -38,7 +40,7 @@ export function ProblemDetail({
 }: ProblemDetailProps) {
   const codigo = codigoProblema(problema.id)
   const destino = siguienteEstado(problema.estado)
-  const analista = ANALISTAS[problema.asignado_a_id]
+  const analista = problema.asignado_a_id
   const cerrado = problema.estado === 'cerrado'
 
   return (
@@ -66,11 +68,14 @@ export function ProblemDetail({
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
-          <Button variant="outline" onClick={onVincular} disabled={cerrado}>
-            <Link2 size={16} aria-hidden="true" />
-            Vincular incidencia
-          </Button>
-          {destino && (
+          {permisos.vincular && (
+            <Button variant="outline" onClick={onVincular} disabled={cerrado}>
+              <Link2 size={16} aria-hidden="true" />
+              Vincular incidencia
+            </Button>
+          )}
+          {permisos.tomar && <Button onClick={onTomar}>Tomar problema</Button>}
+          {destino && permisos.gestionar && (
             <Button variant="primary" onClick={onAvanzar}>
               {AVANCES[destino as keyof typeof AVANCES].boton}
             </Button>
@@ -78,6 +83,13 @@ export function ProblemDetail({
         </div>
       </Card>
 
+      {permisos.asignar && (
+        <Asignacion
+          key={`${problema.id}:${problema.asignado_a_id}`}
+          actual={problema.asignado_a_id}
+          onAsignar={onAsignar}
+        />
+      )}
       <Card className="p-6">
         <h4 className="mb-4 text-sm font-semibold text-slate-800">Ciclo de vida del problema</h4>
         <ProblemLifecycle estado={problema.estado} />
@@ -155,9 +167,11 @@ export function ProblemDetail({
                 <p className="mb-4 text-sm text-slate-600">
                   Vincula las incidencias que comparten esta causa para medir su impacto.
                 </p>
-                <Button variant="primary" size="sm" onClick={onVincular} disabled={cerrado}>
-                  Vincular incidencia
-                </Button>
+                {permisos.vincular && (
+                  <Button variant="primary" size="sm" onClick={onVincular} disabled={cerrado}>
+                    Vincular incidencia
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -188,16 +202,18 @@ export function ProblemDetail({
                           </time>
                         </td>
                         <td className="px-4 py-3">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Desvincular ${vinculo.incidente_id}`}
-                            disabled={cerrado}
-                            onClick={() => onDesvincular(vinculo.incidente_id)}
-                          >
-                            <Unlink size={16} aria-hidden="true" />
-                            Desvincular
-                          </Button>
+                          {permisos.gestionar && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Desvincular ${vinculo.incidente_id}`}
+                              disabled={cerrado}
+                              onClick={() => onDesvincular(vinculo.incidente_id)}
+                            >
+                              <Unlink size={16} aria-hidden="true" />
+                              Desvincular
+                            </Button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -260,7 +276,7 @@ export function ProblemDetail({
                   <OrigenEtiqueta origen={problema.origen} />
                 </dd>
                 <dt className="text-slate-600">Asignado a</dt>
-                <dd className="text-slate-800">{analista ?? 'Sin asignar'}</dd>
+                <dd className="text-slate-800">{analista || 'Sin asignar'}</dd>
                 <dt className="text-slate-600">Registrado</dt>
                 <dd className="text-slate-800">{formatFecha(problema.creado_en)}</dd>
                 {problema.resuelto_en && (
@@ -275,5 +291,53 @@ export function ProblemDetail({
         </div>
       </div>
     </div>
+  )
+}
+
+function Asignacion({
+  actual,
+  onAsignar,
+}: {
+  actual: string
+  onAsignar: (id: string) => Promise<string | null>
+}) {
+  const id = useId()
+  const [valor, setValor] = useState(actual)
+  const [enviando, setEnviando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function guardar(event: FormEvent) {
+    event.preventDefault()
+    if (enviando) return
+    setEnviando(true)
+    setError(await onAsignar(valor.trim()))
+    setEnviando(false)
+  }
+  return (
+    <Card className="p-6">
+      <form onSubmit={(event) => void guardar(event)} className="space-y-4">
+        <Field
+          label="Responsable (ID de usuario)"
+          htmlFor={id}
+          hint="Vacío deja el problema sin asignar."
+        >
+          <Input
+            id={id}
+            maxLength={64}
+            value={valor}
+            aria-describedby={`${id}-description`}
+            onChange={(event) => setValor(event.target.value)}
+            disabled={enviando}
+          />
+        </Field>
+        {error && (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        )}
+        <Button type="submit" disabled={enviando}>
+          Guardar asignación
+        </Button>
+      </form>
+    </Card>
   )
 }

@@ -9,7 +9,7 @@
 | **Equipo / Team**                       | Equipo 4: Gestión de Incidencias / Incident Management (@decko67, @DiegoMH890)              |
 | **Práctica ITIL v4 / ITIL v4 practice** | Incident Management                                                                         |
 | **Imagen / Image**                      | `ghcr.io/help-chair/hc-incidents`                                                           |
-| **Contrato / Contract**                 | [`contracts/incidents/openapi.yaml`](../../contracts/incidents/openapi.yaml) (v0, borrador) |
+| **Contrato / Contract**                 | [`contracts/incidents/openapi.yaml`](../../contracts/incidents/openapi.yaml) (v1.0.0, Fase 2 congelado) |
 | **Puerto / Port**                       | 8004 (BD del compose: 5444)                                                                 |
 
 ## Español
@@ -72,7 +72,7 @@ nuevo ──► asignado ──► en_proceso ⇄ en_espera
 - `rechazado`: no era un incidente (p. ej. era una petición). `cancelado`: ya no hace falta atenderlo.
 - Tabla exacta: `TRANSITIONS` en [`incidents/models.py`](incidents/models.py). Una transición no permitida responde **400**.
 
-### API (v0)
+### API (v1)
 
 | Método  | Ruta                                | Qué hace                                                                                       |
 | ------- | ----------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -210,7 +210,7 @@ Las credenciales anteriores son exclusivamente para desarrollo local. No deben u
 - [x] `GET /health/live` y `GET /health/ready`
 - [x] Configuración solo por variables de entorno (`.env.example`)
 - [x] Logs en JSON
-- [x] API documentada con OpenAPI en `contracts/incidents/` (v0)
+- [x] API documentada con OpenAPI en `contracts/incidents/` (v1.0.0, Fase 2 congelado)
 - [ ] Eventos según `contracts/messages/` (el sobre común aún no existe; Fase 2)
 - [ ] Imagen publicada en `ghcr.io/help-chair/hc-incidents` (Jenkins, Fase 2)
 - [ ] `requests`/`limits` de recursos declarados (Helm, Fase 2–3)

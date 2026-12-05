@@ -30,6 +30,7 @@ ERRORS = {
     401: OpenApiResponse(ErrorSerializer, description="Identidad válida requerida."),
     403: OpenApiResponse(ErrorSerializer, description="Operación editorial no autorizada."),
     404: NOT_FOUND,
+    409: OpenApiResponse(ErrorSerializer),
     503: UNAVAILABLE,
 }
 
@@ -97,9 +98,13 @@ class EditorialActions:
                     for field in fields
                     if field in sources
                 }
-                raise serializers.ValidationError(
-                    detail or "El artículo no cumple las reglas editoriales."
-                ) from None
+                payload = {
+                    "codigo": "conflicto_editorial",
+                    "detalle": "El artículo no cumple las reglas editoriales.",
+                }
+                if detail:
+                    payload["campos"] = detail
+                return Response(payload, status=409)
             body = ArticleReadSerializer(article).data
             record_write(request, OPERATIONS[self.action], article.pk)
         return Response(body)

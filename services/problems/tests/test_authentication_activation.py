@@ -57,9 +57,11 @@ def test_health_with_bad_bearer_needs_neither_identity_config_nor_jwks(settings,
         assert APIClient().get(path, HTTP_AUTHORIZATION="Bearer invalid").status_code == 200
 
 
-def test_all_operations_are_explicitly_unagreed():
+def test_all_operations_have_explicit_existing_permissions():
     assert len(OPERATION_PERMISSIONS) == 12
-    assert all(required is None for required in OPERATION_PERMISSIONS.values())
+    assert all(
+        isinstance(required, frozenset) and required for required in OPERATION_PERMISSIONS.values()
+    )
     assert (
         import_module("config.settings").REST_FRAMEWORK["EXCEPTION_HANDLER"]
         == "core.errors.handle_exception"

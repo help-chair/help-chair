@@ -24,7 +24,7 @@ pipeline {
     stage('Checkout') { steps { checkout scm } }
     stage('Validar') {
       steps {
-        sh 'set +x; python3 --version; helm version --short; kubectl version --client; openssl version'
+        sh 'set +x; set -eu; uv --version; command -v make >/dev/null; helm version --short; kubectl version --client; openssl version'
         sh 'make tenant-provision-check'
       }
     }
@@ -33,7 +33,7 @@ pipeline {
         script {
           def provision = {
             // Direct runner preserves exit 2 (ready with delivery pending), unlike Make.
-            def result = sh(script: 'set +x; uv run --no-project --quiet --with pyyaml==6.0.2 python platform/deploy/cluster/tenant_provision.py', returnStatus: true)
+            def result = sh(script: 'set +x; uv run --no-project --quiet --python 3.12 --with pyyaml==6.0.2 python platform/deploy/cluster/tenant_provision.py', returnStatus: true)
             if (result == 2) {
               unstable('Infraestructura lista; notificación al directorio pendiente de confirmación.')
             } else if (result != 0) {

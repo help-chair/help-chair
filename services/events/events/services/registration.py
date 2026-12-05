@@ -1,5 +1,7 @@
 """Registro de eventos: clasificación, huella, deduplicación, prioridad, SLA y reglas 1, 2 y 3."""
 
+import logging
+
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -7,6 +9,7 @@ from django.utils import timezone
 from ..models import (
     ActorType,
     ChangeType,
+    ClosureCode,
     Event,
     EventCategory,
     EventOccurrence,
@@ -38,6 +41,19 @@ from .priority import (
     resolve_sla,
 )
 from .routing import RULE_TO_MODEL_TYPE, dispatch_security_event, security_rule_decision
+
+logger = logging.getLogger(__name__)
+
+
+def _log_registration_result(event, result: str) -> None:
+    logger.info(
+        "event_registration_result",
+        extra={
+            "event_id": str(event.pk),
+            "event_type": event.event_type,
+            "result": result,
+        },
+    )
 
 
 def _resolve_policy_source(event, recurrence) -> str:
@@ -176,6 +192,7 @@ def register_event(
             .first()
         )
         if existing:
+            _log_registration_result(existing, "duplicate")
             return existing, False
 
     service = validated_data.get("service")
@@ -216,6 +233,7 @@ def register_event(
             actor_ref=actor_ref,
         )
         dispatch_security_event(event, security_exception=security_exception)
+        _log_registration_result(event, "duplicate")
         return event
 
     # Etapa 1: misma huella en un evento abierto. Etapa 2 (opcional): similitud.
@@ -330,4 +348,10 @@ def register_event(
     dispatch_security_event(event, security_exception=security_exception)
     if not try_auto_response(event, user_token=kb_token):
         schedule_dispatch(event.pk)  # reglas 4 a 9: no hace nada si el evento ya se cerró (R1)
+    result = (
+        "auto_closed"
+        if event.state == EventState.CLOSED and event.closure_code == ClosureCode.AUTO_LOGGED
+        else "created"
+    )
+    _log_registration_result(event, result)
     return event, True

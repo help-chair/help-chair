@@ -1,7 +1,7 @@
-# Ambiente testing (VM con k3s). Jenkins sustituye la etiqueta: --set global.imageTag=<sha-del-commit>
+# Ambiente testing (VM con k3s). Indica la referencia de imagen explícitamente al renderizar.
 global:
   baseDomain: help-chair.com      # sin dominio aún: <IP>.sslip.io (ver el runbook del clúster)
-  imageTag: develop
+  imageTag: ""
 secrets:
   create: true
 mailpit:
@@ -9,3 +9,7 @@ mailpit:
 ingress:
   enabled: true
   className: traefik
+networkPolicy:
+  enabled: true
+quota:
+  enabled: true

@@ -19,6 +19,7 @@ ingress:
   tls: {enabled: true, secretName: "", clusterIssuer: letsencrypt-prod}
 networkPolicy:
   enabled: true
-  allowFromNamespaces: [platform]
+  # Configurar selectores y puertos reales mediante ingressExceptions.
+  # No se permite todo el namespace platform.
 quota:
   enabled: true

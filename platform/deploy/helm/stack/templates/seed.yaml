@@ -1,0 +1,56 @@
+{{- if .Values.seed.enabled }}
+{{- $services := include "stack.services" . | fromYaml }}
+{{- range $name, $job := .Values.seed.jobs }}
+{{- $svc := get $services $name }}
+{{- if and $svc $svc.enabled }}
+{{- $ctx := dict "root" $ "name" $name "svc" $svc }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed-{{ $name }}
+  labels:
+    {{- include "stack.labels" (dict "root" $ "name" (printf "seed-%s" $name) "component" "seed") | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": {{ $job.weight | default 5 | quote }}
+    "helm.sh/hook-delete-policy": before-hook-creation   # los logs quedan hasta el siguiente despliegue
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        {{- include "stack.labels" (dict "root" $ "name" (printf "seed-%s" $name) "component" "seed") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- with $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $svc.podSecurityContext | nindent 8 }}
+      containers:
+        - name: seed
+          image: {{ include "stack.image" $ctx }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          command:
+            {{- toYaml $job.command | nindent 12 }}
+          envFrom:
+            - configMapRef:
+                name: {{ $name }}-config
+          env:
+            {{- include "stack.appEnv" $ctx | nindent 12 }}
+            {{- range $k, $v := ($job.env | default dict) }}
+            - {name: {{ $k }}, value: {{ $v | quote }}}
+            {{- end }}
+            {{- range $job.secretEnv }}
+            - name: {{ .name }}
+              valueFrom: {secretKeyRef: {name: {{ .secret }}, key: {{ .key }}}}
+            {{- end }}
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml $svc.containerSecurityContext | nindent 12 }}
+{{- end }}
+{{- end }}
+{{- end }}

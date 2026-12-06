@@ -1,137 +1,199 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { crearArticulosDeEjemplo } from './data'
+import { describe, expect, it, vi } from 'vitest'
 import { KnowledgePage } from './KnowledgePage'
+import type { Articulo } from './types'
 
-// Carga inmediata con los artículos de ejemplo (sin la espera simulada de la red).
-const cargarAlInstante = () => Promise.resolve(crearArticulosDeEjemplo())
+// Fixture con la forma que entrega api.ts a partir del contrato. La lectura desde la API se
+// prueba en api.test.ts.
 
-async function renderPage() {
-  const user = userEvent.setup()
-  render(<KnowledgePage cargarArticulos={cargarAlInstante} />)
-  await screen.findByRole('heading', { name: 'Artículos recientes' })
-  return user
+function articulo(cambios: Partial<Articulo> & Pick<Articulo, 'id' | 'titulo'>): Articulo {
+  return {
+    resumen: '',
+    pasos: [],
+    categoria: 'red',
+    estado: 'publicado',
+    visibilidad: 'empresa',
+    actualizado_en: '2026-11-20T10:00:00Z',
+    publicado_en: '2026-11-18T10:00:00Z',
+    ...cambios,
+  }
 }
 
-async function buscar(user: ReturnType<typeof userEvent.setup>, texto: string) {
-  const buscador = screen.getByRole('searchbox', { name: 'Buscar en la Base de Conocimiento' })
-  await user.clear(buscador)
-  await user.type(buscador, texto)
-  await user.click(screen.getByRole('button', { name: 'Buscar solución' }))
+function crearArticulos(): Articulo[] {
+  return [
+    articulo({
+      id: '5f0c1d9e-0001-4000-8000-000000000001',
+      titulo: 'Cómo reconectarte al Wi-Fi del edificio B',
+      resumen: 'Si la red HC-Corporativa se desconecta en los pisos 2 y 3, sigue estos pasos.',
+      pasos: [
+        'Olvida la red HC-Corporativa en tu equipo.',
+        'Conéctate de nuevo con tu usuario de la empresa.',
+      ],
+      actualizado_en: '2026-11-26T10:00:00Z',
+    }),
+    articulo({
+      id: '5f0c1d9e-0002-4000-8000-000000000002',
+      titulo: 'Desbloquear tu cuenta después de cambiar la contraseña',
+      resumen: 'Tu cuenta se bloquea si un dispositivo sigue usando la contraseña anterior.',
+      categoria: 'accesos',
+    }),
+    articulo({
+      id: '5f0c1d9e-0003-4000-8000-000000000003',
+      titulo: 'La VPN se desconecta sola: solución temporal',
+      resumen: 'La sesión dura 30 minutos mientras se ajusta el concentrador.',
+      visibilidad: 'soporte',
+    }),
+    articulo({
+      id: '5f0c1d9e-0004-4000-8000-000000000004',
+      titulo: 'Acelerar las consultas del ERP en el cierre de mes',
+      resumen: 'Borrador en revisión.',
+      categoria: 'erp_finanzas',
+      estado: 'borrador',
+      visibilidad: 'soporte',
+      publicado_en: null,
+    }),
+    articulo({
+      id: '5f0c1d9e-0005-4000-8000-000000000005',
+      titulo: 'Correos que no salen por el certificado del servidor',
+      categoria: 'correo',
+      estado: 'archivado',
+      visibilidad: 'soporte',
+    }),
+  ]
+}
+
+function renderPagina(cargar: () => Promise<Articulo[]> = () => Promise.resolve(crearArticulos())) {
+  const user = userEvent.setup()
+  render(<KnowledgePage cargarArticulos={cargar} />)
+  return { user }
 }
 
 describe('KnowledgePage', () => {
-  it('lista los artículos, los más útiles y los que necesitan mejora', async () => {
-    await renderPage()
+  it('lista los artículos del servicio con su categoría, audiencia y estado', async () => {
+    renderPagina()
 
+    const lista = await screen.findByRole('heading', { name: 'Todos los artículos' })
+    const resultados = within(lista.closest('section')!)
+    expect(resultados.getAllByRole('listitem')).toHaveLength(5)
+    expect(resultados.getByText('Borrador')).toBeInTheDocument()
+    expect(resultados.getByText('Archivado')).toBeInTheDocument()
+    expect(resultados.getAllByText('Solo soporte')).toHaveLength(3)
+    // Una categoría nueva del servicio se muestra con su código, sin inventar otra.
+    expect(resultados.getByText('Erp finanzas')).toBeInTheDocument()
+    // Sin votos ni consultas inventados: el contrato no los tiene.
+    expect(screen.queryByText(/% útil/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/\d+ consultas/)).not.toBeInTheDocument()
+  })
+
+  it('cuenta los artículos por estado y filtra con esos botones', async () => {
+    const { user } = renderPagina()
+    const estados = within(await screen.findByRole('group', { name: 'Filtrar por estado' }))
+
+    expect(estados.getByRole('button', { name: /Publicados\s*3/ })).toBeInTheDocument()
+    expect(estados.getByRole('button', { name: /Borradores\s*1/ })).toBeInTheDocument()
+    expect(estados.getByRole('button', { name: /Archivados\s*1/ })).toBeInTheDocument()
+
+    await user.click(estados.getByRole('button', { name: /Archivados/ }))
+    expect(estados.getByRole('button', { name: /Archivados/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    const lista = within(screen.getByRole('heading', { name: 'Archivados' }).closest('section')!)
+    expect(lista.getAllByRole('listitem')).toHaveLength(1)
+    expect(lista.getByText(/Correos que no salen/)).toBeInTheDocument()
+  })
+
+  it('muestra los borradores por revisar y abre uno', async () => {
+    const { user } = renderPagina()
+    const tarjeta = (await screen.findByText('Borradores por revisar')).closest('div.rounded-xl')!
+
+    await user.click(within(tarjeta as HTMLElement).getByRole('button', { name: /ERP/ }))
     expect(
-      screen.getAllByRole('button', {
-        name: 'Cómo conectarte a la red de respaldo del edificio B',
-      }),
-    ).not.toHaveLength(0)
-    expect(screen.getByText('Solución temporal · KE-006')).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', {
-        name: 'KB-022 · Enviar archivos de más de 10 MB por correo institucional',
+      await screen.findByRole('heading', {
+        level: 3,
+        name: 'Acelerar las consultas del ERP en el cierre de mes',
       }),
     ).toBeInTheDocument()
-    expect(screen.getByText('12 personas dijeron que no les sirvió')).toBeInTheDocument()
   })
 
   it('encuentra artículos aunque se escriba sin acentos ni guiones', async () => {
-    const user = await renderPage()
+    const { user } = renderPagina()
+    await screen.findByRole('heading', { name: 'Todos los artículos' })
 
-    await buscar(user, 'no tengo wifi en el edificio B')
-    const resultados = screen.getByRole('region', { name: /para «no tengo wifi en el edificio B»/ })
-    expect(
-      within(resultados).getByRole('heading', { level: 4, name: /^1 resultado/ }),
-    ).toBeInTheDocument()
-    expect(
-      within(resultados).getByRole('button', {
-        name: 'Cómo conectarte a la red de respaldo del edificio B',
-      }),
-    ).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Buscar en la Base de Conocimiento'), 'wifi edificio')
+    await user.click(screen.getByRole('button', { name: 'Buscar solución' }))
 
-    // KB-028 también la menciona en un paso, pero va primero la que la tiene en el título.
-    await buscar(user, 'contrasena')
-    const porContrasena = screen.getByRole('region', { name: '2 resultados para «contrasena»' })
-    expect(within(porContrasena).getAllByRole('listitem')[0]).toHaveTextContent(
-      'Restablecer tu contraseña del sistema escolar',
+    // «wifi» también aparece en la categoría «Red y Wi-Fi» de la VPN, pero el título pesa más.
+    const lista = within(
+      screen
+        .getByRole('heading', { name: /2 resultados para «wifi edificio»/ })
+        .closest('section')!,
     )
+    const tarjetas = lista.getAllByRole('listitem')
+    expect(tarjetas).toHaveLength(2)
+    expect(tarjetas[0]).toHaveTextContent('Cómo reconectarte al Wi-Fi del edificio B')
+    expect(tarjetas[1]).toHaveTextContent('La VPN se desconecta sola')
   })
 
-  it('filtra por etiqueta y ofrece limpiar la búsqueda cuando no hay resultados', async () => {
-    const user = await renderPage()
+  it('filtra por las categorías presentes y ofrece limpiar cuando no hay resultados', async () => {
+    const { user } = renderPagina()
+    const categorias = within(await screen.findByRole('group', { name: 'Filtrar por categoría' }))
+    expect(categorias.getByRole('button', { name: 'Red y Wi-Fi · 2' })).toBeInTheDocument()
+    expect(categorias.queryByRole('button', { name: /Base de datos/ })).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Impresoras · 1' }))
-    expect(screen.getByRole('button', { name: 'Impresoras · 1' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    await buscar(user, 'vpn')
-    expect(screen.getByText('No encontramos artículos para «vpn»')).toBeInTheDocument()
+    await user.click(categorias.getByRole('button', { name: 'Correo · 1' }))
+    await user.type(screen.getByLabelText('Buscar en la Base de Conocimiento'), 'impresora')
+    await user.click(screen.getByRole('button', { name: 'Buscar solución' }))
+    expect(screen.getByText('No encontramos artículos para «impresora»')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }))
-    expect(screen.getByRole('heading', { name: 'Artículos recientes' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Todas · 6' })).toHaveAttribute(
+    expect(screen.getByRole('heading', { name: 'Todos los artículos' })).toBeInTheDocument()
+    expect(categorias.getByRole('button', { name: /Todas/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
   })
 
-  it('abre un artículo y registra que sí sirvió', async () => {
-    const user = await renderPage()
-
+  it('abre un artículo con su resumen, pasos y relacionados publicados', async () => {
+    const { user } = renderPagina()
     await user.click(
-      screen.getAllByRole('button', {
-        name: 'Cómo conectarte a la red de respaldo del edificio B',
-      })[0],
+      await screen.findByRole('button', { name: 'Cómo reconectarte al Wi-Fi del edificio B' }),
     )
-    expect(
-      screen.getByRole('heading', { name: 'Cómo conectarte a la red de respaldo del edificio B' }),
-    ).toBeInTheDocument()
-    expect(screen.getByText('113 de 120 personas dijeron que sí.')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Sí, me sirvió' }))
-    expect(screen.getByRole('status')).toHaveTextContent('Gracias, registramos tu respuesta.')
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Cómo reconectarte al Wi-Fi del edificio B' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/se desconecta en los pisos 2 y 3/)).toBeInTheDocument()
+    const pasos = within(screen.getByRole('heading', { name: 'Pasos' }).closest('section')!)
+    expect(pasos.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: /La VPN se desconecta sola/ })).toBeInTheDocument()
+    expect(screen.queryByText(/¿Te resultó útil/)).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Volver a la Base de Conocimiento' }))
-    expect(screen.getByRole('heading', { name: 'Artículos recientes' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Todos los artículos' })).toBeInTheDocument()
   })
 
-  it('si no sirvió, pide qué le faltó antes de registrar la respuesta', async () => {
-    const user = await renderPage()
-
-    await user.click(
-      screen.getAllByRole('button', {
-        name: 'Cómo conectarte a la red de respaldo del edificio B',
-      })[0],
-    )
-    await user.click(screen.getByRole('button', { name: 'No me sirvió' }))
-    await user.type(
-      screen.getByLabelText('¿Qué le faltó al artículo?'),
-      'La red CETI-B-2 no aparece en el segundo piso.',
-    )
-    await user.click(screen.getByRole('button', { name: 'Enviar respuesta' }))
-    expect(screen.getByRole('status')).toHaveTextContent('Gracias, registramos tu respuesta.')
-
-    // 113 de 121 votos: el porcentaje baja de 94 % a 93 %.
-    await user.click(screen.getByRole('button', { name: 'Volver a la Base de Conocimiento' }))
-    expect(screen.getAllByText('93 % útil').length).toBeGreaterThan(0)
+  it('avisa cuando el servicio todavía no tiene artículos', async () => {
+    renderPagina(() => Promise.resolve([]))
+    expect(
+      await screen.findByText('Aún no hay artículos en la Base de Conocimiento'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Limpiar búsqueda' })).not.toBeInTheDocument()
   })
 
   it('muestra un error con reintento si el servicio no responde', async () => {
-    const user = userEvent.setup()
     const cargar = vi
-      .fn()
+      .fn<() => Promise<Articulo[]>>()
       .mockRejectedValueOnce(new Error('sin conexión'))
-      .mockImplementation(cargarAlInstante)
-    render(<KnowledgePage cargarArticulos={cargar} />)
+      .mockResolvedValueOnce(crearArticulos())
+    const { user } = renderPagina(cargar)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No se pudieron cargar los artículos.',
-    )
-    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
-    expect(await screen.findByRole('heading', { name: 'Artículos recientes' })).toBeInTheDocument()
+    const alerta = await screen.findByRole('alert')
+    expect(alerta).toHaveTextContent('No se pudieron cargar los artículos.')
+
+    await user.click(within(alerta).getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('heading', { name: 'Todos los artículos' })).toBeInTheDocument()
+    expect(cargar).toHaveBeenCalledTimes(2)
   })
 })

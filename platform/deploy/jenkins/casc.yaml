@@ -91,6 +91,14 @@ jenkins:
             entries:
               - user: "team-frontend"
 
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: GCP_PROJECT_ID
+            value: "${GCP_PROJECT_ID:-pendiente}"
+          - key: TESTING_IP
+            value: "${TESTING_IP:-pendiente}"
+
 # Credenciales cifradas dentro de Jenkins; el valor real viene del .env
 credentials:
   system:
@@ -108,6 +116,18 @@ credentials:
               description: "GHCR: publicar imágenes ghcr.io/help-chair/hc-*"
               username: "${GHCR_USER}"
               password: "${GHCR_TOKEN}"
+          - file:
+              scope: GLOBAL
+              id: "kubeconfig-deployer"
+              description: "Despliegue en empresa-demo (32-make-deployer-kubeconfig.sh; caduca)"
+              fileName: "kubeconfig-deployer.yaml"
+              secretBytes: "${KUBECONFIG_DEPLOYER_B64:-bm8tY29uZmlndXJhZG8=}"
+          - file:
+              scope: GLOBAL
+              id: "gcp-deployer-key"
+              description: "Cuenta de servicio de GCP con el rol de túnel IAP"
+              fileName: "gcp-deployer-key.json"
+              secretBytes: "${GCP_DEPLOYER_KEY_B64:-bm8tY29uZmlndXJhZG8=}"
 
 unclassified:
   location:
@@ -146,7 +166,21 @@ jobs:
                   traits {
                     gitHubBranchDiscovery { strategyId(1) }
                     gitHubPullRequestDiscovery { strategyId(1) }
+                    gitHubTagDiscovery {}
                   }
+                }
+              }
+              // Descubrir tags no los ejecuta por defecto (Branch API).
+              // Con estrategias explícitas hay que conservar también ramas y PR.
+              buildStrategies {
+                buildRegularBranches {}
+                buildChangeRequests {
+                  ignoreTargetOnlyChanges(false)
+                  ignoreUntrustedChanges(false)
+                }
+                buildTags {
+                  atLeastDays('-1')
+                  atMostDays('-1')
                 }
               }
             }
@@ -162,4 +196,22 @@ jobs:
             discardOldItems { numToKeep(10) }
           }
         }
+      }
+  - script: |
+      pipelineJob('deploy-testing') {
+        displayName('hc-deploy-testing')
+        description('Despliega y siembra la empresa de ejemplo en testing (lo lanza Plataforma a mano)')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('https://github.com/help-chair/help-chair'); credentials('github-readonly') }
+                branches('*/develop')
+              }
+            }
+            scriptPath('platform/deploy/Jenkinsfile.deploy')
+            lightweight(true)
+          }
+        }
+        logRotator { numToKeep(15) }
       }

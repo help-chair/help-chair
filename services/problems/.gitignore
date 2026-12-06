@@ -2,6 +2,12 @@
 __pycache__/
 *.pyc
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+secrets/
 db.sqlite3
 staticfiles/
 .coverage

@@ -97,7 +97,9 @@ def validate(document):
                 continue
             operations += 1
             health = path.startswith("/health/")
-            expected = "existente-en-codigo" if health else "prevista"
+            expected = (
+                "existente-en-codigo" if health else "implementada-acceso-denegado-sin-matriz"
+            )
             require(
                 operation["x-implementation-status"] == expected,
                 "Implementation status",
@@ -120,7 +122,7 @@ def validate(document):
                         valid(schema, schema["default"]), "Invalid parameter default"
                     )
     require(
-        operations == 7, "Expected five business operations and two health operations"
+        operations == 11, "Expected nine business operations and two health operations"
     )
     return expanded, count, operations
 
@@ -130,6 +132,58 @@ def negative_cases(document):
     examples = document["components"]["examples"]
     article = examples["PublicadoEmpresa"]["value"]
     cases = []
+    for value in (
+        None,
+        [],
+        "",
+        0,
+        True,
+        {},
+        {"util": None},
+        {"util": 0},
+        {"util": 1},
+        {"util": "true"},
+        {"util": "false"},
+    ):
+        cases.append(("ValoracionEscribir", value, True))
+    for field in (
+        "actor_id",
+        "empresa",
+        "creado_en",
+        "actualizado_en",
+        "texto",
+        "interaccion_id",
+    ):
+        cases.append(("ValoracionEscribir", {"util": True, field: "x"}, True))
+    for value in (True, False):
+        require(
+            valid(schemas["ValoracionEscribir"], {"util": value}, write=True),
+            "Valid feedback rejected",
+        )
+    interaction = {"interaccion_id": "fa6d3556-826f-44cf-af8f-bb4c8c0e4908"}
+    for value in (None, [], "", 1, True, {}, {"interaccion_id": "bad"}):
+        cases.append(("UsoConfirmar", value, True))
+    for field in ("actor_id", "empresa", "origen", "registrado_en", "util"):
+        cases.append(("UsoConfirmar", {**interaction, field: "x"}, True))
+    for value in (None, 1, True, [], {}):
+        cases.append(("UsoConfirmar", {"interaccion_id": value}, True))
+    usage = {
+        "id": 1,
+        **interaction,
+        "articulo_id": interaction["interaccion_id"],
+        "registrado_en": "2026-11-29T18:00:00Z",
+    }
+    for field, value in (
+        ("id", 0),
+        ("id", "1"),
+        ("articulo_id", "bad"),
+        ("registrado_en", "bad"),
+        ("actor_id", "x"),
+    ):
+        cases.append(("UsoRegistrado", {**usage, field: value}, False))
+    for value in (None, [], 1, True, {"estado": "publicado"}, {"autor_id": "x"}):
+        cases.append(("AccionEditorial", value, True))
+    require(valid(schemas["AccionEditorial"], {}, write=True), "Empty action rejected")
     for key, value in (
         ("id", "KB-028"),
         ("titulo", "x" * 201),

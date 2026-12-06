@@ -1,0 +1,127 @@
+# GENERADO por generate.py --observations; secretos externos obligatorios.
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "problems-provision"
+  },
+  "spec": {
+    "restartPolicy": "Never",
+    "securityContext": {
+      "runAsUser": 10001,
+      "runAsGroup": 10001
+    },
+    "containers": [
+      {
+        "name": "problems-provision",
+        "image": "ghcr.io/help-chair/hc-problems:dev",
+        "imagePullPolicy": "Never",
+        "command": [
+          "python",
+          "manage.py",
+          "provision_observations"
+        ],
+        "envFrom": [
+          {
+            "secretRef": {
+              "name": "problems-jobs-runtime",
+              "optional": false
+            }
+          },
+          {
+            "secretRef": {
+              "name": "observations-runtime",
+              "optional": false
+            }
+          }
+        ],
+        "resources": {
+          "limits": {
+            "cpu": "500m",
+            "memory": "256Mi"
+          }
+        },
+        "env": [
+          {
+            "name": "OBSERVATIONS_NATS_URL",
+            "value": "tls://host.containers.internal:4222"
+          },
+          {
+            "name": "OBSERVATIONS_TLS_CA",
+            "value": "/etc/broker-tls/ca.crt"
+          },
+          {
+            "name": "OBSERVATIONS_TLS_CERT",
+            "value": "/etc/broker-tls/tls.crt"
+          },
+          {
+            "name": "OBSERVATIONS_TLS_KEY",
+            "value": "/etc/broker-tls/tls.key"
+          }
+        ],
+        "volumeMounts": [
+          {
+            "name": "tls",
+            "mountPath": "/etc/broker-tls",
+            "readOnly": true
+          }
+        ]
+      }
+    ],
+    "hostNetwork": true,
+    "hostAliases": [
+      {
+        "ip": "127.0.0.1",
+        "hostnames": [
+          "host.containers.internal"
+        ]
+      }
+    ],
+    "initContainers": [
+      {
+        "name": "stage-tls",
+        "image": "ghcr.io/help-chair/hc-problems:dev",
+        "imagePullPolicy": "Never",
+        "command": [
+          "python",
+          "-c",
+          "import os,shutil; from pathlib import Path; target=Path('/staged'); os.chown(target,10001,10001); os.chmod(target,0o700); names=('ca.crt', 'tls.crt', 'tls.key'); [(shutil.copy2(Path('/source')/name,target/name), os.chown(target/name,10001,10001), os.chmod(target/name,0o400)) for name in names]"
+        ],
+        "securityContext": {
+          "runAsUser": 0,
+          "runAsGroup": 0
+        },
+        "volumeMounts": [
+          {
+            "name": "tls-source",
+            "mountPath": "/source",
+            "readOnly": true
+          },
+          {
+            "name": "tls",
+            "mountPath": "/staged"
+          }
+        ],
+        "resources": {
+          "limits": {
+            "cpu": "250m",
+            "memory": "128Mi"
+          }
+        }
+      }
+    ],
+    "volumes": [
+      {
+        "name": "tls-source",
+        "secret": {
+          "secretName": "observations-provisioner-tls",
+          "defaultMode": 288
+        }
+      },
+      {
+        "name": "tls",
+        "emptyDir": {}
+      }
+    ]
+  }
+}

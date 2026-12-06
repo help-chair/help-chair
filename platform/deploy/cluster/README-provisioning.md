@@ -1,0 +1,173 @@
+# Aprovisionamiento automático — #349
+
+Job parametrizado con `platform/deploy/Jenkinsfile.provision`. Sustituye la
+instalación manual de #359 cuando está disponible. No sustituye verificación de
+correo, reserva de subdominio, cupo ni la entrega del administrador de #350.
+No marca una empresa como `active` por haber terminado Helm. La invitación opcional
+del administrador se configura en [README-admin.md](README-admin.md); requiere
+el frontend compatible antes de habilitar `INITIALIZE_ADMIN`.
+
+## Dependencias y configuración
+
+Integrar #351/PR448 y #359/PR449 antes de ejecutar. El controlador importa las
+validaciones del instalador manual y comprueba el aislamiento del chart; no copia
+esas contribuciones. #99 ya proporciona gestión externa de Secrets. Requiere
+Python 3, uv, Helm 3 con driver `secret` o `configmap`, kubectl y OpenSSL.
+
+Crear un job Pipeline separado, con Script Path
+`platform/deploy/Jenkinsfile.provision`, desde una revisión que contenga sus
+dependencias. Restringir ejecución y configuración a operadores autorizados de
+Plataforma. El Jenkinsfile y sus IDs de credenciales no crean el job ni credenciales.
+`casc.yaml` permanece intacto.
+
+| Configuración | Procedencia y propósito |
+|---|---|
+| `kubeconfig-provisioner` | Credencial Jenkins de archivo, privada, para crear namespaces de instalaciones y administrar sus recursos |
+| `PROVISION_SECRET_ROOT` | Directorio privado del agente, fuera del workspace/builds, con fuentes por namespace |
+| `DIRECTORY_NOTIFY_URL` | URL HTTPS configurada por el administrador del job; no parámetro elegible por quien ejecuta |
+| `directory-provisioner-token` | Archivo privado de Jenkins con token para el receptor; se vincula solo cuando hay URL |
+| `DIRECTORY_NOTIFY_CA` | CA opcional para el receptor, manteniendo validación TLS |
+
+El kubeconfig de un deployer limitado a `empresa-demo` no basta para crear otras
+empresas. Revisar permisos del aprovisionador con Plataforma; no conceder esas
+capacidades a Pods de aplicaciones. RBAC por sí solo no restringe `create namespace`
+por prefijo: usar la admisión y permisos definidos para el clúster destino.
+La identidad de descarga GHCR debe ser de solo lectura, separada de `ghcr-push`.
+Proteger los agentes Jenkins frente a otros jobs que compartan usuario/sistema.
+
+## Entrada
+
+Reutiliza `EMPRESA`, `SUBDOMINIO`, `AMBIENTE`, `BASE_DOMAIN`, `KUBE_CONTEXT`,
+`IMAGE_TAG`, `TENANT_VALUES` y `ALTA_VERIFICADA=1` de
+[alta manual](../../../docs/runbooks/alta-empresa.md). Añade:
+
+- `REQUEST_ID`: UUID canónico de la solicitud verificada; conservar en reintentos.
+- `RETRY=1`: reintento explícito después de revisar un fallo.
+- `TENANT_PLAN_ONLY=1`: render y validación sin acceso al clúster.
+
+El disparo admitido por esta entrega es el job parametrizado de Jenkins. La marca
+ALTA_VERIFICADA es una declaración del operador autorizado, no una implementación
+de verificación pública de correo. Un futuro disparo desde el directorio debe
+aportar esa evidencia desde su propio flujo; el controlador no consulta una API
+de registro que aún no existe.
+
+Comandos equivalentes desde la raíz, con parámetros reales exportados o pasados
+a Make (no incluir secretos en sus argumentos):
+
+```bash
+make tenant-provision-check
+TENANT_PLAN_ONLY=1 make tenant-provision
+TENANT_PLAN_ONLY=0 make tenant-provision
+```
+
+El runner directo conserva códigos: `0` listo con entregas confirmadas, `1` fallo
+o bloqueo, `2` infraestructura lista con notificación pendiente. Make convierte
+fallos de recetas a su propio código; Jenkins ejecuta el mismo runner directamente
+para distinguir `2` como UNSTABLE. No se usan parámetros secretos en Groovy/shell.
+
+## Estado, propiedad y recuperación
+
+Namespace/release `<empresa>-<ambiente>` y `global.tenantId` conservando la empresa.
+El controlador crea el namespace con etiquetas de empresa, ambiente y solicitud.
+Rechaza namespaces ajenos, incluso si tienen el nombre esperado.
+
+`tenant-provision-state` es un ConfigMap con metadatos de control, nunca valores
+secretos: huella del manifiesto, fase, intento, duración, estado y outbox. El Lease
+`tenant-provision-lock` excluye ejecuciones simultáneas mediante resourceVersion.
+El bloqueo se libera por CAS; no se elimina ni se toma por vencimiento automático.
+Un proceso terminado abruptamente puede dejarlo ocupado: comprobar que no queda
+ningún Helm/runner activo antes de una recuperación revisada por el operador.
+No borrar bloqueos o registros a ciegas.
+
+Secuencia: validar → namespace/bloqueo → registrar → preparar Secrets → instalar
+o recuperar → verificar rollouts/migraciones/defaults → `ready` → notificar.
+Los valores públicos se validan y fotografían temporalmente, igual que en #359.
+Las migraciones y defaults existentes ocurren en initContainers; se deshabilitan
+los hooks demo y no se ejecuta `--reset`. No se crean datos de negocio de ejemplo.
+
+En un reintento se exige la misma solicitud/configuración. Se comprueban etiquetas
+de procedencia del release mediante el selector del almacenamiento Helm y la
+huella de su manifiesto, no solo el nombre. Un release `deployed` se verifica sin
+actualizarlo; uno `failed` puede recuperarse con RETRY=1 mediante `helm upgrade`.
+Los estados `pending-*`, recursos sin release, una instalación sin registro o un
+release desaparecido después de iniciar el alta requieren recuperación manual.
+No hay uninstall, borrado de PVC, restauración automática de contraseñas ni adopción.
+
+Un fallo persiste `error`, fase fallida y código sanitizado mientras la API esté
+disponible. Si Kubernetes no permite guardar/liberar estado, el job falla y puede
+quedar la última fase/bloqueo: revisar Jenkins y el estado antes de reintentar.
+No se imprime la salida cruda de Helm, cuerpos HTTP ni excepciones privadas.
+
+## Secretos por instalación
+
+Se generan solo para una instalación nueva y sin recursos anteriores: runtime
+Django/PostgreSQL por servicio, RSA privada de Accesos y contraseñas técnicas
+conocidas. Se reutilizan las validaciones/lectura privada de #99. Las contraseñas
+se codifican en URI; no se pasan por argv, build args, Git ni logs. Su persistencia
+es el Secret Kubernetes, protegido y respaldado por los mecanismos del clúster.
+
+Un Secret existente debe pertenecer a la solicitud y contener sus claves. Nunca
+se sobrescribe. Si desaparece un Secret de una instalación existente, se detiene
+el alta: restaurar su valor original desde respaldo privado antes de continuar.
+Cambiar un Secret no cambia la contraseña del rol PostgreSQL de un PVC inicializado.
+
+Para credenciales externas (registro, SMTP, TLS/broker), suministrar archivos en
+`PROVISION_SECRET_ROOT/<namespace>/<nombre-secret>/<clave>`, con directorios 0700,
+archivos 0600 y sin enlaces. No se generan credenciales ficticias de proveedores.
+Runtime también admite `<nombre-secret>.env` privado con el formato literal de
+#99; los ejemplos versionados siguen vacíos. Revisar que los destinos de BD y
+las fuentes correspondan al servicio y ambiente. No archivar fuentes, kubeconfig
+o workspace completo. La API recibe material secreto por stdin, capturado en
+memoria privada; nunca se publica su JSON/base64.
+
+## Notificación durable: interfaz propuesta
+
+El gateway revisado todavía no implementa un receptor interno de resultados.
+La siguiente interfaz es una **propuesta**, no un endpoint acordado/publicado.
+Configurar una URL concreta solo cuando exista receptor compatible autenticado.
+
+Se envía POST JSON con `schema_version=1`, `event_id`, `request_id`, `sequence`,
+`tenant_id`, `environment`, `namespace`, `host`, `image_tag`, `status`, `stage` y
+`duration_seconds`. Estados internos: `provisioning`, `ready`, `error`; `ready`
+significa infraestructura disponible y no añade un estado al OpenAPI público.
+El receptor debe integrar esos resultados con el flujo de administrador de #350
+antes de informar una empresa activa.
+
+Autenticación Bearer desde archivo privado; `Idempotency-Key=event_id`. El receptor
+debe deduplicar eventos y respetar su secuencia por solicitud. Solo se retira un
+evento del outbox con HTTP 200 y JSON `{accepted: true, event_id, request_id}`
+coincidentes. Un 2xx genérico no cuenta como confirmación. Se rechazan redirecciones,
+userinfo/query en URL, TLS inválido y respuestas mayores de 8KiB; no se heredan
+proxies HTTP. Timeout de 10s por entrega; el primer fallo conserva la cola.
+
+No hay daemon de reenvío: repetir la misma solicitud lista vuelve a intentar
+entregas sin reinstalar. La cola admite hasta 64 eventos y bloquea nuevos intentos
+antes de agotarse, conservando lo pendiente. Un ACK perdido puede repetir un
+evento; el receptor debe ser idempotente. HTTP solo se permite para fixtures de
+loopback mediante flag explícito; Jenkins fuerza ese permiso desactivado.
+
+## Validación y límites
+
+`make tenant-provision-check` ejecuta pruebas sin clúster: reintentos, conservación
+de Secret, pérdida de release/credencial, procedencia, deriva de manifiesto,
+exclusión/CAS, outbox y transporte HTTP controlado con ACK/proxy/redirección.
+
+La meta de diez minutos es orientativa. Registrar duración real del stack completo
+en el destino, incluyendo preparación, imágenes y readiness; tiempos de fixtures
+no acreditan esa meta para los servicios reales. La validación del CNI y permisos
+compartidos continúa siendo operativa. El job Jenkins y la entrega al directorio
+real requieren configuración y ejecución; no se declaran probados con un receptor
+controlado ni se cierra #349 por disponer de este código.
+
+Evidencia local del 2 de diciembre de 2026: once pruebas unitarias y de transporte
+controlado pasaron. En kind 0.26.0/Kubernetes 1.32.0 con Helm 3.16.4 sobre Podman,
+se aprovisionaron dos instalaciones consecutivas de transporte con PostgreSQL 16.
+Una instalación se forzó a fallar por timeout y su recuperación conservó los
+valores y UID del Secret. Repetirla no cambió la revisión Helm y la tabla de
+defaults de prueba mantuvo una fila por empresa. Perder un Secret de BD bloqueó
+el controlador hasta restaurarlo privadamente. Un receptor loopback confirmó
+nueve eventos del outbox. Los intentos exitosos medidos fueron 10,579s y 18,578s;
+no son tiempos del stack Django completo ni acreditan su meta de diez minutos.
+El render canónico se probó solo en composición privada con #351/#359. No se
+ejecutó el Jenkinsfile en Jenkins ni se notificó al gateway real. Recursos y
+clúster de prueba retirados; fuentes, respuestas y credenciales no versionadas.

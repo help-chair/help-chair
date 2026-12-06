@@ -1,0 +1,56 @@
+# GENERADO por generate.py --observations; secretos externos obligatorios.
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "problems-recurrence"
+  },
+  "spec": {
+    "restartPolicy": "Never",
+    "securityContext": {
+      "runAsUser": 10001,
+      "runAsGroup": 10001
+    },
+    "containers": [
+      {
+        "name": "problems-recurrence",
+        "image": "ghcr.io/help-chair/hc-problems:dev",
+        "imagePullPolicy": "Never",
+        "command": [
+          "python",
+          "manage.py",
+          "run_recurrence"
+        ],
+        "envFrom": [
+          {
+            "secretRef": {
+              "name": "problems-jobs-runtime",
+              "optional": false
+            }
+          },
+          {
+            "secretRef": {
+              "name": "observations-runtime",
+              "optional": false
+            }
+          }
+        ],
+        "resources": {
+          "limits": {
+            "cpu": "500m",
+            "memory": "256Mi"
+          }
+        }
+      }
+    ],
+    "hostNetwork": true,
+    "hostAliases": [
+      {
+        "ip": "127.0.0.1",
+        "hostnames": [
+          "host.containers.internal"
+        ]
+      }
+    ]
+  }
+}

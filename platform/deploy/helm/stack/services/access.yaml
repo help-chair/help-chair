@@ -10,3 +10,11 @@ env:                             # EMPRESA_ID y TENANT_ID los pone el chart con 
   ACCESS_TOKEN_MINUTOS: 15
   REFRESH_TOKEN_DIAS: 1
   INTENTOS_ANTES_DE_BLOQUEAR: 3
+  SERVICE_ACCOUNT_EMAIL: events-service@local.test
+brokerClient: true
+serviceAccount: true
+jwtKey: true
+initCommand: [sh, -c, "python manage.py migrate --noinput && python manage.py seed"]
+jobs:
+  - name: publisher
+    command: [sh, -c, "while true; do python manage.py publicar_eventos || true; sleep 5; done"]

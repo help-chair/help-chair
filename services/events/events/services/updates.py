@@ -1,11 +1,15 @@
 """Cambios de gestión sobre un evento: asignación, reclasificación y notas (PATCH)."""
 
 from django.db import transaction
+from django.utils import timezone
 
-from ..models import TERMINAL_STATES, ActorType, ChangeType
-from ..priority import resolve_priority
+from ..models import TERMINAL_STATES, ActorType, ChangeType, EventState
+from ..outbox.messages import enqueue_state_changed
+from .assignment import create_assignment_notification, ensure_assignment_sla
+from .classification import lookup_recurrence
+from .dispatch import schedule_dispatch
 from .lifecycle import EventConflict, assign_event, lock_event, record_history
-from .priority import priority_context, resolve_sla
+from .priority import priority_context, resolve_priority, resolve_priority_from_base, resolve_sla
 
 
 @transaction.atomic
@@ -37,10 +41,16 @@ def reclassify_event(
 
     old_priority = event.priority
     priority_metadata = None
-    # La categoría también forma parte del contexto del motor, no solo impacto y urgencia.
-    result = resolve_priority(event.impact, event.urgency, priority_context(event))
-    new_priority = result.priority.value if result.priority else ""
-    if new_priority:  # sin resultado del motor se conserva la prioridad actual
+    if "impact" in changes or "urgency" in changes:
+        result = resolve_priority(event.impact, event.urgency, priority_context(event))
+        event.base_priority = result.base.value if result.base else None
+    elif event.base_priority:
+        result = resolve_priority_from_base(event.base_priority, priority_context(event))
+    else:
+        result = None
+
+    new_priority = result.priority.value if result and result.priority else event.priority
+    if result and result.priority:
         event.priority = new_priority
         priority_metadata = {"priority": result.as_metadata()}
         policy, response_due, resolution_due = resolve_sla(
@@ -50,6 +60,14 @@ def reclassify_event(
             event.sla_policy = policy
             event.response_due_at = response_due
             event.resolution_due_at = resolution_due
+
+    recurrence = lookup_recurrence(
+        event_type=event.event_type, category=event.category, service_id=event.service_id
+    )
+    event.recurrence_threshold = recurrence.threshold_count
+    event.recurrence_window_days = recurrence.window_days
+    event.recurrence_action = recurrence.action
+
     event.updated_by_ref = actor_ref
     event.save()
 
@@ -81,12 +99,15 @@ def reclassify_event(
 @transaction.atomic
 def update_event(event, data: dict, *, actor_ref=""):
     """Aplica un PATCH validado: asignación, reclasificación y nota (en ese orden)."""
+    from_state = event.state
+    old_assignment = (event.assigned_to_ref, event.assigned_group_ref)
     if "assigned_to_ref" in data or "assigned_group_ref" in data:
         event = assign_event(
             event,
             assigned_to_ref=_clearable(data, "assigned_to_ref"),
             assigned_group_ref=_clearable(data, "assigned_group_ref"),
             actor_ref=actor_ref,
+            enqueue_message=False,
         )
     if any(key in data for key in ("category", "impact", "urgency")):
         event = reclassify_event(
@@ -104,6 +125,26 @@ def update_event(event, data: dict, *, actor_ref=""):
             actor_ref=actor_ref,
             description=data["note"],
         )
+    assignment_changed = old_assignment != (
+        event.assigned_to_ref,
+        event.assigned_group_ref,
+    )
+    entered_assigned = from_state != event.state and event.state == EventState.ASSIGNED
+    if event.state == EventState.ASSIGNED:
+        event = ensure_assignment_sla(event)
+    if entered_assigned or (from_state == EventState.ASSIGNED and assignment_changed):
+        create_assignment_notification(event)
+    if from_state != event.state:
+        enqueue_state_changed(
+            event,
+            from_state=from_state,
+            to_state=event.state,
+            actor_type=ActorType.USER,
+            actor_ref=actor_ref,
+            changed_at=timezone.now(),
+        )
+    if any(key in data for key in ("category", "impact", "urgency")):
+        schedule_dispatch(event.pk)
     return event
 
 

@@ -25,7 +25,7 @@ describe('Button', () => {
 
     const button = screen.getByRole('button', { name: 'Eliminar' })
     expect(button).toBeDisabled()
-    expect(button.className).toContain('bg-itil-exception')
+    expect(button.className).toContain('bg-red-700')
   })
 })
 

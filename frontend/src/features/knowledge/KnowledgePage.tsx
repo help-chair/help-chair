@@ -1,40 +1,42 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { BookOpen, Search, SearchX, ThumbsDown } from 'lucide-react'
+import { FilePenLine, Search, SearchX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/form'
 import { cn } from '@/lib/utils'
 import { ArticleList } from './ArticleList'
 import { ArticleView } from './ArticleView'
-import { CATEGORIAS, UMBRAL_MEJORA, buscarArticulos, porcentajeUtil } from './data'
-import type { Articulo, Categoria } from './types'
+import { ESTADOS, buscarArticulos, categoriasPresentes, formatFecha } from './data'
+import type { Articulo, EstadoArticulo } from './types'
 import { useArticulos } from './useArticulos'
 
 interface KnowledgePageProps {
-  /** Para pruebas: reemplaza la carga de artículos de ejemplo. */
+  /** Para pruebas: reemplaza la carga desde services/knowledge. */
   cargarArticulos?: () => Promise<Articulo[]>
 }
 
+const ORDEN_ESTADOS: EstadoArticulo[] = ['publicado', 'borrador', 'archivado']
+
 /**
  * Módulo de Base de Conocimiento (Equipo 5 · Knowledge Management), según el diseño de
- * frontend/docs/knowledge/. Trabaja con artículos de ejemplo en memoria hasta que
- * services/knowledge publique su API (contracts/knowledge/openapi.yaml).
+ * frontend/docs/knowledge/. Lee los artículos de services/knowledge
+ * (contracts/knowledge/openapi.yaml).
  */
 export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
   const modulo = useArticulos(cargarArticulos)
   const buscadorId = useId()
   const [texto, setTexto] = useState('')
   const [consulta, setConsulta] = useState('')
-  const [categoria, setCategoria] = useState<Categoria | 'todas'>('todas')
+  const [categoria, setCategoria] = useState('todas')
+  const [estado, setEstado] = useState<EstadoArticulo | 'todos'>('todos')
   const [abiertoId, setAbiertoId] = useState<string | null>(null)
   const inicioRef = useRef<HTMLDivElement>(null)
 
   const abierto = modulo.articulos.find((articulo) => articulo.id === abiertoId)
-  const resultados = buscarArticulos(modulo.articulos, consulta, categoria)
-  const masUtiles = [...modulo.articulos]
-    .sort((a, b) => porcentajeUtil(b) - porcentajeUtil(a))
-    .slice(0, 3)
-  const porMejorar = modulo.articulos.filter((articulo) => porcentajeUtil(articulo) < UMBRAL_MEJORA)
+  const resultados = buscarArticulos(modulo.articulos, { consulta, categoria, estado })
+  const categorias = categoriasPresentes(modulo.articulos)
+  const borradores = modulo.articulos.filter((articulo) => articulo.estado === 'borrador')
+  const hayFiltros = Boolean(consulta) || categoria !== 'todas' || estado !== 'todos'
 
   function buscar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -45,11 +47,7 @@ export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
     setTexto('')
     setConsulta('')
     setCategoria('todas')
-  }
-
-  function abrir(articuloId: string) {
-    setAbiertoId(articuloId)
-    modulo.registrarConsulta(articuloId)
+    setEstado('todos')
   }
 
   // Al abrir o cerrar un artículo, vuelve arriba para que se vea su inicio.
@@ -62,15 +60,26 @@ export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
       <div ref={inicioRef} className="scroll-mt-16">
         <ArticleView
           articulo={abierto}
-          relacionados={modulo.articulos.filter(
-            (articulo) => articulo.categoria === abierto.categoria && articulo.id !== abierto.id,
-          )}
+          relacionados={modulo.articulos
+            .filter(
+              (articulo) =>
+                articulo.categoria === abierto.categoria &&
+                articulo.id !== abierto.id &&
+                articulo.estado === 'publicado',
+            )
+            .slice(0, 5)}
           onVolver={() => setAbiertoId(null)}
-          onAbrir={abrir}
-          onValorar={modulo.valorar}
+          onAbrir={setAbiertoId}
         />
       </div>
     )
+  }
+
+  let titulo = 'Todos los artículos'
+  if (consulta) {
+    titulo = `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'} para «${consulta}»`
+  } else if (estado !== 'todos') {
+    titulo = ESTADOS[estado].plural
   }
 
   return (
@@ -85,8 +94,7 @@ export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
             Base de Conocimiento
           </h3>
           <p className="text-sm text-indigo-100">
-            Soluciones paso a paso a los problemas más comunes. Si un artículo no te sirve, avísanos
-            y lo mejoramos.
+            Soluciones paso a paso a los problemas más comunes del Service Desk.
           </p>
         </div>
         <form role="search" onSubmit={buscar} className="flex flex-col gap-2 sm:flex-row">
@@ -119,35 +127,36 @@ export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
             Buscar solución
           </Button>
         </form>
-        <div
-          className="flex flex-wrap items-center gap-2"
-          role="group"
-          aria-label="Filtrar por etiqueta"
-        >
-          {[{ value: 'todas' as const, label: 'Todas' }, ...CATEGORIAS].map((opcion) => {
-            const activa = categoria === opcion.value
-            const total =
-              opcion.value === 'todas'
-                ? modulo.articulos.length
-                : modulo.articulos.filter((articulo) => articulo.categoria === opcion.value).length
-            return (
-              <button
-                key={opcion.value}
-                type="button"
-                aria-pressed={activa}
-                onClick={() => setCategoria(opcion.value)}
-                className={cn(
-                  'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
-                  activa
-                    ? 'border-white bg-white text-indigo-800'
-                    : 'border-white/30 bg-white/10 text-white hover:bg-white/20',
-                )}
-              >
-                {opcion.label} · {total}
-              </button>
-            )
-          })}
-        </div>
+        {categorias.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Filtrar por categoría"
+          >
+            {[
+              { clave: 'todas', nombre: 'Todas', total: modulo.articulos.length },
+              ...categorias,
+            ].map((opcion) => {
+              const activa = categoria === opcion.clave
+              return (
+                <button
+                  key={opcion.clave}
+                  type="button"
+                  aria-pressed={activa}
+                  onClick={() => setCategoria(opcion.clave)}
+                  className={cn(
+                    'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+                    activa
+                      ? 'border-white bg-white text-indigo-800'
+                      : 'border-white/30 bg-white/10 text-white hover:bg-white/20',
+                  )}
+                >
+                  {opcion.nombre} · {opcion.total}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </section>
 
       {modulo.carga === 'cargando' && (
@@ -162,9 +171,7 @@ export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
       {modulo.carga === 'error' && (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
           <p className="font-medium">No se pudieron cargar los artículos.</p>
-          <p className="mt-1 text-xs text-red-700">
-            Verifica tu conexión con la Base de Conocimiento e inténtalo de nuevo.
-          </p>
+          <p className="mt-1 text-xs text-red-700">{modulo.errorCarga}</p>
           <Button variant="outline" size="sm" className="mt-3" onClick={() => modulo.recargar()}>
             Reintentar
           </Button>
@@ -175,96 +182,101 @@ export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <section aria-labelledby="kb-resultados" className="space-y-3 lg:col-span-2">
             <h4 id="kb-resultados" className="text-base font-semibold text-slate-800">
-              {consulta
-                ? `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'} para «${consulta}»`
-                : 'Artículos recientes'}
+              {titulo}
             </h4>
             {resultados.length === 0 ? (
               <Card className="flex flex-col items-center justify-center p-8 text-center">
                 <SearchX size={40} aria-hidden="true" className="mb-2 text-slate-400" />
                 <p className="text-base font-semibold text-slate-800">
-                  {consulta
-                    ? `No encontramos artículos para «${consulta}»`
-                    : 'Aún no hay artículos en esta etiqueta'}
+                  {modulo.articulos.length === 0
+                    ? 'Aún no hay artículos en la Base de Conocimiento'
+                    : consulta
+                      ? `No encontramos artículos para «${consulta}»`
+                      : 'No hay artículos con estos filtros'}
                 </p>
-                <p className="mb-4 text-sm text-slate-500">
-                  Prueba con otras palabras o revisa todas las etiquetas.
+                <p className="mb-4 text-sm text-slate-600">
+                  {modulo.articulos.length === 0
+                    ? 'Los artículos que se escriban en services/knowledge aparecerán aquí.'
+                    : 'Prueba con otras palabras o quita los filtros.'}
                 </p>
-                <Button variant="outline" size="sm" onClick={limpiar}>
-                  Limpiar búsqueda
-                </Button>
+                {hayFiltros && (
+                  <Button variant="outline" size="sm" onClick={limpiar}>
+                    Limpiar búsqueda
+                  </Button>
+                )}
               </Card>
             ) : (
-              <ArticleList articulos={resultados} onAbrir={abrir} />
+              <ArticleList articulos={resultados} onAbrir={setAbiertoId} />
             )}
           </section>
 
           <aside className="space-y-6">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Más útiles</CardTitle>
-                <CardDescription>Los que más personas marcaron como útiles</CardDescription>
+                <CardTitle className="text-base">Estado de los artículos</CardTitle>
+                <CardDescription>Filtra por el estado editorial del artículo</CardDescription>
               </CardHeader>
               <CardContent>
-                <ol className="space-y-3">
-                  {masUtiles.map((articulo, indice) => (
-                    <li key={articulo.id} className="flex items-start gap-3">
-                      <span
-                        aria-hidden="true"
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-700"
-                      >
-                        {indice + 1}
-                      </span>
-                      <div className="min-w-0">
+                <ul className="space-y-1" role="group" aria-label="Filtrar por estado">
+                  {(['todos', ...ORDEN_ESTADOS] as const).map((opcion) => {
+                    const activa = estado === opcion
+                    const total =
+                      opcion === 'todos'
+                        ? modulo.articulos.length
+                        : modulo.articulos.filter((articulo) => articulo.estado === opcion).length
+                    return (
+                      <li key={opcion}>
                         <button
                           type="button"
-                          onClick={() => abrir(articulo.id)}
-                          className="rounded text-left text-sm font-semibold text-slate-800 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          aria-pressed={activa}
+                          onClick={() => setEstado(opcion)}
+                          className={cn(
+                            'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            activa
+                              ? 'bg-indigo-50 font-semibold text-indigo-800'
+                              : 'text-slate-700 hover:bg-surface-muted',
+                          )}
                         >
-                          {articulo.titulo}
+                          <span>{opcion === 'todos' ? 'Todos' : ESTADOS[opcion].plural}</span>
+                          <span className="font-mono text-xs">{total}</span>
                         </button>
-                        <p className="text-xs text-emerald-700">
-                          {porcentajeUtil(articulo)} % útil
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
+                      </li>
+                    )
+                  })}
+                </ul>
               </CardContent>
             </Card>
 
             <Card className="border-amber-200">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <ThumbsDown size={16} aria-hidden="true" className="text-amber-800" />
-                  Necesitan mejora
+                  <FilePenLine size={16} aria-hidden="true" className="text-amber-800" />
+                  Borradores por revisar
                 </CardTitle>
-                <CardDescription>
-                  Les sirvieron a menos del {UMBRAL_MEJORA} % de quienes los leyeron
-                </CardDescription>
+                <CardDescription>Todavía no los ven los usuarios de la empresa</CardDescription>
               </CardHeader>
               <CardContent>
-                {porMejorar.length === 0 ? (
-                  <p className="flex items-center gap-2 text-sm text-slate-500">
-                    <BookOpen size={16} aria-hidden="true" />
-                    Todos los artículos van bien.
-                  </p>
+                {borradores.length === 0 ? (
+                  <p className="text-sm text-slate-600">No hay borradores pendientes.</p>
                 ) : (
                   <ul className="space-y-2">
-                    {porMejorar.map((articulo) => (
+                    {borradores.map((articulo) => (
                       <li
                         key={articulo.id}
                         className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm"
                       >
                         <button
                           type="button"
-                          onClick={() => abrir(articulo.id)}
+                          onClick={() => setAbiertoId(articulo.id)}
                           className="rounded text-left font-semibold text-amber-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          {articulo.id} · {articulo.titulo}
+                          {articulo.titulo}
                         </button>
                         <p className="mt-1 text-xs text-amber-800">
-                          {articulo.votos_no_utiles} personas dijeron que no les sirvió
+                          Actualizado el{' '}
+                          <time dateTime={articulo.actualizado_en}>
+                            {formatFecha(articulo.actualizado_en)}
+                          </time>
                         </p>
                       </li>
                     ))}

@@ -1,11 +1,42 @@
-export type EventSeverity = 'informational' | 'warning' | 'exception'
-
-export interface EventItem {
-  id: string
-  timestamp: string
-  type: EventSeverity
-  title: string
-  source: string
-  destination: string
-  status: string
-}
+// Tipos del módulo de Eventos: son los del contrato (contracts/events/openapi.yaml),
+// definidos en src/api/events.ts.
+export type {
+  AllowedTransitions,
+  BusinessService,
+  BusinessServiceConfigPage,
+  BusinessServiceCreate,
+  BusinessServicePatch,
+  ClosureCode,
+  Destination,
+  EventActorType,
+  EventCategory,
+  EventDetail,
+  EventHistoryChangeType,
+  EventHistoryEntry,
+  EventHistoryPage,
+  EventKbResponse,
+  EventListItem,
+  EventNotification,
+  EventOrigin,
+  EventPage,
+  EventRoutingEntry,
+  EventState,
+  EventTransition,
+  EventType,
+  EventUpdate,
+  EventosFiltros,
+  Impact,
+  KbResponseStatus,
+  Priority,
+  PriorityMatrixCell,
+  PriorityMatrixPage,
+  RecurrenceAction,
+  RecurrencePolicy,
+  RecurrencePolicyCreate,
+  RecurrencePolicyUpdate,
+  ServiceImportance,
+  SlaPolicy,
+  SlaPolicyCreate,
+  SlaPolicyUpdate,
+  Urgency,
+} from '@/api/events'

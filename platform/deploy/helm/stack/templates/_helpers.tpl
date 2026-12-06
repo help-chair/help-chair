@@ -55,9 +55,16 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
 {{- define "stack.appConfig" -}}
 {{- $root := .root -}}
 {{- $svc := .svc -}}
-{{- $cfg := dict "SERVICE_NAME" .name "PORT" (toString (int $svc.port)) "DEBUG" (toString $svc.debug) "LOG_LEVEL" $svc.logLevel "ALLOWED_HOSTS" $svc.allowedHosts "WEB_CONCURRENCY" (toString (int $svc.workers)) "TENANT_ID" $root.Values.global.tenantId "EMPRESA_ID" $root.Values.global.tenantId -}}
+{{- $hosts := printf "%s,%s" $svc.allowedHosts .name -}}
+{{- $cfg := dict "SERVICE_NAME" .name "PORT" (toString (int $svc.port)) "DEBUG" (toString $svc.debug) "LOG_LEVEL" $svc.logLevel "ALLOWED_HOSTS" $hosts "WEB_CONCURRENCY" (toString (int $svc.workers)) "TENANT_ID" $root.Values.global.tenantId "EMPRESA_ID" $root.Values.global.tenantId -}}
 {{- if $root.Values.broker.enabled -}}
-{{- $_ := set $cfg "BROKER_URL" "nats://broker:4222" -}}
+{{- $url := default "nats://broker:4222" $root.Values.broker.url -}}
+{{- if $root.Values.broker.tls.enabled -}}
+{{- $url = default "tls://broker:4222" $root.Values.broker.url -}}
+{{- if not (hasPrefix "tls://" $url) -}}{{- fail "broker.url requiere tls:// cuando TLS está activo" -}}{{- end -}}
+{{- end -}}
+{{- $_ := set $cfg "BROKER_URL" $url -}}
+
 {{- end -}}
 {{- if $root.Values.mailpit.enabled -}}
 {{- $_ := set $cfg "EMAIL_HOST" "mailpit" -}}
@@ -67,7 +74,20 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
 {{- $_ := set $cfg "EMAIL_PORT" (toString (int $root.Values.smtp.port)) -}}
 {{- end -}}
 {{- range $k, $v := (default dict $svc.env) -}}
+{{- if or (has $k (list "DATABASE_URL" "SECRET_KEY" "POSTGRES_PASSWORD" "JWT_PRIVATE_KEY" "EMAIL_HOST_USER" "EMAIL_HOST_PASSWORD" "SERVICE_ACCOUNT_PASSWORD")) (regexMatch "(?i)(password|secret|token|private_key)$" $k) -}}
+{{- fail (printf "%s: %s debe usar secretEnv/Secret externo, nunca env/ConfigMap" .name $k) -}}
+{{- end -}}
 {{- $_ := set $cfg $k (toString $v) -}}
+{{- end -}}
+{{- if and $root.Values.broker.enabled $root.Values.broker.tls.enabled $svc.brokerClient -}}
+{{- if not (hasPrefix "tls://" (get $cfg "BROKER_URL")) -}}{{- fail "BROKER_URL requiere tls:// en modo seguro" -}}{{- end -}}
+{{- end -}}
+{{- if and $root.Values.broker.tls.enabled $svc.brokerClient -}}
+{{- $_ := required (printf "%s: brokerTlsSecret obligatorio" .name) $svc.brokerTlsSecret -}}
+{{- $_ := set $cfg "BROKER_TLS_ENABLED" "true" -}}
+{{- $_ := set $cfg "BROKER_TLS_CA" "/etc/broker-tls/ca.crt" -}}
+{{- $_ := set $cfg "BROKER_TLS_CERT" "/etc/broker-tls/tls.crt" -}}
+{{- $_ := set $cfg "BROKER_TLS_KEY" "/etc/broker-tls/tls.key" -}}
 {{- end -}}
 {{- toYaml $cfg -}}
 {{- end -}}
@@ -87,6 +107,47 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
       name: {{ $secret }}
       key: POSTGRES_PASSWORD
 - name: DATABASE_URL
+  {{- if .svc.externalRuntimeSecret }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: DATABASE_URL
+  {{- else }}
   value: {{ printf "postgresql://%s:$(POSTGRES_PASSWORD)@%s-db:5432/%s" (include "stack.dbUser" .) .name (include "stack.dbName" .) | quote }}
+  {{- end }}
+{{- end }}
+{{- if .svc.serviceAccount }}
+- name: SERVICE_ACCOUNT_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: service-account
+      key: PASSWORD
+{{- end }}
+{{- if .svc.jwtKey }}
+- name: JWT_PRIVATE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: access-jwt
+      key: JWT_PRIVATE_KEY
+{{- end }}
+{{- if and (eq .name "access") .root.Values.adminActivation.enabled }}
+- name: PROVISIONER_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: access-provisioner
+      key: PASSWORD
+{{- end }}
+{{- range (.svc.secretEnv | default list) }}
+{{- if and $.root.Values.adminActivation.enabled (eq .name "PROVISIONER_TOKEN") }}
+{{- fail "PROVISIONER_TOKEN se administra con adminActivation cuando está habilitado" }}
+{{- end }}
+{{- if has .name (list "SECRET_KEY" "DATABASE_URL" "POSTGRES_PASSWORD" "JWT_PRIVATE_KEY" "SERVICE_ACCOUNT_PASSWORD") }}
+{{- fail "secretEnv no debe duplicar las variables reservadas del chart" }}
+{{- end }}
+- name: {{ required "secretEnv.name obligatorio" .name | quote }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "secretEnv.secret obligatorio" .secret | quote }}
+      key: {{ required "secretEnv.key obligatorio" .key | quote }}
 {{- end }}
 {{- end -}}

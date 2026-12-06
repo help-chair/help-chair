@@ -1,13 +1,17 @@
 openapi: 3.0.3
 info:
   title: Help Chair - Base de Conocimiento
-  version: 0.1.0
+  version: 1.0.0
   description: |
-    Borrador único #112/#134. Convenciones propuestas, pendientes de revisión
+    Contrato v1 (1.0.0, #277) sobre #112/#134. Convenciones pendientes de revisión
     de consumidores y CODEOWNERS; no son acuerdos aprobados ni certificación ITIL.
-    El modelo de referencia está en PR #228, commit 4f8573d, aún sin integrar.
-    Las operaciones de negocio son previstas: no hay CRUD, búsqueda ni JWT de KB
-    implementados por este contrato. Las rutas health existen en el código.
+    El modelo de referencia es el del PR #228 (commit 4f8573d), ya integrado.
+    Las nueve operaciones de negocio tienen implementación de autorización en el PR479,
+    verificada localmente con Accesos real y pendiente de integración/revisión.
+    La matriz adoptada en authorization.md (#255) exige rol firmado, scopes existentes,
+    empresa y condiciones del objeto.
+    No acredita activación ni despliegue. x-implementation-status conserva el estado
+    histórico de denegación hasta verificar runtime; las health existen y son públicas.
     El prefijo /api/knowledge/v1 se propone para el proxy de Frontend/Plataforma.
     La categoría pertenece a KB, no al catálogo/clasificación de Eventos.
     Referencias externas por ID, sin FK entre servicios. Estado y audiencia son
@@ -20,15 +24,18 @@ servers:
 security:
   - bearerAuth: []
 x-contract-status: propuesta-pendiente-revision
+x-authorization-status: adoptada-contribuciones-verificadas-localmente
+x-authorization-policy: authorization.md
 x-model-reference: https://github.com/help-chair/help-chair/pull/228
 x-model-commit: 4f8573d442de3c01a4f866d5468f3f4ac6e2d4ec
 x-open-decisions:
   - Prefijo, paginación, errores y política editorial pendientes de consumidores.
-  - Permisos de KB e identidad delegada entre servicios pendientes de Accesos.
+  - Matriz adoptada en authorization.md; integración y revisión de consumidores pendientes.
+  - Identidad delegada entre servicios pendiente; no se acepta identidad del cuerpo.
   - Aplicabilidad, selección de soluciones y timeout pendientes de Eventos.
 tags:
   - name: articulos
-    description: Operaciones previstas; búsqueda textual futura sobre título/contenido.
+    description: Borradores, publicación, archivo, búsqueda textual y usos de artículos.
   - name: soluciones
     description: Candidatos para Eventos; no demuestra solución aplicable o fácil.
   - name: salud
@@ -39,7 +46,7 @@ paths:
       tags: [articulos]
       operationId: listarArticulos
       summary: Listar y buscar artículos accesibles
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         q busca en título y contenido; categoría usa código local. Con q omitido
         lista; con q presente exige al menos un carácter no blanco. No promete
@@ -74,9 +81,10 @@ paths:
       tags: [articulos]
       operationId: crearArticulo
       summary: Crear un borrador
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
-        Requiere autorización editorial pendiente de acuerdo con Accesos.
+        Requiere la autorización editorial adoptada en authorization.md,
+        pendiente de implementación y verificación.
         Un cuerpo vacío crea un borrador incompleto; estado inicial borrador,
         audiencia inicial soporte. El servidor genera UUID/fechas y toma autor_id
         del sub validado, nunca del cuerpo. No publica ni verifica autor por BD ajena.
@@ -117,7 +125,7 @@ paths:
       tags: [articulos]
       operationId: consultarArticulo
       summary: Consultar un artículo por UUID
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         UUID canónico, no alias KB-028. Se propone 404 tanto para inexistente como
         para recurso fuera de la audiencia autorizada, sin revelar su existencia.
@@ -136,19 +144,20 @@ paths:
                 archivado: { $ref: '#/components/examples/Archivado' }
         '400': { $ref: '#/components/responses/Invalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '503': { $ref: '#/components/responses/NoDisponible' }
     patch:
       tags: [articulos]
       operationId: actualizarArticulo
       summary: Editar campos de un borrador
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         Propuesta conservadora: solo borrador y editor autorizado. Un campo
         omitido se conserva; null solo elimina la categoría. Cuerpo vacío inválido.
         Autor, identidad, estado y fechas son inmutables por esta operación.
-        Publicar/retirar/archivar y su máquina de estados requieren un acuerdo
-        editorial posterior; no se implementan ni se simulan con PATCH.
+        Publicar y archivar son operaciones propias (publicarArticulo,
+        archivarArticulo); no se simulan con PATCH.
         Editar un publicado/archivado devuelve 409. Sin control de versión
         implementado, no se promete protección frente a actualizaciones perdidas.
       requestBody:
@@ -173,12 +182,158 @@ paths:
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { $ref: '#/components/responses/Conflicto' }
         '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/publicar/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+    post:
+      tags: [articulos]
+      operationId: publicarArticulo
+      summary: Publicar un borrador válido (propuesta editorial)
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Propuesta #261, no acuerdo de consumidores. Cuerpo ausente o JSON vacío;
+        no admite parámetros de consulta ni propiedades. UUID mal formado da400.
+        Requiere identidad verificada y operación más alcance editorial soporte;
+        no basta un rol, permiso de lectura, UUID o contexto enviado en el cuerpo.
+        PR315 ya integrado. authorization.md adopta N2/admin con tickets:atender
+        y tickets:escalar; la activación requiere implementar y verificar la matriz.
+        Borrador pasa a publicado si título/contenido no blancos, categoría activa
+        y autor existente satisfacen el modelo. Fechas en servidor; no se inventa
+        autor ni cambia identidad/contenido/visibilidad. Reintento publicado da200
+        sin escritura ni fechas nuevas, incluso con categoría desactivada después.
+        Archivado da409. Transacción y bloqueos artículo→categoría; PATCH y acciones
+        se serializan. Fallo posterior a save también revierte. No se publica por PATCH.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccionEditorial' }
+            example: {}
+      responses:
+        '200':
+          description: Publicado o reintento sin cambios; ejemplo sintético.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArticuloPublicado' }
+              examples:
+                publicado: { $ref: '#/components/examples/PublicadoEmpresa' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/ConflictoEditorial' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/archivar/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+    post:
+      tags: [articulos]
+      operationId: archivarArticulo
+      summary: Archivar conservando identidad (propuesta editorial)
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Propuesta #261 pendiente de consumidores. Misma identidad y política
+        adoptada en authorization.md que publicar. Cuerpo ausente o
+        vacío, sin propiedades ni parámetros de consulta; UUID inválido da400.
+        Borrador o publicado pasa a archivado con fecha del servidor, preservando
+        UUID, autor, contenido y última publicación. Borrador incompleto puede
+        archivarse sin inventar autor/publicación. Reintento archivado da200 sin
+        escritura ni fechas nuevas. Bloqueo de artículo y transacción; si archivar
+        gana frente a publicar, publicar da409; si publicar gana, ambos completan.
+        Sin restauración, aprobación multinivel o cambio de estado mediante PATCH.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccionEditorial' }
+            example: {}
+      responses:
+        '200':
+          description: Archivado o reintento sin cambios; ejemplo sintético.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArticuloArchivado' }
+              examples:
+                archivado: { $ref: '#/components/examples/Archivado' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/usos/{interaccion_id}/valoracion/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+      - name: interaccion_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [articulos]
+      operationId: registrarValoracionArticulo
+      summary: Crear o sustituir la valoración vigente de un uso propio
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Propuesta #264, pendiente de consumidores; autorización adoptada en authorization.md.
+        Solo util booleano JSON estricto, sin query o campos adicionales.
+        JWT validado aporta actor/empresa; uso existente de ese actor/empresa y
+        artículo obligatorio. Ausente/ajeno404 indistinguible. Artículo publicado
+        y audiencia autorizada en cada llamada, incluso reintentos y cambios.
+        Primera fila201; repetición idéntica200 sin escritura/fechas; cambio
+        permitido200 sustituye valor en la misma fila. Archivo/pérdida de acceso
+        prohíben cambios y repeticiones. No crea usos ni incrementa contadores.
+        Locks artículo→uso→valoración, unicidad SQL y transacción con rollback.
+        PUT opuestos concurrentes se serializan; último procesado vence, sin
+        garantía causal o control de versiones. Clientes deben serializar cambios.
+        Varias interacciones del actor permiten varias valoraciones por artículo;
+        métrica de interacciones, no personas únicas ni protección antiabuso.
+        Sin texto libre o identidad duplicada. Retención junto con uso propuesta,
+        sin purga automática; plazo/eliminación pendientes. Producción denegada.
+        No implementa botón Frontend ni retorno al flujo de Eventos #78.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ValoracionEscribir' }
+            examples:
+              util: { value: { util: true } }
+              noUtil: { value: { util: false } }
+      responses:
+        '201':
+          description: Primera valoración del uso propio; datos sintéticos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValoracionRegistrada' }
+              example: &valoracionRegistrada
+                articulo_id: '00000000-0000-4000-8000-000000000001'
+                interaccion_id: 'fa6d3556-826f-44cf-af8f-bb4c8c0e4908'
+                util: true
+                creado_en: '2026-11-26T18:00:00Z'
+                actualizado_en: '2026-11-26T18:00:00Z'
+        '200':
+          description: Valor vigente, repetición sin escritura o sustitución autorizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValoracionRegistrada' }
+              examples:
+                repeticion: { value: *valoracionRegistrada }
+                cambio:
+                  value:
+                    articulo_id: '00000000-0000-4000-8000-000000000001'
+                    interaccion_id: 'fa6d3556-826f-44cf-af8f-bb4c8c0e4908'
+                    util: false
+                    creado_en: '2026-11-26T18:00:00Z'
+                    actualizado_en: '2026-11-26T18:01:00Z'
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
   /api/knowledge/v1/soluciones/:
     get:
       tags: [soluciones]
       operationId: consultarSoluciones
       summary: Consultar candidatos para la auto-respuesta de Eventos
-      x-implementation-status: prevista
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
       description: |
         q es obligatorio. Devuelve candidatos publicados que el usuario final
         está autorizado a consultar. Una llamada de servicio no amplía audiencia.
@@ -212,6 +367,62 @@ paths:
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/NoPermitido' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/usos/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+    post:
+      tags: [articulos]
+      operationId: registrarUsoArticulo
+      summary: Confirmar explícitamente un uso
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Propuesta #263 pendiente de consumidores; autenticación315 integrada.
+        Requiere persistencia383 y matriz adoptada en authorization.md,
+        cuya implementación y verificación siguen pendientes. Sin query.
+        Identidad empresa/actor/interaccion_id validada; no se acepta del cuerpo.
+        Artículo publicado y visible en cada llamada, incluso reintento/soporte.
+        Primera confirmación201; repetición idéntica200 conserva id/fecha;
+        mismo actor/empresa/UUID para otro artículo accesible409 sin revelar
+        registro anterior. Otra persona puede usar el mismo UUID sin colisión.
+        Archivo/no visible/inexistente404, pérdida de permiso403, identidad401.
+        Esquema/tabla/BD ausente503 saneado; sin contador incremental ni GET de usos.
+        No confirma resolución, lectura humana o utilidad. Búsquedas/listados/
+        sugerencias no cuentan. Sin delegación inventada para Eventos/otros servicios.
+        Retención propuesta sin purga automática; plazo/eliminación pendientes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UsoConfirmar' }
+            example: { interaccion_id: 'fa6d3556-826f-44cf-af8f-bb4c8c0e4908' }
+      responses:
+        '201':
+          description: Confirmación creada; ejemplo sintético.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UsoRegistrado' }
+              example: &usoRegistrado
+                id: 1
+                interaccion_id: 'fa6d3556-826f-44cf-af8f-bb4c8c0e4908'
+                articulo_id: '00000000-0000-4000-8000-000000000001'
+                registrado_en: '2026-11-29T18:00:00Z'
+        '200':
+          description: Misma confirmación sin nueva escritura.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UsoRegistrado' }
+              example: *usoRegistrado
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: Interacción con otro contenido, sin sobrescritura.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { codigo: interaccion_en_conflicto, detalle: La interacción ya tiene otro contenido. }
         '503': { $ref: '#/components/responses/NoDisponible' }
   /health/live:
     get:
@@ -274,10 +485,11 @@ components:
       description: |
         Token de Accesos, sin valores de ejemplo. Claims documentados por Accesos:
         sub (UUID), empresa, rol, permisos, iat, exp, iss. Verificar firma,
-        expiración, emisor y empresa del stack; política exacta y principal
-        delegado pendientes. Accesos v0 declara HS256; RS256/JWKS es posterior,
-        no se afirma operativo. KB no emite tokens ni incorpora secretos.
-        Los permisos KB no figuran aún en el enum de Accesos: no inventar scopes.
+        expiración, emisor y empresa del stack. Verificación actual RS256/JWKS
+        (PR315/381/392 integrados); HS256 describe la v0 histórica de Accesos.
+        Política adoptada en authorization.md, pendiente de implementación;
+        principal delegado sin acuerdo. KB no emite tokens ni incorpora secretos.
+        Se reutilizan scopes existentes de Accesos, sin scopes KB nuevos.
   parameters:
     ArticuloId:
       name: id
@@ -307,6 +519,42 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
   schemas:
+    UsoConfirmar:
+      type: object
+      additionalProperties: false
+      required: [interaccion_id]
+      properties:
+        interaccion_id: { type: string, format: uuid }
+    UsoRegistrado:
+      type: object
+      additionalProperties: false
+      required: [id, interaccion_id, articulo_id, registrado_en]
+      properties:
+        id: { type: integer, format: int64, minimum: 1 }
+        interaccion_id: { type: string, format: uuid }
+        articulo_id: { type: string, format: uuid }
+        registrado_en: { type: string, format: date-time }
+    ValoracionEscribir:
+      type: object
+      additionalProperties: false
+      required: [util]
+      properties:
+        util: { type: boolean }
+    ValoracionRegistrada:
+      type: object
+      additionalProperties: false
+      required: [articulo_id, interaccion_id, util, creado_en, actualizado_en]
+      properties:
+        articulo_id: { type: string, format: uuid }
+        interaccion_id: { type: string, format: uuid }
+        util: { type: boolean }
+        creado_en: { type: string, format: date-time }
+        actualizado_en: { type: string, format: date-time }
+    AccionEditorial:
+      type: object
+      additionalProperties: false
+      properties: {}
+      description: Cuerpo ausente u objeto vacío; ningún campo controlado por cliente.
     TextoConsulta:
       type: string
       minLength: 1
@@ -448,6 +696,12 @@ components:
           additionalProperties: { type: string }
       description: No incluye DSN, tokens, cabeceras, excepciones internas o secretos.
   responses:
+    ConflictoEditorial:
+      description: No se permite publicar un artículo archivado.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: transicion_no_permitida, detalle: Un artículo archivado no puede publicarse. }
     Invalida:
       description: Formato/campo/filtro inválido; no se ignoran campos desconocidos del cuerpo.
       content:

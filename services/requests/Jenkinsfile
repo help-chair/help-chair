@@ -1,0 +1,98 @@
+// CI de requests. Adaptación: platform/templates/README-jenkins.md.
+pipeline {
+  // Plataforma asigna un agente Linux con las herramientas documentadas.
+  agent any
+
+  options {
+    skipDefaultCheckout(true)
+    disableConcurrentBuilds()
+    timeout(time: 30, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '15'))
+  }
+
+  parameters {
+    booleanParam(
+      name: 'FORCE_CI',
+      defaultValue: false,
+      description: 'Ejecuta CI aunque no haya cambios en el servicio.'
+    )
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+        script {
+          if (env.TAG_NAME) {
+            sh 'git fetch origin main:refs/remotes/origin/main --tags'
+          }
+        }
+      }
+    }
+
+    stage('CI del servicio') {
+      when {
+        anyOf {
+          changeset pattern: 'services/requests/**', comparator: 'GLOB', caseSensitive: true
+          changeset pattern: 'platform/templates/ci/**', comparator: 'GLOB', caseSensitive: true
+          buildingTag()
+          expression { currentBuild.number == 1 }
+          expression { params.FORCE_CI == true }
+        }
+      }
+
+      stages {
+        stage('Lint') {
+          steps {
+            sh 'python3 platform/templates/ci/checks.py requests lint'
+          }
+        }
+
+        stage('Test') {
+          steps {
+            sh 'python3 platform/templates/ci/checks.py requests test'
+          }
+          post {
+            always {
+              archiveArtifacts artifacts: '.ci-reports/requests/coverage.txt', allowEmptyArchive: true
+            }
+          }
+        }
+
+        stage('Build') {
+          when {
+            allOf {
+              not { changeRequest() }
+              expression {
+                sh(returnStdout: true, script: 'python3 platform/templates/ci/revisions.py requests').trim() == 'true'
+              }
+            }
+          }
+          steps {
+            sh 'python3 platform/templates/ci/publish.py requests build'
+          }
+        }
+
+        stage('Push') {
+          when {
+            allOf {
+              not { changeRequest() }
+              expression {
+                sh(returnStdout: true, script: 'python3 platform/templates/ci/revisions.py requests').trim() == 'true'
+              }
+            }
+          }
+          steps {
+            withCredentials([usernamePassword(
+              credentialsId: 'ghcr-push',
+              usernameVariable: 'GHCR_USER',
+              passwordVariable: 'GHCR_TOKEN'
+            )]) {
+              sh 'python3 platform/templates/ci/publish.py requests push'
+            }
+          }
+        }
+      }
+    }
+  }
+}

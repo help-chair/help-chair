@@ -11,3 +11,20 @@ db:
   resources:
     requests: {memory: 256Mi}
     limits: {memory: 512Mi}
+env:
+  ACCESS_URL: http://access:8002
+  INCIDENTS_URL: http://incidents:8004
+  PROBLEMS_URL: http://problems:8005
+  ROUTING_RETRY_DELAY: "5"
+  JWT_JWKS_URL: http://access:8002/api/access/v1/.well-known/jwks.json
+  SERVICE_ACCOUNT_EMAIL: events-service@local.test
+brokerClient: true
+serviceAccount: true
+initCommand: [sh, -c, "python manage.py migrate --noinput && python manage.py seed_defaults"]
+jobs:
+  - name: worker
+    command: [python, manage.py, retry_routing, --loop, --interval, "5"]
+  - name: publisher
+    command: [python, manage.py, publish_outbox, --loop]
+  - name: access-consumer
+    command: [python, manage.py, consume_access_events]

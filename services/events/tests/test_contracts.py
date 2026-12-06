@@ -1,4 +1,4 @@
-"""Valida los contratos v1 de Eventos y el sobre común de mensajes (JSON Schema)."""
+"""Valida los contratos v1.1 de Eventos y el sobre común de mensajes (JSON Schema)."""
 
 import copy
 import json
@@ -62,19 +62,43 @@ def test_operation_ids_are_unique(openapi):
     assert len(ids) == len(set(ids))
 
 
-def test_openapi_declares_events_v1(openapi):
-    assert openapi["info"]["version"] == "1.0.0"
-    assert openapi["info"]["title"] == "Help-Chair Events Service API (Contrato v1)"
-    assert "Contrato de Eventos v1 congelado" in openapi["info"]["description"]
+def test_openapi_declares_events_v1_1(openapi):
+    assert openapi["info"]["version"] == "1.2.0"
+    assert openapi["info"]["title"] == "Help-Chair Events Service API (Contrato v1.2)"
+    assert "1.2" in openapi["info"]["description"]
     assert openapi["servers"] == [
         {"url": "/api/events/v1", "description": "API Gateway (externo)"},
         {"url": "/api/v1", "description": "Servicio directo (interno)"},
     ]
 
     paths = openapi["paths"]
-    assert set(paths) == {"/events", "/events/{id}"}
+    assert set(paths) == {
+        "/events",
+        "/events/{id}",
+        "/events/{id}/transitions",
+        "/events/{id}/history",
+        "/events/{id}/kb-survey",
+        "/events/notifications",
+        "/events/notifications/{id}",
+        "/services",
+        "/services/{id}",
+        "/priority-matrix",
+        "/priority-matrix/{impact}/{urgency}",
+        "/sla-policies",
+        "/sla-policies/{id}",
+        "/recurrence-policies",
+        "/recurrence-policies/{id}",
+    }
     assert {"get", "post"} <= set(paths["/events"])
-    assert {"get"} == set(paths["/events/{id}"])
+    assert {"get", "patch"} == set(paths["/events/{id}"])
+    assert {"get", "post"} == set(paths["/services"])
+    assert {"get", "put", "patch", "delete"} == set(paths["/services/{id}"])
+    assert {"get"} == set(paths["/priority-matrix"])
+    assert {"put"} == set(paths["/priority-matrix/{impact}/{urgency}"])
+    assert {"get", "post"} == set(paths["/sla-policies"])
+    assert {"get", "patch", "delete"} == set(paths["/sla-policies/{id}"])
+    assert {"get", "post"} == set(paths["/recurrence-policies"])
+    assert {"get", "patch", "delete"} == set(paths["/recurrence-policies/{id}"])
 
 
 def test_openapi_declares_gateway_security(openapi):
@@ -90,11 +114,28 @@ def test_openapi_declares_gateway_security(openapi):
         "name": "X-API-Key",
     }
 
-    expected_security = [{"bearerAuth": []}, {"apiKeyAuth": []}]
-    for path in openapi["paths"].values():
-        for operation in path.values():
-            if isinstance(operation, dict) and "operationId" in operation:
-                assert operation["security"] == expected_security
+    expected_security = {
+        ("/events", "get"): [],
+        ("/events", "post"): [{"bearerAuth": []}, {}],
+        ("/events/{id}", "get"): [],
+        ("/events/{id}", "patch"): [{"bearerAuth": []}],
+        ("/events/{id}/history", "get"): [],
+        ("/events/{id}/kb-survey", "post"): [{"bearerAuth": []}],
+        ("/events/{id}/transitions", "get"): [],
+        ("/events/{id}/transitions", "post"): [{"bearerAuth": []}],
+        ("/events/notifications", "get"): [{"bearerAuth": []}],
+        ("/events/notifications/{id}", "patch"): [{"bearerAuth": []}],
+        ("/services", "get"): [{"bearerAuth": []}],
+        ("/services", "post"): [{"bearerAuth": []}],
+        ("/services/{id}", "get"): [{"bearerAuth": []}],
+        ("/services/{id}", "put"): [{"bearerAuth": []}],
+        ("/services/{id}", "patch"): [{"bearerAuth": []}],
+        ("/services/{id}", "delete"): [{"bearerAuth": []}],
+        ("/priority-matrix", "get"): [{"bearerAuth": []}],
+        ("/priority-matrix/{impact}/{urgency}", "put"): [{"bearerAuth": []}],
+    }
+    for (path, method), security in expected_security.items():
+        assert openapi["paths"][path][method]["security"] == security
 
 
 def test_openapi_has_no_nullable_combined_with_allof(openapi):
@@ -114,6 +155,25 @@ def test_envelope_requires_the_agreed_fields(envelope_schema):
 def test_envelope_examples_are_valid(envelope_schema, envelope_validator):
     for example in envelope_schema["examples"]:
         assert list(envelope_validator.iter_errors(example)) == []
+
+
+def test_threshold_reached_envelope_conforms_and_rejects_additional_fields(
+    envelope_schema, envelope_validator
+):
+    message = next(
+        example
+        for example in envelope_schema["examples"]
+        if example["type"] == "event.threshold_reached"
+    )
+    assert list(envelope_validator.iter_errors(message)) == []
+
+    invalid_payload = copy.deepcopy(message)
+    invalid_payload["payload"]["unexpected"] = True
+    assert list(envelope_validator.iter_errors(invalid_payload))
+
+    invalid_envelope = copy.deepcopy(message)
+    invalid_envelope["unexpected"] = True
+    assert list(envelope_validator.iter_errors(invalid_envelope))
 
 
 @pytest.mark.parametrize(

@@ -3,5 +3,6 @@ coverage
 package-lock.json
 README.md
 AGENTS.md
+.agents/
 DEPLOYMENT.md
 DESIGN.md

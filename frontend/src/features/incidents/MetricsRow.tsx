@@ -39,9 +39,9 @@ export function MetricsRow({ metrics }: { metrics: Metrics }) {
       iconTone: 'bg-emerald-50 text-emerald-700',
     },
     {
-      label: 'Urgentes activos',
+      label: 'Críticos activos',
       value: metrics.urgentActive,
-      detail: 'Requieren atención inmediata',
+      detail: 'Prioridad P1: atención inmediata',
       icon: Flame,
       tone: 'text-red-700',
       iconTone: 'bg-red-50 text-red-700',
@@ -59,16 +59,16 @@ export function MetricsRow({ metrics }: { metrics: Metrics }) {
   return (
     <section
       aria-label="Indicadores de incidentes"
-      className="grid grid-cols-1 gap-4 md:grid-cols-4"
+      className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
     >
       {cards.map((card) => {
         const Icon = card.icon
         return (
           <Card key={card.label} className="flex items-start justify-between gap-3 p-5">
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase text-slate-500">{card.label}</p>
+              <p className="text-xs font-semibold uppercase text-slate-600">{card.label}</p>
               <p className={cn('mt-1 text-2xl font-bold', card.tone)}>{card.value}</p>
-              <p className={cn('mt-1 text-xs', card.detailTone ?? 'text-slate-500')}>
+              <p className={cn('mt-1 text-xs', card.detailTone ?? 'text-slate-600')}>
                 {card.detail}
               </p>
             </div>

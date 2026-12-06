@@ -17,7 +17,7 @@ from events.models import (
     PriorityMatrix,
     PriorityModifier,
 )
-from events.priority import PriorityContext, apply_levels, compute_priority
+from events.services.priority import PriorityContext, apply_levels, compute_priority
 
 IMPORTANCE = ModifierField.SERVICE_IMPORTANCE
 CATEGORY = ModifierField.EVENT_CATEGORY

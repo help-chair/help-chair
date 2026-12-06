@@ -15,7 +15,9 @@ from .choices import (
     EventState,
     EventType,
     Impact,
+    MatchKind,
     Priority,
+    RecurrenceAction,
     Urgency,
 )
 
@@ -55,6 +57,10 @@ class Event(AuditModel):
 
     priority = models.CharField(max_length=10, choices=Priority.choices, blank=True, default="")
 
+    base_priority = models.CharField(  # noqa: DJ001
+        max_length=10, choices=Priority.choices, null=True, blank=True, default=None
+    )
+
     state = models.CharField(max_length=12, choices=EventState.choices, default=EventState.NEW)
 
     action_required = models.BooleanField(default=True)
@@ -83,6 +89,11 @@ class Event(AuditModel):
     )
 
     state_reason = models.TextField(blank=True, default="")
+    recurrence_threshold = models.PositiveIntegerField(null=True, blank=True)
+    recurrence_window_days = models.PositiveIntegerField(null=True, blank=True)
+    recurrence_action = models.CharField(
+        max_length=20, choices=RecurrenceAction.choices, blank=True, default=""
+    )
 
     class Meta:
         db_table = "event"
@@ -106,3 +117,27 @@ class Event(AuditModel):
 
     def can_transition_to(self, new_state: str) -> bool:
         return EventState(new_state) in ALLOWED_TRANSITIONS.get(EventState(self.state), set())
+
+
+class EventOccurrence(models.Model):
+    """Cada llegada de un evento (la primera y las repiticiones). Base de n_eventos_similares"""
+
+    event = models.ForeignKey(Event, on_delete=models.PROTECT, related_name="occurrences")
+    occurred_at = models.DateTimeField()
+    fingerprint = models.CharField(max_length=64)
+    source = models.CharField(max_length=100)
+    payload = models.JSONField(default=dict, blank=True)
+    ingestion_key = models.CharField(max_length=100, blank=True, default="")
+    received_at = models.DateTimeField(auto_now_add=True)
+    match_kind = models.CharField(max_length=8, choices=MatchKind.choices, default=MatchKind.NEW)
+    similarity = models.FloatField(null=True, blank=True)
+
+    class Meta:
+        db_table = "event_occurrence"
+        indexes = [
+            models.Index(fields=["fingerprint", "-occurred_at"], name="ix_occ_fp_time"),
+            models.Index(fields=["event", "-occurred_at"], name="ix_occ_event_time"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.fingerprint[:8]} @ {self.occurred_at:%Y-%m-%d %H:%M} ({self.match_kind})"

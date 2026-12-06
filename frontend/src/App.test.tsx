@@ -1,8 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
-import { CLAVE_DEMO } from '@/features/access/data'
-import type { Sesion } from '@/features/access/types'
+import type { Permiso, RolId, Sesion } from '@/features/access/types'
 
 const sesion: Sesion = {
   acceso: 'jwt-de-prueba',
@@ -27,7 +26,49 @@ function json(data: unknown, status = 200) {
   })
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+/** Simula el ancho de la ventana para `matchMedia` (jsdom no tiene media queries). */
+function pantalla(ancho: number) {
+  return (query: string) => ({
+    matches: ancho >= Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0),
+    media: query,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  })
+}
+
+/** Permisos de cada rol tal como los devuelve Accesos. */
+const PERMISOS: Record<RolId, Permiso[]> = {
+  administrador: [
+    'tickets:ver',
+    'tickets:atender',
+    'tickets:escalar',
+    'empresa:configurar',
+    'usuarios:administrar',
+  ],
+  agente_n2: ['tickets:ver', 'tickets:atender', 'tickets:escalar'],
+  agente_n1: ['tickets:ver', 'tickets:atender'],
+  usuario_final: ['tickets:ver'],
+}
+
+/** Accesos responde el login con el rol pedido; los demás servicios, con listas vacías. */
+function backendConRol(rol: RolId) {
+  const usuario = { ...sesion.usuario, id: `usr-${rol}`, rol, permisos: PERMISOS[rol] }
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input)
+    if (url.startsWith('/api/access/v1/login')) return json({ ...sesion, usuario })
+    if (url.startsWith('/api/access/')) return json({ resultados: [] })
+    return json({ count: 0, next: null, previous: null, results: [] })
+  })
+}
 
 /** Deja la aplicación con sesión iniciada. */
 async function entrar() {
@@ -71,22 +112,18 @@ describe('App', () => {
     const user = await entrar()
 
     await user.click(await screen.findByRole('button', { name: 'Accesos' }))
-    expect(screen.getByRole('heading', { name: /gestión de accesos \(access management\)/i }))
-      .toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: /gestión de accesos \(access management\)/i }),
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /salir/i }))
     expect(screen.getByRole('heading', { name: /inicia sesión/i })).toBeInTheDocument()
   })
 
   it('oculta del menú las secciones que el rol no puede ver', async () => {
-    // Sin microservicio, el login cae en los datos simulados: Lucía es usuario final.
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    backendConRol('usuario_final')
     render(<App />)
-
-    const user = userEvent.setup()
-    await user.type(screen.getByLabelText(/correo de trabajo/i), 'lucia.ponce@empresa15.com')
-    await user.type(screen.getByLabelText(/^contraseña/i), CLAVE_DEMO)
-    await user.click(screen.getByRole('button', { name: /entrar/i }))
+    await entrar()
 
     const menu = within(await screen.findByRole('navigation', { name: /secciones/i }))
     expect(menu.getByRole('button', { name: /peticiones/i })).toBeInTheDocument()
@@ -111,26 +148,29 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: /gestión de peticiones/i })).toBeInTheDocument()
   })
 
-  async function entrarSimulado(correo: string) {
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+  async function entrarComo(rol: RolId) {
+    backendConRol(rol)
     render(<App />)
-    const user = userEvent.setup()
-    await user.type(screen.getByLabelText(/correo de trabajo/i), correo)
-    await user.type(screen.getByLabelText(/^contraseña/i), CLAVE_DEMO)
-    await user.click(screen.getByRole('button', { name: /entrar/i }))
-    return user
+    return entrar()
   }
 
+  it('si Accesos no responde, el login lo explica y no entra con datos simulados', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    render(<App />)
+    await entrar()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no hay conexión con el servicio/i)
+    expect(screen.getByRole('heading', { name: /inicia sesión/i })).toBeInTheDocument()
+  })
+
   it('agente N1 ve su panel de primera línea, Eventos e Incidencias, no Problemas ni Accesos', async () => {
-    await entrarSimulado('daniela.ruiz@empresa15.com')
+    await entrarComo('agente_n1')
     const menu = within(await screen.findByRole('navigation', { name: /secciones/i }))
 
     expect(
       screen.getByRole('heading', { name: /portal unificado de gestión de servicios/i }),
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole('heading', { name: /panel de primera línea/i }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /panel de primera línea/i })).toBeInTheDocument()
     expect(menu.getByRole('button', { name: /gestión de eventos/i })).toBeInTheDocument()
     expect(menu.getByRole('button', { name: /incidencias/i })).toBeInTheDocument()
     expect(menu.queryByRole('button', { name: /problemas/i })).not.toBeInTheDocument()
@@ -138,27 +178,137 @@ describe('App', () => {
   })
 
   it('agente N2 ve el dashboard principal y su panel de área, no Accesos', async () => {
-    await entrarSimulado('marco.estrada@empresa15.com')
+    await entrarComo('agente_n2')
     const menu = within(await screen.findByRole('navigation', { name: /secciones/i }))
 
     expect(
       screen.getByRole('heading', { name: /portal unificado de gestión de servicios/i }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /catálogo de servicios/i })).toBeInTheDocument()
-    expect(
-      screen.getByRole('heading', { name: /panel de área operativa/i }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /panel de área operativa/i })).toBeInTheDocument()
     expect(menu.getByRole('button', { name: /problemas/i })).toBeInTheDocument()
     expect(menu.queryByRole('button', { name: 'Accesos' })).not.toBeInTheDocument()
   })
 
+  it('lleva al asistente de configuración cuando el administrador tiene el onboarding pendiente', async () => {
+    const usuario = { ...sesion.usuario, onboarding_completed: false }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.startsWith('/api/access/v1/login')) return json({ ...sesion, usuario })
+      return json({ resultados: [] })
+    })
+    render(<App />)
+    await entrar()
+
+    expect(
+      await screen.findByRole('heading', { name: /deja lista tu empresa en el service desk/i }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: /secciones/i })).not.toBeInTheDocument()
+  })
+
+  it('deja entrar al Service Desk si el administrador pospone la configuración', async () => {
+    const usuario = { ...sesion.usuario, onboarding_completed: false }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.startsWith('/api/access/v1/login')) return json({ ...sesion, usuario })
+      return json({ resultados: [] })
+    })
+    render(<App />)
+    const user = await entrar()
+
+    await user.click(await screen.findByRole('button', { name: /configurar después/i }))
+
+    expect(await screen.findByRole('navigation', { name: /secciones/i })).toBeInTheDocument()
+  })
+
   it('agente N2 abre Incidencias y ve la gestión, no el panel estático', async () => {
-    const user = await entrarSimulado('marco.estrada@empresa15.com')
+    const user = await entrarComo('agente_n2')
     const menu = within(await screen.findByRole('navigation', { name: /secciones/i }))
 
     await user.click(menu.getByRole('button', { name: /incidencias/i }))
 
-    expect(await screen.findByRole('heading', { name: /gestión de incidentes/i })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: /panel de área operativa/i })).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /gestión de incidentes/i }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: /panel de área operativa/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('en móvil, la hamburguesa abre el menú; se cierra con Escape o al elegir una sección', async () => {
+    vi.stubGlobal('matchMedia', pantalla(375))
+    backendConRol('agente_n2')
+    render(<App />)
+    const user = await entrar()
+
+    const abrir = await screen.findByRole('button', { name: 'Abrir menú' })
+    expect(abrir).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      within(document.querySelector('main')!).getByRole('heading', {
+        level: 1,
+        name: 'Help Chair',
+      }),
+    ).toBeInTheDocument()
+    await user.click(abrir)
+
+    expect(screen.getByRole('dialog', { name: 'Menú' })).toHaveAttribute('aria-modal', 'true')
+    expect(abrir).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Cerrar menú' })).toHaveFocus()
+    expect(document.querySelector('main')).toHaveAttribute('inert')
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument()
+    expect(abrir).toHaveFocus()
+    expect(document.querySelector('main')).not.toHaveAttribute('inert')
+
+    await user.click(abrir)
+    const menu = screen.getByRole('dialog', { name: 'Menú' })
+    await user.click(within(menu).getByRole('button', { name: /incidencias/i }))
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /gestión de incidentes/i }),
+    ).toBeInTheDocument()
+  })
+
+  it('en móvil, elegir «Configuración» (#420) también cierra el menú', async () => {
+    vi.stubGlobal('matchMedia', pantalla(375))
+    backendConRol('administrador')
+    // La página de Configuración (Eventos) no es parte de esta prueba: su API responde con un
+    // error y la página muestra su aviso en lugar de intentar dibujar datos vacíos.
+    const responder = vi.mocked(globalThis.fetch).getMockImplementation()!
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) =>
+      String(input).startsWith('/api/events/')
+        ? json({ detail: 'No disponible' }, 503)
+        : responder(input, init),
+    )
+    render(<App />)
+    const user = await entrar()
+
+    const abrir = await screen.findByRole('button', { name: 'Abrir menú' })
+    await user.click(abrir)
+    const menu = screen.getByRole('dialog', { name: 'Menú' })
+    await user.click(within(menu).getByRole('button', { name: 'Configuración' }))
+
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument()
+    expect(abrir).toHaveAttribute('aria-expanded', 'false')
+    expect(abrir).toHaveFocus()
+    expect(document.querySelector('main')).not.toHaveAttribute('inert')
+    expect(screen.getByRole('heading', { name: 'Configuración de la Empresa' })).toBeInTheDocument()
+    const navegacion = within(screen.getByRole('navigation', { name: /secciones/i }))
+    expect(navegacion.getByRole('button', { name: 'Configuración' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
+  it('en escritorio el menú es fijo: la hamburguesa no abre un panel', async () => {
+    vi.stubGlobal('matchMedia', pantalla(1280))
+    backendConRol('agente_n2')
+    render(<App />)
+    const user = await entrar()
+
+    await user.click(await screen.findByRole('button', { name: 'Abrir menú' }))
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: /secciones/i })).toBeInTheDocument()
   })
 })

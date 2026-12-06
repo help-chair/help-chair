@@ -33,7 +33,7 @@ export function KnownErrorList({ errores, onVerProblema }: KnownErrorListProps) 
       </CardHeader>
 
       {errores.length === 0 ? (
-        <p className="p-6 text-sm text-slate-500">
+        <p className="p-6 text-sm text-slate-600">
           Aún no hay errores conocidos. Se publican desde el detalle de un problema, después de
           identificar su causa raíz.
         </p>

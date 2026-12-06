@@ -23,7 +23,11 @@ defaults:
   logLevel: INFO
   allowedHosts: "*"               # el ingress ya filtra por Host
   migrate: true                   # initContainer que corre `manage.py migrate` antes de arrancar
+  brokerClient: false              # cliente existente de BROKER_URL
+  brokerTlsSecret: ""              # identidad mTLS propia, externa
   env: {}                         # variables propias del servicio (todas se convierten en texto)
+  secretEnv: []                   # referencias {name, secret, key}; nunca valores secretos
+  externalRuntimeSecret: false     # no generar secretos; DATABASE_URL completa externa
   secretName: ""                  # por defecto <servicio>-secret (claves SECRET_KEY y POSTGRES_PASSWORD)
   resources:                      # requests de CPU bajos a propósito: en una VM pequeña son los requests, no el uso real,
     requests: {cpu: 50m, memory: 128Mi}   # los que limitan cuántas empresas caben. Mide con `kubectl top pods`.
@@ -68,6 +72,9 @@ serviceOverrides: {}
 
 # Crea los Secret de cada servicio (SECRET_KEY y POSTGRES_PASSWORD aleatorios y conservados al actualizar).
 # En producción los crea el aprovisionador: ponlo en false y consulta README.md.
+adminActivation:
+  enabled: false                 # #350: solo Accesos recibe el token interno
+
 secrets:
   create: false
 
@@ -75,10 +82,39 @@ broker:
   enabled: true
   image: docker.io/library/nats:2-alpine
   args: ["-js", "-sd", "/data", "-m", "8222"]
+  url: ""                         # vacío: URL interna según tls.enabled
+  tls:
+    enabled: false
+    configSecret: ""              # nats.conf y certificados externos
+    image: docker.io/library/nats@sha256:a7d440bf0240e664ed74fc17c70d616e6ff4bb9890dc26f7276589daedd1e196
   persistence: {enabled: false, size: 1Gi, storageClass: ""}
   resources:
     requests: {cpu: 50m, memory: 32Mi}
     limits: {cpu: 250m, memory: 128Mi}
+
+# Recursos optativos, sin elegir subject, política ni frecuencia de negocio.
+problemsObservations:
+  enabled: false
+  tlsSecret: ""                    # ca.crt/tls.crt/tls.key del consumidor Problems
+  url: ""
+  subject: ""
+  stream: ""
+  consumer: ""
+  provision:
+    enabled: false
+    tlsSecret: ""                  # identidad administrativa distinta
+    maxBytes: ""
+    maxAgeSeconds: ""
+    ackWaitSeconds: ""
+    maxDeliver: ""
+
+recurrence:
+  enabled: false
+  suspend: true
+  schedule: ""
+  threshold: ""
+  windowDays: ""
+  policy: ""
 
 mailpit:                          # buzón de pruebas: solo en dev y testing
   enabled: false
@@ -101,20 +137,61 @@ ingress:
 frontend:                         # el frontend es global y se despliega aparte; aquí solo se enruta "/"
   externalName: ""                # p. ej. frontend.frontend.svc.cluster.local
 
-networkPolicy:                    # aísla el namespace: solo entran pods del mismo namespace y del ingress
+networkPolicy:                    # entrada y salida denegadas salvo excepciones explícitas
   enabled: false
-  ingressControllerNamespace: kube-system   # traefik (k3s); con ingress-nginx: ingress-nginx
-  allowFromNamespaces: []         # p. ej. [platform] para el aprovisionador y el gateway
+  allowFromNamespaces: []         # legado: no se permite si no está vacío
+  ingressController:
+    enabled: true
+    namespace: kube-system
+    podLabels: {app.kubernetes.io/name: traefik}
+  dns:
+    namespace: kube-system
+    podLabels: {k8s-app: kube-dns}
+    ipBlocks: []                  # solo si NodeLocal DNS exige un destino IP explícito
+  ingressExceptions: []           # {podSelector, from, ports}; gateway/aprovisionador
+  egressExceptions: []            # {to, ports}; por ejemplo SMTP externo autorizado
 
 quota:                            # ResourceQuota + LimitRange del namespace de la empresa
   enabled: false
   hard:
     requests.cpu: "4"
     requests.memory: 6Gi
-    limits.cpu: "8"
-    limits.memory: 8Gi
+    limits.cpu: "20"              # RollingUpdate + seeds/jobs; presupuesto, no reserva física
+    limits.memory: 12Gi
     persistentvolumeclaims: "12"
+    requests.storage: 40Gi        # seis BD de 5Gi + broker y margen; ajustar al perfil
     pods: "40"
   containerDefault:
     limits: {cpu: 500m, memory: 256Mi}
     requests: {cpu: 50m, memory: 64Mi}
+
+seed:                             # empresa de demostración (solo dev y testing; el aprovisionador en producción)
+  enabled: false
+  jobs:
+    access:
+      weight: 1                   # primero: crea roles y el administrador demo
+      env: {DEMO_ADMIN_EMAIL: admin@demo.help-chair.test}
+      secretEnv: [{name: DEMO_ADMIN_PASSWORD, secret: demo-admin, key: PASSWORD}]
+      command:
+        - sh
+        - -c
+        - |
+          python manage.py seed && python manage.py shell <<'PY'
+          import os
+          from core.models import EstadoUsuario, Perfil, Rol, Usuario
+          correo, password = os.environ["DEMO_ADMIN_EMAIL"], os.environ["DEMO_ADMIN_PASSWORD"]
+          u = Usuario.objects.filter(correo=correo).first()
+          if u is None:
+              u = Usuario.objects.create_user(correo, password, nombre="Admin Demo", rol_id=Rol.ADMINISTRADOR)
+              Perfil.objects.get_or_create(usuario=u)
+              print("admin demo: creado")
+          else:
+              u.set_password(password); u.rol_id = Rol.ADMINISTRADOR; u.estado = EstadoUsuario.ACTIVO
+              u.save(); u.desbloquear()
+              print("admin demo: actualizado")
+          PY
+    events:    {weight: 2, command: [python, manage.py, seed_priority]}
+    requests:  {weight: 2, command: [python, manage.py, seed]}
+    incidents: {weight: 2, command: [python, manage.py, loaddata, incidentes_ejemplo]}
+    problems:  {weight: 2, command: [python, manage.py, seed_demo, --confirm-demo]}
+    knowledge: {weight: 2, command: [python, manage.py, loaddata, kb_demo]}

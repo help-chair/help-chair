@@ -9,9 +9,9 @@
 | Base de Conocimiento | Es de otro servicio (equipo de Problemas). Eventos la consulta **solo por API**; guarda `article_ref` y una instantánea (título, versión, autor) |
 | Enumeraciones | `TextChoices` de Django guardados como texto (legibles en SQL); no se usan tipos `ENUM` de PostgreSQL |
 | Fechas | `timestamptz` en UTC (`USE_TZ = True`) |
-| Huella de auditoría | Todas las tablas de configuración y estado heredan `AuditModel`: `created_at`, `updated_at`, `created_by_ref`, `updated_by_ref` |
+| Huella de auditoría | Todas las tablas de configuración y estado heredan `AuditModel`: `created_at`, `updated_at`, `created_by_ref`, `updated_by_ref`. En las acciones por API, `*_by_ref` es el `sub` del JWT de Accesos (nunca una cabecera); `system` en los datos que siembra el servicio |
 | Huella de deduplicación | `fingerprint` (SHA-256 en hexadecimal, 64 caracteres) en `event` y `event_occurrence` |
-| Series de tiempo | Solo `event_occurrence` es *hypertable* de TimescaleDB |
+| Series de tiempo | Solo `event_occurrence` es *hypertable* de TimescaleDB (migración `0013`, solo en PostgreSQL), con retención configurable |
 
 ## 2. Ciclo de vida de un evento
 
@@ -80,7 +80,7 @@ Tiempos objetivo por prioridad; `service` nulo = política por defecto de la emp
 | uses_business_hours | bool | no | `false` = 24×7 (versión mínima) |
 | auditoría | | | |
 
-Restricción: único (`service`, `priority`). Para `service` nulo, agregar una restricción única parcial sobre `priority`.
+Restricción: único (`service`, `priority`). Para `service` nulo, agregar una restricción única parcial sobre `priority`. Siembra de 4 políticas globales (P1–P4, 24×7) con `make seed`.
 
 ### `priority_matrix` (antes `MatrixPriority`)
 Prioridad base a partir de impacto × urgencia.
@@ -108,6 +108,8 @@ Restricción: único (`impact`, `urgency`). Siembra de 9 filas con `make seed`.
 | is_active | bool | no | |
 | auditoría | | | |
 
+Siembra de 3 modificadores con `make seed`.
+
 ### `recurrence_policy`
 Umbral y ventana T para las reglas 3 y 7 (advertencia bajo el umbral y patrón repetido).
 
@@ -121,6 +123,8 @@ Umbral y ventana T para las reglas 3 y 7 (advertencia bajo el umbral y patrón r
 | action | enum | no | `WATCH_ALERT` o `CREATE_PROBLEM` |
 | is_active | bool | no | |
 | auditoría | | | |
+
+Siembra de 1 política para `WARNING` (sin categoría ni servicio) con `make seed`; sus valores salen de `EVENT_THRESHOLD_DEFAULT` y `EVENT_WINDOW_DAYS_DEFAULT`.
 
 ### `event_source` (fase 4)
 Fuentes registradas, para la ingesta por webhook con clave de API.
@@ -167,20 +171,25 @@ Fuentes registradas, para la ingesta por webhook con clave de API.
 - **Único parcial** sobre `fingerprint` donde `state` no es `CLOSED`, `REJECTED` ni `CANCELLED` (un solo evento abierto por huella).
 - (`state`), (`state`, `priority`), (`service_id`, `state`), (`assigned_to_ref`, `state`), (`created_at` descendente) y (`resolution_due_at`) donde el evento está abierto.
 ### `event_occurrence` (hypertable de TimescaleDB)
-Cada llegada cruda de un evento. Permite calcular `n_eventos_similares` en una ventana T, analizar tendencias y aplicar retención.
+Cada llegada cruda de un evento. Permite calcular `n_eventos_similares` en una ventana T, analizar tendencias y aplicar retención. En PostgreSQL la migración `0013` la convierte en hypertable con chunks de 7 días por `occurred_at`; en SQLite es una tabla normal.
 
 | Campo | Tipo | Nulo | Notas |
 |---|---|---|---|
-| id | bigint | no | parte de la llave primaria |
+| id | bigint | no | identidad; parte de la llave primaria |
 | occurred_at | timestamptz | no | parte de la llave primaria y **columna de partición** |
-| event_id | FK `event` | no | `PROTECT` |
+| event_id | uuid (`event`) | no | `PROTECT` en Django; en PostgreSQL sin llave foránea en la base |
 | fingerprint | char(64) | no | |
 | source | varchar(100) | no | |
 | payload | jsonb | no | |
-| ingestion_key | varchar(100) | sí | idempotencia; único junto con `occurred_at` |
+| ingestion_key | varchar(100) | no | vacío si la fuente no la envía. Sin restricción única: la idempotencia la resuelve el registro (ver abajo) |
 | received_at | timestamptz | no | |
 
-Índices: (`fingerprint`, `occurred_at` descendente), (`event_id`, `occurred_at` descendente).
+- **Llave primaria** (`id`, `occurred_at`): TimescaleDB exige que incluya la columna de partición. El modelo de Django sigue usando `id`.
+- **Índices:** (`fingerprint`, `occurred_at` descendente), (`event_id`, `occurred_at` descendente) y (`event_id`).
+- **Sin llave foránea hacia `event` en PostgreSQL:** TimescaleDB la copiaría a cada chunk nuevo bloqueando `event`, y con registros simultáneos eso terminaba en *deadlock*. Django sigue aplicando `PROTECT`.
+- **Retención:** `EVENT_OCCURRENCE_RETENTION_DAYS` (90 días por defecto, `0` = sin límite); se cambia con `manage.py set_occurrence_retention`. Ninguna política de recurrencia puede tener una ventana T mayor.
+- **Idempotencia por `ingestion_key`:** el registro busca la clave en las ocurrencias y en `event.payload._ingestion_key`, donde queda la última clave recibida por cada evento. Las claves de ocurrencias que la retención ya borró no se reconocen.
+- Rollback, efectos al desplegar y cómo verificarlo: [Ocurrencias en TimescaleDB y retención](../README.md#ocurrencias-en-timescaledb-y-retención).
 
 ### `event_history` (antes `EventsHistory`)
 Bitácora de cambios, solo de inserción.
@@ -191,7 +200,7 @@ Bitácora de cambios, solo de inserción.
 | event_id | FK `event` | no | |
 | changed_at | timestamptz | no | |
 | change_type | enum | no | |
-| actor_type / actor_ref | enum / varchar(64) | no / sí | usuario, sistema o regla |
+| actor_type / actor_ref | enum / varchar(64) | no / sí | usuario, sistema o regla. `actor_ref` es el `sub` del JWT de Accesos en las acciones de usuario (vacío si la petición fue anónima), el código de la regla (`R1`…`R9`) o el proceso (`dedup`, `access`) |
 | from_state / to_state | enum | sí | |
 | field_name | varchar(60) | sí | |
 | old_value / new_value | jsonb | sí | |
@@ -251,14 +260,21 @@ Patrón *outbox*: el mensaje se guarda en la misma transacción que el evento y 
 
 | Campo | Tipo | Nulo | Notas |
 |---|---|---|---|
-| id | uuid PK | no | también es el `message_id` del sobre |
+| id | uuid PK | no | también es el `id` del sobre y la clave de idempotencia (`Nats-Msg-Id`, `Idempotency-Key`) |
 | aggregate_id | uuid | no | el `event.id` |
-| message_type | varchar(80) | no | |
+| message_type | varchar(80) | no | `event.state_changed`, `event.routed` |
+| version | smallint | no | versión del payload; por defecto `1` |
+| subject | varchar(120) | no | `events.state_changed`, `events.routed.<destino>` |
 | payload | jsonb | no | conforme a `contracts/messages/` |
-| status | enum | no | |
-| attempts | int | no | |
-| next_attempt_at | timestamptz | sí | |
+| occurred_at | timestamptz | no | cuándo ocurrió el hecho (el `timestamp` del sobre es cuándo se publica) |
+| correlation_id | uuid | sí | |
+| status | enum | no | `PENDING`, `PUBLISHED`, `FAILED` |
+| attempts | int | no | intentos de publicación |
+| next_attempt_at | timestamptz | no | siguiente intento (espera exponencial tras una falla permanente) |
+| last_error | text | sí | último error de publicación |
 | created_at / published_at | timestamptz | no / sí | |
+
+Índices: (`status`, `next_attempt_at`) y (`aggregate_id`, `created_at`). Migración `0004_outbox_message`. Funcionamiento, reintentos y plan B: [`outbox.md`](outbox.md).
 
 ### `processed_message`
 Idempotencia del consumidor (evita procesar dos veces un mensaje, por ejemplo los eventos de login de Accesos).
@@ -323,13 +339,14 @@ podman ps --format '{{.Names}}  {{.Status}}'                              # debe
 En `services/events/.env` descomenta o define:
 
 ```bash
-DATABASE_URL=postgresql://events:events@localhost:5441/events
+DATABASE_URL=postgresql://events:events@127.0.0.1:5441/events
 ```
 
 #### 5. Migraciones
 
 ```bash
 make migrate                                          # aplica las migraciones
+make seed                                             # valores por defecto: matriz, modificadores, SLA y umbral (manage.py seed_defaults)
 uv run python manage.py showmigrations events         # todas con [X]
 uv run python manage.py makemigrations --check --dry-run   # sigue sin cambios
 ```
@@ -411,6 +428,56 @@ podman compose -f platform/deploy/local/compose.yaml down
 | Las 9 reglas como pruebas parametrizadas | `tests/test_rules.py` (`xfail` donde falte implementación) |
 | Borrador OpenAPI y esquema del mensaje común | `contracts/events/openapi.yaml`, `contracts/messages/` (`make openapi`) |
 
+### Prioridad de eventos
+
+La prioridad (P1 a P4) se calcula al registrar un evento en `events/priority.py`, en dos pasos:
+
+1. **Base:** la matriz impacto × urgencia (`PriorityMatrix`, tabla `priority_matrix`) da la prioridad base. Si el evento no trae impacto **y** urgencia, queda sin prioridad.
+2. **Modificadores:** cada modificador activo (`PriorityModifier`, tabla `priority_modifier`) cuya condición se cumple suma `levels_delta` niveles (`+1` sube de P3 a P2; `-1` baja de P2 a P3). Los niveles se acumulan y el resultado se limita al rango P1–P4.
+
+| `condition_field` | `condition_value` | Se cumple cuando |
+|---|---|---|
+| `SERVICE_IMPORTANCE` | `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` | la importancia del servicio afectado es ese valor |
+| `EVENT_CATEGORY` | `SECURITY`, `REQUEST`, `FAILURE`, `CHANGE`, `GENERAL` | la categoría del evento es ese valor |
+| `EVENT_TYPE` | `INFORMATION`, `WARNING`, `EXCEPTION` | el tipo del evento es ese valor |
+| `OCCURRENCE_COUNT` | entero mayor que cero | `occurrence_count >= condition_value` |
+
+- **Importancia por empresa:** cada empresa tiene su propia BD, así que la importancia de cada servicio (`BusinessService.importance`), la matriz y los modificadores son propios de la empresa. Se editan desde `/admin/`.
+- **Recurrencia:** al deduplicar un evento abierto, la prioridad se recalcula con el nuevo `occurrence_count`; si cambia, se registra un `PRIORITY_CHANGE` en el historial con el valor anterior y el nuevo.
+- **Trazabilidad:** el historial guarda en `metadata.priority` la base, la prioridad final, los niveles y los códigos de los modificadores aplicados.
+- **Validación:** `levels_delta` va de `-3` a `3` y no puede ser `0`; `condition_value` debe ser válido para su `condition_field`.
+- **Detalle:** `GET /api/v1/events/{id}` devuelve `priority` junto con `service.importance`.
+
+**Valores por defecto (`make seed` o `manage.py seed_defaults`):**
+
+| Impacto \ Urgencia | `HIGH` | `MEDIUM` | `LOW` |
+|---|---|---|---|
+| `HIGH` | P1 | P2 | P3 |
+| `MEDIUM` | P2 | P3 | P4 |
+| `LOW` | P3 | P4 | P4 |
+
+| Modificador | Condición | Niveles |
+|---|---|---|
+| `servicio-critico` | `SERVICE_IMPORTANCE = CRITICAL` | `+1` |
+| `servicio-baja-importancia` | `SERVICE_IMPORTANCE = LOW` | `-1` |
+| `recurrencia-10` | `OCCURRENCE_COUNT >= 10` | `+1` |
+
+| SLA global | Respuesta | Resolución |
+|---|---|---|
+| P1 | 15 min | 240 min (4 h) |
+| P2 | 30 min | 480 min (8 h) |
+| P3 | 120 min (2 h) | 1440 min (24 h) |
+| P4 | 480 min (8 h) | 4320 min (72 h) |
+
+| Umbral de recurrencia | Tipo | Valor |
+|---|---|---|
+| Regla 3 (vigilar y alertar) | `WARNING`, sin categoría ni servicio | `EVENT_THRESHOLD_DEFAULT` veces en `EVENT_WINDOW_DAYS_DEFAULT` días (3 en 7) |
+
+- Los SLA son 24×7 (`uses_business_hours = false`) y se cuentan en minutos corridos desde `first_seen_at`.
+- La siembra es idempotente: solo crea lo que falta y no pisa la configuración de la empresa. `seed_defaults --reset` restablece las filas sembradas sin borrar las que agregó la empresa. Detalle en [`README.md`](../README.md#valores-por-defecto-de-la-empresa-seed_defaults).
+- `seed_priority` sigue disponible y siembra solo la matriz y los modificadores; `seed_defaults` lo ejecuta.
+- Pruebas: `tests/test_priority.py` (tabla de casos del cálculo, límites P1–P4, validación, siembra e integración con el registro y el detalle) y `tests/test_seed_defaults.py` (siembra completa, idempotencia y `--reset`).
+
 ### Mock del contrato OpenAPI (Prism)
 
 Los demás equipos (Frontend, Peticiones, Incidencias, Problemas y Accesos) pueden trabajar contra Eventos **sin esperar la implementación**: Prism lee `contracts/events/openapi.yaml` y responde con los ejemplos del contrato, validando además lo que recibe (401 sin token, 422 con cuerpo inválido). No usa base de datos ni el servicio Django.
@@ -465,7 +532,7 @@ curl -i -4 -X POST $B/events/7c9e6679-7425-40de-944b-e07fc1f90ae7/transitions \
 
 # El mock valida la entrada
 curl -i -4 -X POST $B/events -H "$H" -H 'Content-Type: application/json' -d '{"origin":"USER","title":"t"}'   # 422 (falta message)
-curl -i -4 $B/events                                                                                         # 401 (sin token)
+curl -i -4 $B/services                                                                                       # 401 (sin token)
 ```
 
 **Cómo elige Prism la respuesta:**
@@ -526,7 +593,7 @@ uv run python manage.py makemigrations --check --dry-run    # "No changes detect
 
 # database (PostgreSQL + TimescaleDB), from the repo root
 podman compose -f platform/deploy/local/compose.yaml up -d events-db
-# in services/events/.env:  DATABASE_URL=postgresql://events:events@localhost:5441/events
+# in services/events/.env:  DATABASE_URL=postgresql://events:events@127.0.0.1:5441/events
 
 make migrate && uv run python manage.py showmigrations events
 make run                                                    # http://localhost:8001

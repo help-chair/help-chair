@@ -1,3 +1,6 @@
+import json
+
+from django.conf import settings
 from rest_framework import serializers
 
 from ..models import (
@@ -13,6 +16,24 @@ from ..models import (
 )
 from ..models.choices import ClosureCode, Destination
 from .common import nullable_text
+from .knowledge import EventKbResponseSerializer
+
+
+def _routings(instance):
+    """Envíos del evento, del más antiguo al más reciente. Usa el prefetch si existe."""
+    return sorted(instance.routings.all(), key=lambda r: (r.created_at, r.pk))
+
+
+def _routing_entry(r):
+    return {
+        "destination": r.destination,
+        "rule_code": r.rule_code,
+        "status": r.status,
+        "remote_id": r.remote_id or None,
+        "attempts": r.attempts,
+        "last_error": r.last_error or None,
+        "sent_at": r.sent_at.isoformat() if r.sent_at else None,
+    }
 
 
 class BusinessServiceSerializer(serializers.ModelSerializer):
@@ -47,7 +68,7 @@ class BusinessServiceSerializer(serializers.ModelSerializer):
 class EventCreateSerializer(serializers.Serializer):
     origin = serializers.ChoiceField(choices=EventOrigin.choices, required=True)
     title = serializers.CharField(min_length=1, max_length=200)
-    message = serializers.CharField(min_length=1)
+    message = serializers.CharField(min_length=1, max_length=settings.EVENT_MESSAGE_MAX_LENGTH)
     event_type = serializers.ChoiceField(choices=EventType.choices, required=False)
     category = serializers.ChoiceField(choices=EventCategory.choices, required=False)
     service_code = serializers.SlugRelatedField(
@@ -70,6 +91,14 @@ class EventCreateSerializer(serializers.Serializer):
     payload = serializers.DictField(default=dict)
     occurred_at = serializers.DateTimeField(required=False)
     ingestion_key = serializers.CharField(max_length=100, min_length=1, required=False)
+
+    def validate_payload(self, value):
+        payload_size = len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+        if payload_size > settings.EVENT_PAYLOAD_MAX_BYTES:
+            raise serializers.ValidationError(
+                f"No puede superar {settings.EVENT_PAYLOAD_MAX_BYTES} bytes."
+            )
+        return value
 
 
 class EventReadSerializer(serializers.ModelSerializer):
@@ -99,6 +128,7 @@ class EventReadSerializer(serializers.ModelSerializer):
     state_reason = serializers.CharField(read_only=True, allow_null=True, required=False)
     fingerprint = serializers.CharField(min_length=64, max_length=64, read_only=True)
     occurrence_count = serializers.IntegerField(min_value=1, read_only=True)
+    kb_response = EventKbResponseSerializer(read_only=True, required=False)
 
     class Meta:
         model = Event
@@ -131,6 +161,7 @@ class EventReadSerializer(serializers.ModelSerializer):
             "closed_at",
             "closure_code",
             "state_reason",
+            "kb_response",
             "created_at",
             "updated_at",
         ]
@@ -150,6 +181,8 @@ class EventReadSerializer(serializers.ModelSerializer):
         data["assigned_group_ref"] = nullable_text(instance.assigned_group_ref)
         data["closure_code"] = nullable_text(instance.closure_code)
         data["state_reason"] = nullable_text(instance.state_reason)
+        if data.get("kb_response") is None:
+            data.pop("kb_response", None)
         return data
 
 
@@ -188,7 +221,8 @@ class EventListItemSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data["service_code"] = instance.service.code if instance.service else None
-        data["destination"] = None
+        routings = _routings(instance)
+        data["destination"] = routings[-1].destination if routings else None
         data["assigned_to_ref"] = nullable_text(instance.assigned_to_ref)
         data["priority"] = nullable_text(instance.priority)
         return data
@@ -208,12 +242,9 @@ class EventDetailSerializer(EventReadSerializer):
     class Meta(EventReadSerializer.Meta):
         fields = [*EventReadSerializer.Meta.fields, "service", "routing"]
 
-    def get_routing(self, obj):
-        return []
-
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data["routing"] = []
+        data["routing"] = [_routing_entry(r) for r in _routings(instance)]
         if instance.service is None:
             data.pop("service", None)
         return data

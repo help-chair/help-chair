@@ -122,8 +122,35 @@ class RecurrenceAction(models.TextChoices):
     CREATE_PROBLEM = "CREATE_PROBLEM", "Crear problema"
 
 
+class OutboxStatus(models.TextChoices):
+    PENDING = "PENDING", "Pendiente"
+    PUBLISHED = "PUBLISHED", "Publicado"
+    FAILED = "FAILED", "Fallido"
+
+
 class ModifierField(models.TextChoices):
     SERVICE_IMPORTANCE = "SERVICE_IMPORTANCE", "Importancia del servicio"
     EVENT_CATEGORY = "EVENT_CATEGORY", "Categoría del evento"
     EVENT_TYPE = "EVENT_TYPE", "Tipo de evento"
     OCCURRENCE_COUNT = "OCCURRENCE_COUNT", "Ocurrencias (mínimo)"
+
+
+class MatchKind(models.TextChoices):
+    """Como se asocio una ocurrencia a su evento"""
+
+    NEW = "NEW", "Evento Nuevo"
+    EXACT = "EXACT", "Misma huella"
+    FUZZY = "FUZZY", "Similitud"
+
+
+class RoutingStatus(models.TextChoices):
+    SENT = "SENT", "Enviado"
+    PENDING = "PENDING", "Pendiente"
+    TRIAGE = "TRIAGE", "Triage manual"
+
+
+class KbResponseStatus(models.TextChoices):
+    AWAITING_FEEDBACK = "AWAITING_FEEDBACK", "Esperando la encuesta"
+    RESOLVED = "RESOLVED", "Me sirvió"
+    NOT_RESOLVED = "NOT_RESOLVED", "No me sirvió"
+    EXPIRED = "EXPIRED", "Encuesta vencida"

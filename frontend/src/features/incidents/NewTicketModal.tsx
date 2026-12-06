@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Mail, Phone, Ticket as TicketIcon, type LucideIcon } from 'lucide-react'
+import { Info, Mail, Phone, Ticket as TicketIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/form'
 import { Modal } from '@/components/ui/modal'
@@ -11,15 +11,17 @@ import {
   TONE_DOT,
   URGENCY_OPTIONS,
   findOption,
+  prioridadCalculada,
   type Option,
 } from './data'
 import { EvidenceDropzone } from './EvidenceDropzone'
-import type { Channel, Impact, NewTicketInput, Priority, Urgency } from './types'
+import type { Channel, Impact, NewTicketInput, Urgency } from './types'
 
 interface NewTicketModalProps {
   open: boolean
   onClose: () => void
-  onCreate: (input: NewTicketInput) => void
+  /** Registra el caso en el servicio; devuelve el mensaje de error o `null` si salió bien. */
+  onCreate: (input: NewTicketInput) => Promise<string | null>
 }
 
 const MIN_DESCRIPTION_LENGTH = 10
@@ -55,19 +57,23 @@ function NewTicketForm({
   onCreate,
 }: {
   onCancel: () => void
-  onCreate: (input: NewTicketInput) => void
+  onCreate: (input: NewTicketInput) => Promise<string | null>
 }) {
   const [requesterId, setRequesterId] = useState('')
   const [requesterName, setRequesterName] = useState('')
   const [channel, setChannel] = useState<Channel>('email')
   const [description, setDescription] = useState('')
+  const [affectedService, setAffectedService] = useState('')
   // Arrancan en el punto medio para no marcar todo como urgente por accidente.
   const [urgency, setUrgency] = useState<Urgency>('media')
-  const [priority, setPriority] = useState<Priority>('media')
   const [impact, setImpact] = useState<Impact>('medio')
+  // Vista previa: el servicio vuelve a calcular la prioridad con la misma matriz al registrar.
+  const prioridad = findOption(PRIORITY_OPTIONS, prioridadCalculada(impact, urgency))
   const [evidence, setEvidence] = useState<File | null>(null)
   const [errors, setErrors] = useState<Errors>({})
   const [submitAttempts, setSubmitAttempts] = useState(0)
+  const [sending, setSending] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
 
   // Tras un envío con errores, lleva el foco al primer campo inválido.
@@ -98,24 +104,32 @@ function NewTicketForm({
     return found
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (sending) return
     const found = validate()
     setErrors(found)
+    setSubmitError(null)
     if (Object.keys(found).length > 0) {
       setSubmitAttempts((count) => count + 1)
       return
     }
-    onCreate({
+    setSending(true)
+    const error = await onCreate({
       requesterId: requesterId.trim().toUpperCase(),
       requesterName: requesterName.trim(),
       channel,
       description: description.trim(),
       urgency,
-      priority,
       impact,
+      affectedService: affectedService.trim() || undefined,
       evidenceName: evidence?.name,
     })
+    // Si salió bien, el modal se cierra; si no, se conserva lo capturado y se muestra el motivo.
+    if (error) {
+      setSubmitError(error)
+      setSending(false)
+    }
   }
 
   return (
@@ -205,25 +219,26 @@ function NewTicketForm({
           />
         </Field>
 
+        <Field
+          label="Servicio afectado (opcional)"
+          htmlFor="ticket-affected-service"
+          hint="ID del servicio del catálogo, p. ej. correo o vpn."
+        >
+          <Input
+            id="ticket-affected-service"
+            maxLength={100}
+            autoComplete="off"
+            value={affectedService}
+            aria-describedby="ticket-affected-service-description"
+            onChange={(event) => setAffectedService(event.target.value)}
+          />
+        </Field>
+
         <section aria-labelledby="ticket-categorizacion" className="space-y-3">
           <h3 id="ticket-categorizacion" className="text-sm font-semibold text-slate-800">
             Categorización
           </h3>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <ToneSelect
-              id="ticket-urgency"
-              label="Urgencia"
-              options={URGENCY_OPTIONS}
-              value={urgency}
-              onChange={setUrgency}
-            />
-            <ToneSelect
-              id="ticket-priority"
-              label="Prioridad"
-              options={PRIORITY_OPTIONS}
-              value={priority}
-              onChange={setPriority}
-            />
             <ToneSelect
               id="ticket-impact"
               label="Impacto"
@@ -231,7 +246,36 @@ function NewTicketForm({
               value={impact}
               onChange={setImpact}
             />
+            <ToneSelect
+              id="ticket-urgency"
+              label="Urgencia"
+              options={URGENCY_OPTIONS}
+              value={urgency}
+              onChange={setUrgency}
+            />
+            <div className="space-y-1.5">
+              <p id="ticket-priority-label" className="text-sm font-medium text-slate-700">
+                Prioridad
+              </p>
+              {/* <output> anuncia el cambio cuando se mueven el impacto o la urgencia. */}
+              <output
+                id="ticket-priority"
+                aria-labelledby="ticket-priority-label"
+                aria-describedby="ticket-priority-hint"
+                className="flex h-10 items-center gap-2 rounded-lg border border-border bg-surface-muted px-3 text-sm font-medium text-slate-800"
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn('h-2 w-2 rounded-full', TONE_DOT[prioridad.variant])}
+                />
+                {prioridad.label}
+              </output>
+            </div>
           </div>
+          <p id="ticket-priority-hint" className="text-xs text-slate-600">
+            La prioridad no se elige: el servicio de Incidencias la calcula con la matriz ITIL
+            impacto × urgencia.
+          </p>
         </section>
 
         <EvidenceDropzone
@@ -243,13 +287,29 @@ function NewTicketForm({
             setErrors((current) => ({ ...current, evidence: error }))
           }}
         />
+
+        <p className="flex items-start gap-2 text-xs text-slate-600">
+          <Info size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
+          El canal, el nombre del solicitante y la evidencia todavía no se guardan en el servicio de
+          Incidencias: solo se ven durante esta sesión.
+        </p>
       </div>
 
+      {submitError && (
+        <p
+          role="alert"
+          className="mx-5 mb-0 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+        >
+          No se pudo registrar el incidente: {submitError}
+        </p>
+      )}
       <div className="flex flex-col-reverse gap-3 border-t border-border/50 p-5 sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancelar
         </Button>
-        <Button type="submit">Crear ticket</Button>
+        <Button type="submit" disabled={sending}>
+          {sending ? 'Registrando…' : 'Crear ticket'}
+        </Button>
       </div>
     </form>
   )

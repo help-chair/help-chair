@@ -22,9 +22,9 @@ CASOS_POR_REGLA = [
         id="regla1-informativo-de-sistema-solo-registro",
     ),
     pytest.param(
-        evt(Origin.USER, EventType.EXCEPTION, kb_solution_author="autor_kb"),
+        evt(Origin.USER, EventType.EXCEPTION, kb_solution_author="autor_kb", easy_difficulty=True),
         Decision(2, Destination.SOLUTION_AUTHOR, EventType.INFORMATIVE),
-        id="regla2-usuario-con-solucion-en-kb",
+        id="regla2-usuario-con-solucion-facil-en-kb",
     ),
     pytest.param(
         evt(Origin.SYSTEM, EventType.WARNING, repetitions=1, threshold=3),
@@ -92,6 +92,7 @@ CASOS_DE_BORDE = [
             EventType.EXCEPTION,
             category=Category.SECURITY,
             kb_solution_author="autor_kb",
+            easy_difficulty=True,
         ),
         Decision(4, Destination.ACCESS, EventType.WARNING),
         id="borde-seguridad-con-kb-gana-regla4",
@@ -107,9 +108,32 @@ CASOS_DE_BORDE = [
             EventType.EXCEPTION,
             category=Category.FAILURE,
             kb_solution_author="autor_kb",
+            easy_difficulty=True,
         ),
         Decision(2, Destination.SOLUTION_AUTHOR, EventType.INFORMATIVE),
         id="borde-falla-de-usuario-con-kb-autoservicio-primero",
+    ),
+    pytest.param(
+        evt(
+            Origin.USER,
+            EventType.EXCEPTION,
+            category=Category.FAILURE,
+            kb_solution_author="autor_kb",
+        ),
+        Decision(6, Destination.INCIDENT, EventType.EXCEPTION),
+        id="borde-falla-de-usuario-con-kb-dificil-va-a-incidencias",
+    ),
+    pytest.param(
+        evt(Origin.USER, EventType.EXCEPTION, kb_solution_author="autor_kb"),
+        Decision(9, Destination.MANUAL_TRIAGE, EventType.EXCEPTION),
+        id="borde-solucion-en-kb-sin-dificultad-facil-no-es-regla2",
+    ),
+    pytest.param(
+        evt(
+            Origin.SYSTEM, EventType.EXCEPTION, kb_solution_author="autor_kb", easy_difficulty=True
+        ),
+        Decision(9, Destination.MANUAL_TRIAGE, EventType.EXCEPTION),
+        id="borde-evento-de-sistema-con-kb-no-es-regla2",
     ),
     pytest.param(
         evt(Origin.USER, EventType.INFORMATIVE),
@@ -137,6 +161,28 @@ def test_regla_de_destino(event, expected):
 @pytest.mark.parametrize("event, expected", CASOS_DE_BORDE)
 def test_casos_de_borde(event, expected):
     assert evaluate(event) == expected
+
+
+def test_regla4_conserva_excepcion_de_seguridad_de_accesos():
+    event = evt(
+        Origin.SYSTEM,
+        EventType.EXCEPTION,
+        category=Category.SECURITY,
+        security_exception=True,
+    )
+
+    assert evaluate(event) == Decision(4, Destination.ACCESS, EventType.EXCEPTION)
+
+
+def test_informativo_de_seguridad_no_se_reclasifica_por_regla4():
+    event = evt(
+        Origin.SYSTEM,
+        EventType.INFORMATIVE,
+        category=Category.SECURITY,
+        requires_action=False,
+    )
+
+    assert evaluate(event) == Decision(1, Destination.LOG, EventType.INFORMATIVE)
 
 
 def test_hay_al_menos_un_caso_por_cada_regla():

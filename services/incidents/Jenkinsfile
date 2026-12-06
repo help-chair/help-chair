@@ -1,6 +1,6 @@
-// CI de incidents. Adaptacion: platform/templates/README-jenkins.md.
+// CI de incidents. Adaptación: platform/templates/README-jenkins.md.
 pipeline {
-  // Plataforma debe asignar nodos Linux con las herramientas documentadas.
+  // Plataforma asigna un agente Linux con las herramientas documentadas.
   agent any
 
   options {
@@ -18,19 +18,15 @@ pipeline {
     )
   }
 
-  environment {
-    CONTAINER = "${env.CI_CONTAINER ?: 'podman'}"
-    UV_LOCKED = 'true'
-    // uv puede obtener Python 3.12 segun la politica del agente.
-    DEBUG = 'false'
-    SECRET_KEY = 'jenkins-ci-only-not-for-deploy'
-    DATABASE_URL = "${env.CI_DATABASE_URL ?: 'sqlite:///:memory:'}"
-  }
-
   stages {
     stage('Checkout') {
       steps {
         checkout scm
+        script {
+          if (env.TAG_NAME) {
+            sh 'git fetch origin main:refs/remotes/origin/main --tags'
+          }
+        }
       }
     }
 
@@ -38,7 +34,8 @@ pipeline {
       when {
         anyOf {
           changeset pattern: 'services/incidents/**', comparator: 'GLOB', caseSensitive: true
-          // El primer build del job puede no tener changelog.
+          changeset pattern: 'platform/templates/ci/**', comparator: 'GLOB', caseSensitive: true
+          buildingTag()
           expression { currentBuild.number == 1 }
           expression { params.FORCE_CI == true }
         }
@@ -47,35 +44,51 @@ pipeline {
       stages {
         stage('Lint') {
           steps {
-            dir('services/incidents') {
-              sh 'make lint'
-            }
+            sh 'python3 platform/templates/ci/checks.py incidents lint'
           }
         }
 
         stage('Test') {
           steps {
-            dir('services/incidents') {
-              sh 'make test'
+            sh 'python3 platform/templates/ci/checks.py incidents test'
+          }
+          post {
+            always {
+              archiveArtifacts artifacts: '.ci-reports/incidents/coverage.txt', allowEmptyArchive: true
             }
           }
         }
 
         stage('Build') {
-          steps {
-            dir('services/incidents') {
-              sh 'make build TAG="$GIT_COMMIT"'
+          when {
+            allOf {
+              not { changeRequest() }
+              expression {
+                sh(returnStdout: true, script: 'python3 platform/templates/ci/revisions.py incidents').trim() == 'true'
+              }
             }
+          }
+          steps {
+            sh 'python3 platform/templates/ci/publish.py incidents build'
           }
         }
 
-        stage('Publish') {
+        stage('Push') {
           when {
-            expression { return env.GHCR_USERNAME != null && env.GHCR_TOKEN != null }
+            allOf {
+              not { changeRequest() }
+              expression {
+                sh(returnStdout: true, script: 'python3 platform/templates/ci/revisions.py incidents').trim() == 'true'
+              }
+            }
           }
           steps {
-            dir('services/incidents') {
-              sh 'make publish TAG="$GIT_COMMIT"'
+            withCredentials([usernamePassword(
+              credentialsId: 'ghcr-push',
+              usernameVariable: 'GHCR_USER',
+              passwordVariable: 'GHCR_TOKEN'
+            )]) {
+              sh 'python3 platform/templates/ci/publish.py incidents push'
             }
           }
         }

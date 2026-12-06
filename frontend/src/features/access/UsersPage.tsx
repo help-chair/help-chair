@@ -9,20 +9,22 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react'
-import { inviteUser, listRoles, listUsers, unlockUser, updateUser } from '@/api/access'
-import { ApiError } from '@/api/client'
+import {
+  inviteUser,
+  listDepartments,
+  listRoles,
+  listUsers,
+  unlockUser,
+  updateUser,
+} from '@/api/access'
+import { ApiError, mensajeDeError } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, Input, Select } from '@/components/ui/form'
-import {
-  ROLES_SIMULADOS,
-  conRespaldo,
-  filtrarSimulados,
-  invitacionSimulada,
-} from './data'
+import { ESCRITORIO, useMediaQuery } from '@/lib/useMediaQuery'
 import { NOMBRE_ROL } from './roles'
-import type { EstadoUsuario, Rol, RolId, Usuario, UsuarioActual } from './types'
+import type { Departamento, EstadoUsuario, Rol, RolId, Usuario, UsuarioActual } from './types'
 
 interface UsersPageProps {
   /** Usuario de la sesión; sus permisos deciden qué acciones se muestran. */
@@ -53,15 +55,15 @@ function fechaCorta(valor?: string | null): string {
 
 /** Vista de Gestión de Accesos dentro del Service Desk: usuarios, roles RBAC y bloqueos. */
 export function UsersPage({ usuario }: UsersPageProps) {
+  const esEscritorio = useMediaQuery(ESCRITORIO)
   const puedeAdministrar = usuario.permisos.includes('usuarios:administrar')
 
   const [usuarios, setUsuarios] = useState<Usuario[]>([])
   const [roles, setRoles] = useState<Rol[]>([])
+  const [departamentos, setDepartamentos] = useState<Departamento[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
-  /** true cuando lo que se ve viene del respaldo simulado y no del microservicio. */
-  const [simulado, setSimulado] = useState(false)
 
   const [buscar, setBuscar] = useState('')
   const [filtroRol, setFiltroRol] = useState<RolId | ''>('')
@@ -70,6 +72,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
     nombre: '',
     correo: '',
     rol: 'usuario_final' as RolId,
+    departamento: '',
   })
   const [errorInvitacion, setErrorInvitacion] = useState('')
 
@@ -78,24 +81,19 @@ export function UsersPage({ usuario }: UsersPageProps) {
     setError(null)
     const filtros = { buscar: buscar.trim() || undefined, rol: filtroRol || undefined }
     try {
-      const [respuestaUsuarios, respuestaRoles] = await Promise.all([
-        conRespaldo(
-          () => listUsers(filtros),
-          () => ({ resultados: filtrarSimulados(filtros) }),
-        ),
-        conRespaldo(
-          () => listRoles(),
-          () => ({ resultados: ROLES_SIMULADOS }),
-        ),
+      const [respuestaUsuarios, respuestaRoles, respuestaDepartamentos] = await Promise.all([
+        listUsers(filtros),
+        listRoles(),
+        listDepartments(),
       ])
-      setUsuarios(respuestaUsuarios.datos.resultados)
-      setRoles(respuestaRoles.datos.resultados)
-      setSimulado(respuestaUsuarios.simulado)
+      setUsuarios(respuestaUsuarios.resultados)
+      setRoles(respuestaRoles.resultados)
+      setDepartamentos(respuestaDepartamentos.resultados)
     } catch (e) {
       setError(
         e instanceof ApiError && e.status === 403
           ? 'Tu rol no puede consultar el directorio de usuarios.'
-          : 'No se pudo cargar el directorio. Revisa que el microservicio de Accesos esté arriba.',
+          : `No se pudo cargar el directorio. ${mensajeDeError(e, 'Inténtalo de nuevo en un momento.')}`,
       )
     } finally {
       setCargando(false)
@@ -111,23 +109,15 @@ export function UsersPage({ usuario }: UsersPageProps) {
     return roles.find((rol) => rol.id === id)?.nombre ?? NOMBRE_ROL[id]
   }
 
-  async function accion(
-    trabajo: () => Promise<Usuario>,
-    respaldo: () => Usuario,
-    mensaje: (u: Usuario) => string,
-  ) {
+  async function accion(trabajo: () => Promise<Usuario>, mensaje: (u: Usuario) => string) {
     setAviso(null)
     try {
-      const { datos: actualizado } = await conRespaldo(trabajo, respaldo)
-      setUsuarios((actuales) =>
-        actuales.map((u) => (u.id === actualizado.id ? actualizado : u)),
-      )
+      const actualizado = await trabajo()
+      setUsuarios((actuales) => actuales.map((u) => (u.id === actualizado.id ? actualizado : u)))
       setAviso(mensaje(actualizado))
     } catch (e) {
       setError(
-        e instanceof ApiError
-          ? e.message
-          : 'No se pudo completar la acción. Inténtalo de nuevo.',
+        e instanceof ApiError ? e.message : 'No se pudo completar la acción. Inténtalo de nuevo.',
       )
     }
   }
@@ -143,20 +133,23 @@ export function UsersPage({ usuario }: UsersPageProps) {
       return
     }
     setErrorInvitacion('')
-    const datosInvitacion = { ...invitacion, correo, nombre: invitacion.nombre.trim() }
+    const datosInvitacion = {
+      nombre: invitacion.nombre.trim(),
+      correo,
+      rol: invitacion.rol,
+      // El contrato lo deja opcional: sin departamento elegido, no se manda el campo.
+      ...(invitacion.departamento ? { departamento: invitacion.departamento } : {}),
+    }
     try {
-      const { datos: nuevo } = await conRespaldo(
-        () => inviteUser(datosInvitacion),
-        () => invitacionSimulada(datosInvitacion),
-      )
+      const nuevo = await inviteUser(datosInvitacion)
       setUsuarios((actuales) => [...actuales, nuevo])
-      setInvitacion({ nombre: '', correo: '', rol: 'usuario_final' })
+      setInvitacion({ nombre: '', correo: '', rol: 'usuario_final', departamento: '' })
       setAviso(`Invitación enviada a ${correo}.`)
     } catch (e) {
       setErrorInvitacion(
         e instanceof ApiError && e.status === 409
           ? 'Ese correo ya tiene cuenta en la empresa.'
-          : 'No se pudo enviar la invitación.',
+          : mensajeDeError(e, 'No se pudo enviar la invitación.'),
       )
     }
   }
@@ -174,21 +167,13 @@ export function UsersPage({ usuario }: UsersPageProps) {
               Gestión de Accesos (Access Management)
             </h3>
           </div>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">
-            Práctica ITIL v4 de Seguridad de la Información: quién entra al Service Desk, con
-            qué rol y con qué permisos. Cada cambio publica un evento de seguridad hacia Eventos.
+          <p className="mt-1 max-w-3xl text-sm text-slate-600">
+            Práctica ITIL v4 de Seguridad de la Información: quién entra al Service Desk, con qué
+            rol y con qué permisos. Cada cambio publica un evento de seguridad hacia Eventos.
           </p>
         </div>
         <Badge variant="info">Equipo 2</Badge>
       </div>
-
-      {simulado && (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          <strong>Datos simulados.</strong> El microservicio de Accesos todavía no responde, así
-          que la vista usa el respaldo local. Para probar contra el contrato real:{' '}
-          <code className="font-mono">npm run mock:access</code>.
-        </p>
-      )}
 
       {error && (
         <p
@@ -212,11 +197,11 @@ export function UsersPage({ usuario }: UsersPageProps) {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           {roles.map((rol) => (
             <Card key={rol.id} className="p-5">
-              <p className="text-xs font-semibold uppercase text-slate-500">{rol.nombre}</p>
+              <p className="text-xs font-semibold uppercase text-slate-600">{rol.nombre}</p>
               <p className="mt-1 text-2xl font-bold text-slate-800">
                 {usuarios.filter((u) => u.rol === rol.id).length}
               </p>
-              {rol.descripcion && <p className="mt-2 text-xs text-slate-500">{rol.descripcion}</p>}
+              {rol.descripcion && <p className="mt-2 text-xs text-slate-600">{rol.descripcion}</p>}
             </Card>
           ))}
         </div>
@@ -231,7 +216,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
               Se crea la cuenta sin contraseña y se envía el enlace de activación por correo.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto_auto_auto] sm:items-end">
             <Field label="Nombre" htmlFor="invitar-nombre">
               <Input
                 id="invitar-nombre"
@@ -266,6 +251,22 @@ export function UsersPage({ usuario }: UsersPageProps) {
                 {roles.map((rol) => (
                   <option key={rol.id} value={rol.id}>
                     {rol.nombre}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Departamento" htmlFor="invitar-departamento">
+              <Select
+                id="invitar-departamento"
+                value={invitacion.departamento}
+                onChange={(event) =>
+                  setInvitacion((actual) => ({ ...actual, departamento: event.target.value }))
+                }
+              >
+                <option value="">Sin asignar</option>
+                {departamentos.map((departamento) => (
+                  <option key={departamento.id} value={departamento.nombre}>
+                    {departamento.nombre}
                   </option>
                 ))}
               </Select>
@@ -323,19 +324,19 @@ export function UsersPage({ usuario }: UsersPageProps) {
         </CardHeader>
 
         {cargando ? (
-          <p className="p-8 text-center text-sm text-slate-500">Cargando usuarios…</p>
+          <p role="status" aria-live="polite" className="p-8 text-center text-sm text-slate-600">
+            Cargando usuarios…
+          </p>
         ) : usuarios.length === 0 ? (
           <div className="p-10 text-center">
-            <KeyRound size={24} aria-hidden="true" className="mx-auto mb-2 text-slate-300" />
-            <p className="text-sm text-slate-500">
-              No hay usuarios que coincidan con la búsqueda.
-            </p>
+            <KeyRound size={24} aria-hidden="true" className="mx-auto mb-2 text-slate-400" />
+            <p className="text-sm text-slate-600">No hay usuarios que coincidan con la búsqueda.</p>
           </div>
-        ) : (
+        ) : esEscritorio ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[780px] text-left text-sm">
               <caption className="sr-only">Usuarios, roles y estado de su cuenta</caption>
-              <thead className="border-b border-border bg-slate-50 text-xs uppercase text-slate-500">
+              <thead className="border-b border-border bg-slate-50 text-xs uppercase text-slate-600">
                 <tr>
                   <th scope="col" className="px-6 py-3 font-semibold">
                     Usuario
@@ -367,9 +368,36 @@ export function UsersPage({ usuario }: UsersPageProps) {
                     <tr key={fila.id} className="transition-colors hover:bg-slate-50">
                       <td className="px-6 py-4">
                         <p className="font-medium text-slate-800">{fila.nombre}</p>
-                        <p className="text-xs text-slate-500">{fila.correo}</p>
+                        <p className="text-xs text-slate-600">{fila.correo}</p>
                       </td>
-                      <td className="px-6 py-4 text-slate-600">{fila.departamento ?? '—'}</td>
+                      <td className="px-6 py-4 text-slate-600">
+                        {puedeAdministrar && departamentos.length > 0 ? (
+                          <Select
+                            aria-label={`Departamento de ${fila.nombre}`}
+                            className="h-9 w-40"
+                            value={fila.departamento ?? ''}
+                            onChange={(event) => {
+                              const elegido = event.target.value
+                              void accion(
+                                () => updateUser(fila.id, { departamento: elegido || null }),
+                                (u) =>
+                                  u.departamento
+                                    ? `${u.nombre} quedó en ${u.departamento}.`
+                                    : `${u.nombre} quedó sin departamento.`,
+                              )
+                            }}
+                          >
+                            <option value="">Sin asignar</option>
+                            {departamentos.map((departamento) => (
+                              <option key={departamento.id} value={departamento.nombre}>
+                                {departamento.nombre}
+                              </option>
+                            ))}
+                          </Select>
+                        ) : (
+                          (fila.departamento ?? '—')
+                        )}
+                      </td>
                       <td className="px-6 py-4">
                         {puedeAdministrar && !esYo ? (
                           <Select
@@ -380,7 +408,6 @@ export function UsersPage({ usuario }: UsersPageProps) {
                               const rol = event.target.value as RolId
                               void accion(
                                 () => updateUser(fila.id, { rol }),
-                                () => ({ ...fila, rol }),
                                 (u) => `${u.nombre} ahora es ${nombreRol(u.rol)}.`,
                               )
                             }}
@@ -398,13 +425,13 @@ export function UsersPage({ usuario }: UsersPageProps) {
                       <td className="px-6 py-4">
                         <Badge variant={estado.variant}>{estado.label}</Badge>
                       </td>
-                      <td className="px-6 py-4 text-xs text-slate-500">
+                      <td className="px-6 py-4 text-xs text-slate-600">
                         {fechaCorta(fila.ultimo_acceso)}
                       </td>
                       {puedeAdministrar && (
                         <td className="px-6 py-4">
                           {esYo ? (
-                            <span className="text-xs text-slate-400">Tu cuenta</span>
+                            <span className="text-xs text-slate-600">Tu cuenta</span>
                           ) : fila.estado === 'bloqueado' ? (
                             <Button
                               variant="outline"
@@ -412,7 +439,6 @@ export function UsersPage({ usuario }: UsersPageProps) {
                               onClick={() =>
                                 void accion(
                                   () => unlockUser(fila.id),
-                                  () => ({ ...fila, estado: 'activo' }),
                                   (u) => `Cuenta de ${u.nombre} reactivada.`,
                                 )
                               }
@@ -427,7 +453,6 @@ export function UsersPage({ usuario }: UsersPageProps) {
                               onClick={() =>
                                 void accion(
                                   () => updateUser(fila.id, { estado: 'activo' }),
-                                  () => ({ ...fila, estado: 'activo' }),
                                   (u) => `Cuenta de ${u.nombre} reactivada.`,
                                 )
                               }
@@ -442,7 +467,6 @@ export function UsersPage({ usuario }: UsersPageProps) {
                               onClick={() =>
                                 void accion(
                                   () => updateUser(fila.id, { estado: 'suspendido' }),
-                                  () => ({ ...fila, estado: 'suspendido' }),
                                   (u) => `Cuenta de ${u.nombre} suspendida.`,
                                 )
                               }
@@ -463,6 +487,138 @@ export function UsersPage({ usuario }: UsersPageProps) {
               </tbody>
             </table>
           </div>
+        ) : (
+          <ul
+            aria-label="Usuarios, roles y estado de su cuenta"
+            className="divide-y divide-slate-100 border-t border-border"
+          >
+            {usuarios.map((fila) => {
+              const estado = ESTADO_BADGE[fila.estado]
+              const esYo = fila.id === usuario.id
+              return (
+                <li key={fila.id} className="space-y-3 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900">{fila.nombre}</p>
+                      <p className="truncate text-xs text-slate-600">{fila.correo}</p>
+                    </div>
+                    <Badge variant={estado.variant}>{estado.label}</Badge>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      {puedeAdministrar && departamentos.length > 0 ? (
+                        <Select
+                          aria-label={`Departamento de ${fila.nombre}`}
+                          className="h-9 w-full"
+                          value={fila.departamento ?? ''}
+                          onChange={(event) => {
+                            const elegido = event.target.value
+                            void accion(
+                              () => updateUser(fila.id, { departamento: elegido || null }),
+                              (u) =>
+                                u.departamento
+                                  ? `${u.nombre} quedó en ${u.departamento}.`
+                                  : `${u.nombre} quedó sin departamento.`,
+                            )
+                          }}
+                        >
+                          <option value="">Sin asignar</option>
+                          {departamentos.map((departamento) => (
+                            <option key={departamento.id} value={departamento.nombre}>
+                              {departamento.nombre}
+                            </option>
+                          ))}
+                        </Select>
+                      ) : (
+                        <p className="text-xs text-slate-600">
+                          Departamento: {fila.departamento ?? '—'}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      {puedeAdministrar && !esYo ? (
+                        <Select
+                          aria-label={`Rol de ${fila.nombre}`}
+                          className="h-9 w-full"
+                          value={fila.rol}
+                          onChange={(event) => {
+                            const rol = event.target.value as RolId
+                            void accion(
+                              () => updateUser(fila.id, { rol }),
+                              (u) => `${u.nombre} ahora es ${nombreRol(u.rol)}.`,
+                            )
+                          }}
+                        >
+                          {roles.map((rol) => (
+                            <option key={rol.id} value={rol.id}>
+                              {rol.nombre}
+                            </option>
+                          ))}
+                        </Select>
+                      ) : (
+                        <Badge variant="default">{nombreRol(fila.rol)}</Badge>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-xs text-slate-600">
+                      Último acceso: {fechaCorta(fila.ultimo_acceso)}
+                    </span>
+                    {puedeAdministrar &&
+                      (esYo ? (
+                        <span className="text-xs text-slate-600">Tu cuenta</span>
+                      ) : fila.estado === 'bloqueado' ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            void accion(
+                              () => unlockUser(fila.id),
+                              (u) => `Cuenta de ${u.nombre} reactivada.`,
+                            )
+                          }
+                        >
+                          <Unlock size={16} aria-hidden="true" />
+                          Desbloquear
+                        </Button>
+                      ) : fila.estado === 'suspendido' ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            void accion(
+                              () => updateUser(fila.id, { estado: 'activo' }),
+                              (u) => `Cuenta de ${u.nombre} reactivada.`,
+                            )
+                          }
+                        >
+                          <UserCheck size={16} aria-hidden="true" />
+                          Reactivar
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            void accion(
+                              () => updateUser(fila.id, { estado: 'suspendido' }),
+                              (u) => `Cuenta de ${u.nombre} suspendida.`,
+                            )
+                          }
+                        >
+                          {fila.estado === 'invitado' ? (
+                            <UserX size={16} aria-hidden="true" />
+                          ) : (
+                            <Lock size={16} aria-hidden="true" />
+                          )}
+                          Suspender
+                        </Button>
+                      ))}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
         )}
       </Card>
     </div>

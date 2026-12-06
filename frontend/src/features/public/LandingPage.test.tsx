@@ -2,10 +2,11 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import PublicSite from './PublicSite'
 
-function mockAvailability(disponible: boolean, motivo?: string) {
+/** Respuesta de `GET /subdomains/{subdomain}/availability` (contracts/gateway). */
+function mockAvailability(available: boolean, reason?: 'occupied' | 'reserved' | 'invalid') {
   return vi
     .spyOn(globalThis, 'fetch')
-    .mockResolvedValue(new Response(JSON.stringify({ disponible, motivo }), { status: 200 }))
+    .mockResolvedValue(new Response(JSON.stringify({ available, reason }), { status: 200 }))
 }
 
 afterEach(() => {
@@ -49,7 +50,7 @@ describe('Página principal', () => {
   })
 
   it('no avanza si el subdominio ya está ocupado', async () => {
-    mockAvailability(false, 'ocupado')
+    mockAvailability(false, 'occupied')
     const user = userEvent.setup()
     render(<PublicSite path="/" />)
 
@@ -63,6 +64,6 @@ describe('Página principal', () => {
     mockAvailability(true)
     window.history.pushState({}, '', '/registro?subdominio=acme')
     render(<PublicSite path="/registro" />)
-    expect(screen.getByLabelText('Subdominio')).toHaveValue('acme')
+    expect(screen.getByLabelText(/^subdominio/i)).toHaveValue('acme')
   })
 })

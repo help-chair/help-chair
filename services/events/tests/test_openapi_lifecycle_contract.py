@@ -15,10 +15,18 @@ API_PREFIX = "/api/v1"
 
 # (ruta del contrato, método) -> (operationId, códigos de respuesta que debe documentar)
 OPERATIONS = {
-    ("/events/{id}", "patch"): ("updateEvent", {"200", "404", "409", "422"}),
+    ("/events/{id}", "patch"): ("updateEvent", {"200", "401", "403", "404", "409", "422"}),
     ("/events/{id}/transitions", "get"): ("listAllowedTransitions", {"200", "404"}),
-    ("/events/{id}/transitions", "post"): ("transitionEvent", {"200", "404", "409", "422"}),
+    ("/events/{id}/transitions", "post"): (
+        "transitionEvent",
+        {"200", "401", "403", "404", "409", "422"},
+    ),
     ("/events/{id}/history", "get"): ("listEventHistory", {"200", "404"}),
+    ("/events/notifications", "get"): ("listEventNotifications", {"200", "401"}),
+    ("/events/notifications/{id}", "patch"): (
+        "markEventNotificationRead",
+        {"200", "401", "404", "422"},
+    ),
 }
 COMPONENTS = [
     "EventTransition",
@@ -26,6 +34,9 @@ COMPONENTS = [
     "EventUpdate",
     "EventHistoryEntry",
     "EventHistoryPage",
+    "EventNotification",
+    "EventNotificationPage",
+    "EventNotificationRead",
 ]
 
 
@@ -46,7 +57,7 @@ def test_operation_matches_the_contract(generated, contract, path, method):
     operation_id, codes = OPERATIONS[(path, method)]
 
     assert contract["paths"][path][method]["operationId"] == operation_id
-    implemented = generated["paths"][API_PREFIX + path][method]
+    implemented = generated["paths"][path][method]
     assert implemented["operationId"] == operation_id
     assert codes <= set(implemented["responses"])
 
@@ -66,3 +77,8 @@ def test_contract_documents_assignment_and_automatic_closing(contract):
     assert "ASSIGNED" in patch_text
     assert "no** se cambia aquí" not in patch_text
     assert "CLOSED" in contract["paths"]["/events"]["post"]["description"]
+
+
+def test_transition_contract_documents_assignment_references(contract):
+    properties = contract["components"]["schemas"]["EventTransition"]["properties"]
+    assert {"assigned_to_ref", "assigned_group_ref"} <= set(properties)

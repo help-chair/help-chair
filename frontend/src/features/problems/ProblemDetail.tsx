@@ -5,7 +5,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import {
   ANALISTAS,
   AVANCES,
-  INCIDENCIAS,
   codigoError,
   codigoProblema,
   formatFecha,
@@ -60,7 +59,7 @@ export function ProblemDetail({
             <OrigenEtiqueta origen={problema.origen} />
           </div>
           <h3 className="text-xl font-bold text-slate-900">{problema.titulo}</h3>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             Registrado el {formatFecha(problema.creado_en)} · Actualizado el{' '}
             {formatFecha(problema.actualizado_en)} ·{' '}
             {analista ? `Asignado a ${analista}` : 'Sin asignar'}
@@ -121,7 +120,7 @@ export function ProblemDetail({
                   ))}
                 </ol>
               ) : (
-                <p className="text-sm text-slate-500">Todavía no hay un análisis de 5 porqués.</p>
+                <p className="text-sm text-slate-600">Todavía no hay un análisis de 5 porqués.</p>
               )}
               {problema.causa_raiz ? (
                 <div className="flex gap-3 rounded-lg border border-indigo-200 bg-indigo-50 p-4">
@@ -132,7 +131,7 @@ export function ProblemDetail({
                   </div>
                 </div>
               ) : (
-                <p className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-500">
+                <p className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-600">
                   La causa raíz aún no se identifica.
                 </p>
               )}
@@ -144,7 +143,7 @@ export function ProblemDetail({
               <div className="space-y-1.5">
                 <CardTitle className="text-base">Incidencias vinculadas</CardTitle>
                 <CardDescription>
-                  Incidencias del módulo de Incidencias con esta causa
+                  Comparten esta causa. Su detalle está en el módulo de Incidencias.
                 </CardDescription>
               </div>
               <Badge variant="exception">{incidentes.length} vinculadas</Badge>
@@ -153,7 +152,7 @@ export function ProblemDetail({
               <div className="flex flex-col items-center p-8 text-center">
                 <Link2 size={40} aria-hidden="true" className="mb-2 text-slate-400" />
                 <p className="text-base font-semibold text-slate-800">Sin incidencias vinculadas</p>
-                <p className="mb-4 text-sm text-slate-500">
+                <p className="mb-4 text-sm text-slate-600">
                   Vincula las incidencias que comparten esta causa para medir su impacto.
                 </p>
                 <Button variant="primary" size="sm" onClick={onVincular} disabled={cerrado}>
@@ -162,15 +161,12 @@ export function ProblemDetail({
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-sm">
+                <table className="w-full min-w-[480px] text-left text-sm">
                   <caption className="sr-only">Incidencias vinculadas a {codigo}</caption>
-                  <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+                  <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
                     <tr>
                       <th scope="col" className="px-4 py-3">
                         ID
-                      </th>
-                      <th scope="col" className="px-4 py-3">
-                        Descripción de la falla
                       </th>
                       <th scope="col" className="px-4 py-3">
                         Vinculada
@@ -186,14 +182,7 @@ export function ProblemDetail({
                         <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-slate-900">
                           {vinculo.incidente_id}
                         </td>
-                        <td className="px-4 py-3 text-slate-700">
-                          {INCIDENCIAS[vinculo.incidente_id] ?? (
-                            <span className="text-slate-500">
-                              Detalle en el módulo de Incidencias
-                            </span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-slate-500">
+                        <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                           <time dateTime={vinculo.vinculado_en}>
                             {formatFecha(vinculo.vinculado_en)}
                           </time>
@@ -244,12 +233,12 @@ export function ProblemDetail({
                       Artículo {errorConocido.articulo_kb_id} en la Base de Conocimiento
                     </p>
                   )}
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     Publicado el {formatFecha(errorConocido.creado_en)}
                   </p>
                 </>
               ) : (
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-slate-600">
                   Todavía no hay error conocido. Se publica después de identificar la causa raíz.
                 </p>
               )}
@@ -262,21 +251,21 @@ export function ProblemDetail({
             </CardHeader>
             <CardContent>
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-sm">
-                <dt className="text-slate-500">Prioridad</dt>
+                <dt className="text-slate-600">Prioridad</dt>
                 <dd>
                   <PrioridadBadge prioridad={problema.prioridad} />
                 </dd>
-                <dt className="text-slate-500">Origen</dt>
+                <dt className="text-slate-600">Origen</dt>
                 <dd>
                   <OrigenEtiqueta origen={problema.origen} />
                 </dd>
-                <dt className="text-slate-500">Asignado a</dt>
+                <dt className="text-slate-600">Asignado a</dt>
                 <dd className="text-slate-800">{analista ?? 'Sin asignar'}</dd>
-                <dt className="text-slate-500">Registrado</dt>
+                <dt className="text-slate-600">Registrado</dt>
                 <dd className="text-slate-800">{formatFecha(problema.creado_en)}</dd>
                 {problema.resuelto_en && (
                   <>
-                    <dt className="text-slate-500">Resuelto</dt>
+                    <dt className="text-slate-600">Resuelto</dt>
                     <dd className="text-slate-800">{formatFecha(problema.resuelto_en)}</dd>
                   </>
                 )}

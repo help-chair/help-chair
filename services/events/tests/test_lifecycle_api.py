@@ -14,13 +14,15 @@ from tests.factories import make_event
 
 pytestmark = pytest.mark.django_db
 
-ACTOR = {"HTTP_X_ACTOR_REF": "user-42"}
+SPOOFED_ACTOR = {"HTTP_X_ACTOR_REF": "intruso"}
 
 
 @pytest.fixture
-def api(settings):
-    settings.ALLOW_ACTOR_HEADER = True  # identifica al actor con X-Actor-Ref (solo pruebas)
-    return APIClient()
+def api(jwt_tokens):
+    SlaPolicy.objects.create(priority="P3", response_minutes=60, resolution_minutes=240)
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {jwt_tokens(subject='user-42')}")
+    return client
 
 
 def post_event(api, **overrides):
@@ -33,19 +35,23 @@ def post_event(api, **overrides):
 def test_valid_transition_returns_the_event_and_records_who(api):
     event = make_event()
     response = api.post(
-        f"/api/v1/events/{event.id}/transitions", {"to_state": "ASSIGNED"}, format="json", **ACTOR
+        f"/api/v1/events/{event.id}/transitions",
+        {"to_state": "ASSIGNED", "assigned_to_ref": "agent-7"},
+        format="json",
+        **SPOOFED_ACTOR,
     )
 
     assert response.status_code == 200
     assert response.json()["state"] == "ASSIGNED"
     history = api.get(f"/api/v1/events/{event.id}/history").json()
-    assert history["count"] == 1
+    assert history["count"] == 2
     entry = history["results"][0]
     assert entry["change_type"] == "STATE_CHANGE"
     assert entry["actor_type"] == "USER"
     assert entry["actor_ref"] == "user-42"
     assert (entry["from_state"], entry["to_state"]) == ("NEW", "ASSIGNED")
     assert entry["changed_at"]
+    assert history["results"][1]["change_type"] == "ASSIGNMENT"
 
 
 def test_invalid_transition_returns_409_with_the_contract_error(api):
@@ -118,7 +124,7 @@ def test_method_not_allowed_also_uses_the_error_format(api):
 def test_assigning_a_new_event_sets_assigned_and_logs_it(api):
     event = make_event()
     response = api.patch(
-        f"/api/v1/events/{event.id}", {"assigned_to_ref": "user-7"}, format="json", **ACTOR
+        f"/api/v1/events/{event.id}", {"assigned_to_ref": "user-7"}, format="json", **SPOOFED_ACTOR
     )
 
     assert response.status_code == 200
@@ -159,7 +165,7 @@ def test_reclassifying_recalculates_priority_and_sla(api):
         f"/api/v1/events/{event.id}",
         {"impact": "HIGH", "urgency": "HIGH", "note": "Afecta a todos los clientes"},
         format="json",
-        **ACTOR,
+        **SPOOFED_ACTOR,
     )
 
     assert response.status_code == 200
@@ -176,15 +182,18 @@ def test_reclassifying_recalculates_priority_and_sla(api):
 def test_history_uses_null_for_empty_values_and_paginates(api):
     event = make_event()
     for state in ("ASSIGNED", "IN_PROGRESS"):
-        api.post(f"/api/v1/events/{event.id}/transitions", {"to_state": state}, format="json")
+        data = {"to_state": state}
+        if state == "ASSIGNED":
+            data["assigned_to_ref"] = "agent-7"
+        api.post(f"/api/v1/events/{event.id}/transitions", data, format="json")
 
     page = api.get(f"/api/v1/events/{event.id}/history", {"limit": 1}).json()
-    assert page["count"] == 2
+    assert page["count"] == 3
     assert len(page["results"]) == 1
     assert page["next"] is not None
     entry = page["results"][0]
     assert entry["to_state"] == "IN_PROGRESS"  # más reciente primero
-    assert entry["actor_ref"] is None and entry["rule_code"] is None
+    assert entry["actor_ref"] == "user-42" and entry["rule_code"] is None
 
 
 # --- regla 1: cierre automático -------------------------------------------------------------
@@ -264,12 +273,14 @@ def test_threshold_is_configurable_with_a_recurrence_policy(api):
     assert len([e for e in history(api, event_id) if e["rule_code"] == "R3"]) == 1
 
 
-def test_actor_header_is_ignored_unless_enabled(settings):
-    settings.ALLOW_ACTOR_HEADER = False
+def test_actor_header_cannot_replace_the_required_jwt():
     api = APIClient()
     event = make_event()
-    api.post(
-        f"/api/v1/events/{event.id}/transitions", {"to_state": "ASSIGNED"}, format="json", **ACTOR
+    response = api.post(
+        f"/api/v1/events/{event.id}/transitions",
+        {"to_state": "ASSIGNED", "assigned_to_ref": "agent-7"},
+        format="json",
+        **SPOOFED_ACTOR,
     )
-    entry = history(api, event.id)[0]
-    assert entry["actor_ref"] is None
+    assert response.status_code == 401
+    assert history(api, event.id) == []

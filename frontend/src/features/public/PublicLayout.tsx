@@ -89,7 +89,7 @@ export function PublicLayout({ children, landing = false }: PublicLayoutProps) {
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 text-sm text-slate-500 md:flex-row md:items-center md:justify-between">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 text-sm text-slate-600 md:flex-row md:items-center md:justify-between">
           <div className="space-y-1">
             <Logo />
             <p className="text-xs">Service Desk multiempresa alineado a ITIL v4.</p>

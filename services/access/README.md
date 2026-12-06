@@ -141,6 +141,15 @@ Las define `.env.example`. Las que importan:
 
 ### Eventos que emite
 
+El publicador admite TLS mutuo opcional: `BROKER_TLS_ENABLED=true` exige `BROKER_URL`
+con `tls://` y hostname del certificado del servidor. `BROKER_TLS_CA`, `BROKER_TLS_CERT`
+y `BROKER_TLS_KEY` indican archivos absolutos montados en ejecución: CA de confianza,
+certificado del cliente y clave privada sin contraseña interactiva. Se verifica servidor y
+hostname, con TLS 1.2 o superior y handshake TLS antes de NATS. Una configuración inválida
+impide conectar sin fallback. Ausente o `false` conserva el transporte previo; `tls://`
+siempre exige habilitación explícita. Inyectar valores desde el entorno real del proceso;
+no guardar contenidos en Git, imágenes, logs ni argumentos de build.
+
 El catálogo vive en [`contracts/messages/access-eventos-seguridad.yaml`](../../contracts/messages/access-eventos-seguridad.yaml): inicios de sesión exitosos y fallidos, bloqueo de cuenta, cambio de contraseña, alta de usuario y cambio de rol. La publicación al broker entra en la fase 2.
 
 ### Reglas del monorepo

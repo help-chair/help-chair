@@ -64,15 +64,15 @@ class Recurrence:
     source: str
 
 
-def resolve_recurrence(event) -> Recurrence:
-    """Política activa más específica que aplica al evento; si no hay, el valor por defecto."""
+def lookup_recurrence(*, event_type, category, service_id) -> Recurrence:
+    """Política activa más específica; si no hay, el valor por defecto (CREATE_PROBLEM)."""
     best, best_score = None, -1
     for policy in RecurrencePolicy.objects.filter(is_active=True).order_by("id"):
-        if policy.event_type and policy.event_type != event.event_type:
+        if policy.event_type and policy.event_type != event_type:
             continue
-        if policy.category and policy.category != event.category:
+        if policy.category and policy.category != category:
             continue
-        if policy.service_id is not None and policy.service_id != event.service_id:
+        if policy.service_id is not None and policy.service_id != service_id:
             continue
         score = bool(policy.event_type) + bool(policy.category) + (policy.service_id is not None)
         if score > best_score:
@@ -81,7 +81,24 @@ def resolve_recurrence(event) -> Recurrence:
         return Recurrence(best.threshold_count, best.window_days, best.action, f"policy:{best.id}")
     default = {**DEFAULT_RECURRENCE, **getattr(settings, "EVENT_RECURRENCE_DEFAULT", {})}
     return Recurrence(
-        default["threshold_count"], default["window_days"], RecurrenceAction.WATCH_ALERT, "default"
+        default["threshold_count"],
+        default["window_days"],
+        RecurrenceAction.CREATE_PROBLEM,
+        "default",
+    )
+
+
+def resolve_recurrence(event) -> Recurrence:
+    """La copia guardada al crear el evento; los eventos anteriores se resuelven en vivo."""
+    if getattr(event, "recurrence_threshold", None) is not None:
+        return Recurrence(
+            event.recurrence_threshold,
+            event.recurrence_window_days,
+            event.recurrence_action,
+            "snapshot",
+        )
+    return lookup_recurrence(
+        event_type=event.event_type, category=event.category, service_id=event.service_id
     )
 
 
@@ -93,17 +110,20 @@ class WatchResult:
     recurrence: Recurrence
 
 
-def watch_warning(event, *, previous_count=0) -> WatchResult | None:
+def watch_warning(
+    event, *, previous_count=0, current_count=None, recurrence: Recurrence | None = None
+) -> WatchResult | None:
     """Regla 3: advertencia bajo el umbral -> vigilancia; alerta al alcanzar el umbral.
 
     `previous_count` es el contador antes de esta ocurrencia; así la alerta se emite una
-    sola vez, cuando el contador cruza el umbral. Aquí no se enruta (eso es la regla 7,
-    fase 3): solo se registra la alerta en el historial y en el log.
+    sola vez, cuando el contador cruza el umbral. `current_count` es el n_eventos_similares de
+    la ventana T (si no se indica, se usa `event.occurrence_count`). Aquí no se enruta (eso es
+    la regla 7, fase 3): solo se registra la alerta en el historial y en el log.
     """
     if event.event_type != EventType.WARNING:
         return None
-    recurrence = resolve_recurrence(event)
-    count = event.occurrence_count
+    recurrence = recurrence or resolve_recurrence(event)
+    count = event.occurrence_count if current_count is None else current_count
     exceeded = count >= recurrence.threshold_count
     alert = previous_count < recurrence.threshold_count <= count
     if alert:

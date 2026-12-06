@@ -98,7 +98,7 @@ export function RequestForm({ service, onCancel, onSubmit }: RequestFormProps) {
             type="button"
             variant="ghost"
             size="sm"
-            className="-ml-3 w-fit text-slate-500"
+            className="-ml-3 w-fit text-slate-600"
             onClick={onCancel}
           >
             <ArrowLeft size={16} aria-hidden="true" />

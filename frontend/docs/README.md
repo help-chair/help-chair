@@ -18,6 +18,10 @@ frontend/docs/
 └── requests/     # Capturas de la Gestión de Peticiones (Equipo 3)
 ```
 
+## 📄 Documentación complementaria
+
+- [`public/flujo-alta-empresa.md`](public/flujo-alta-empresa.md): flujo del sitio público (registro, verificación, progreso y activación), cómo probarlo y la configuración externa pendiente para testing (#152).
+
 ## ⚠️ Reglas para Subir Archivos
 
 1. **Solo evidencias visuales y documentación:**

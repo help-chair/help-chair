@@ -1,8 +1,11 @@
 // Tipos del módulo de Incidencias (ITIL v4 · Incident Management).
-// Cuando exista contracts/incidents/openapi.yaml, estos tipos deben generarse desde ahí.
+// Los del contrato (contracts/incidents/openapi.yaml) viven en src/api/incidents.ts; estos son
+// los de la vista, que se arman a partir de un `Incident` en features/incidents/api.ts.
+import type { IncidentStatus } from '@/api/incidents'
 
 export type Channel = 'email' | 'telefono'
 export type Urgency = 'alta' | 'media' | 'baja'
+/** Prioridad de la vista: `urgente` = P1, `alta` = P2, `media` = P3, `baja` = P4 del contrato. */
 export type Priority = 'urgente' | 'alta' | 'media' | 'baja'
 export type Impact = 'alto' | 'medio' | 'bajo'
 export type TicketStatus = 'abierto' | 'cerrado'
@@ -11,7 +14,18 @@ export type TicketStatus = 'abierto' | 'cerrado'
 export type EscalationLevel = 1 | 2 | 3
 
 export interface Ticket {
+  /** Código legible del contrato (`code`, p. ej. INC-000042). */
   id: string
+  /** `id` numérico del contrato: es el que usan las rutas `/incidents/{id}/`. */
+  apiId: number
+  /** Estado ITIL real del servicio; `status` es su versión simplificada para la tabla. */
+  estadoItil: IncidentStatus
+  /** Agente asignado (`assigned_to`, ID de Accesos), si lo hay. */
+  assignedTo?: string
+  /** Servicio del catálogo afectado (`affected_service`), si se indicó. */
+  affectedService?: string
+  /** Vencimiento del SLA (`sla_due_at`); `null` mientras el servicio no lo calcule. */
+  slaDueAt?: string | null
   /** Fecha de registro en formato ISO 8601. */
   createdAt: string
   requesterId: string
@@ -40,7 +54,10 @@ export interface Escalation {
   calledAt?: string
 }
 
-/** Lo que captura el modal «Abrir ticket»; el resto lo completa el sistema al registrar. */
+/**
+ * Lo que captura el modal «Abrir ticket». La prioridad no se captura: el servicio la calcula
+ * con la matriz impacto × urgencia (`priority` es de solo lectura en el contrato).
+ */
 export type NewTicketInput = Pick<
   Ticket,
   | 'requesterId'
@@ -48,7 +65,7 @@ export type NewTicketInput = Pick<
   | 'channel'
   | 'description'
   | 'urgency'
-  | 'priority'
   | 'impact'
+  | 'affectedService'
   | 'evidenceName'
 >

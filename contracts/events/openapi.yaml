@@ -1,14 +1,15 @@
 openapi: 3.0.3
 info:
-  title: Help-Chair Events Service API (Contrato v1)
-  version: 1.0.0
-  description: Contrato de Eventos v1 congelado. Cubre el registro, la deduplicación,
-    el listado y el detalle de eventos. JWT Bearer o X-API-Key son validados en el
-    gateway; el servicio permite tráfico interno directo sin credenciales. Las rutas
-    del borrador v0 aún no implementadas (actualización/reclasificación, transiciones,
-    historial, catálogo, SLA, recurrencia y fuentes) quedan fuera del alcance de v1.
+  title: Help-Chair Events Service API (Contrato v1.2)
+  version: 1.2.0
+  description: API de Eventos v1.2 para registro, consulta, clasificación, asignación
+    y configuración del catálogo de servicios, la matriz de prioridad y las políticas
+    de SLA y de recurrencia.Las operaciones de gestión requieren JWT Bearer de Accesos
+    y el permiso funcionalcorrespondiente. Las lecturas de configuración requieren
+    un JWT de cualquier rol y su escritura el permiso empresa:configurar. El registro
+    de eventos permite acceso anónimoo JWT opcional.
 paths:
-  /api/v1/events:
+  /events:
     get:
       operationId: listEvents
       parameters:
@@ -113,9 +114,7 @@ paths:
           - RESOLVED
       tags:
       - events
-      security:
-      - bearerAuth: []
-      - apiKeyAuth: []
+      security: []
       responses:
         '200':
           content:
@@ -129,8 +128,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
     post:
       operationId: registerEvent
+      description: Registra un evento nuevo o deduplica si ya existe uno abierto con
+        la misma huella (`fingerprint`) o `ingestion_key`. Si aplica la regla 1 (evento
+        de sistema, informativo y sin acción requerida), el evento se cierra automáticamente
+        pasando a estado `CLOSED`.
       tags:
       - events
       requestBody:
@@ -141,7 +146,7 @@ paths:
         required: true
       security:
       - bearerAuth: []
-      - apiKeyAuth: []
+      - {}
       responses:
         '201':
           content:
@@ -155,12 +160,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventRead'
           description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT inválido
         '422':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
   /events/{id}:
     get:
       operationId: getEvent
@@ -173,9 +193,7 @@ paths:
         required: true
       tags:
       - events
-      security:
-      - bearerAuth: []
-      - apiKeyAuth: []
+      security: []
       responses:
         '200':
           content:
@@ -189,8 +207,1248 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Evento no encontrado
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    patch:
+      operationId: updateEvent
+      description: Actualiza campos de gestión del evento (`assigned_to_ref`, `assigned_group_ref`,
+        `impact`, `urgency`, `category` y `note`). Si se asigna un usuario o grupo
+        desde un evento en estado `NEW` o `REOPENED`, el evento pasa automáticamente
+        a `ASSIGNED`.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventUpdate'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventRead'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso tickets:atender requerido
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Evento no encontrado
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicto de estado
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+  /events/{id}/history:
+    get:
+      operationId: listEventHistory
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      - in: query
+        name: offset
+        schema:
+          type: integer
+          minimum: 0
+      tags:
+      - events
+      security: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventHistoryPage'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Evento no encontrado
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /events/{id}/kb-survey:
+    post:
+      operationId: answerEventKbSurvey
+      description: Respuesta del usuario a la encuesta de la regla 2. resolved=true
+        cierra el evento con KB_RESOLVED; resolved=false lo devuelve a la clasificación
+        normal.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbSurveyAnswer'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventRead'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Solo quien reportó el evento responde
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Evento no encontrado
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: El evento no tiene una encuesta pendiente
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+  /events/{id}/transitions:
+    get:
+      operationId: listAllowedTransitions
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - events
+      security: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllowedTransitions'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Evento no encontrado
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    post:
+      operationId: transitionEvent
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventTransition'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventRead'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso tickets:atender requerido
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Evento no encontrado
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Transición no permitida
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+  /events/notifications:
+    get:
+      operationId: listEventNotifications
+      description: Lista solo las notificaciones cuyo recipient_ref coincide con el
+        sub del JWT.
+      tags:
+      - events
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventNotificationPage'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /events/notifications/{id}:
+    patch:
+      operationId: markEventNotificationRead
+      description: Marca como leída una notificación propia; las de otros usuarios
+        devuelven 404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventNotificationRead'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventNotificationRead'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventNotificationRead'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventNotification'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Notificación no encontrada
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+  /priority-matrix:
+    get:
+      operationId: listPriorityMatrix
+      description: Devuelve las nueve combinaciones de impacto y urgencia en orden
+        determinista, completando las celdas que aún no estén configuradas.
+      tags:
+      - priority-matrix
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriorityMatrixPage'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /priority-matrix/{impact}/{urgency}:
+    put:
+      operationId: updatePriorityMatrixCell
+      description: Actualiza la prioridad base de una celda de la matriz.
+      parameters:
+      - in: path
+        name: impact
+        schema:
+          type: string
+          enum:
+          - HIGH
+          - LOW
+          - MEDIUM
+        required: true
+      - in: path
+        name: urgency
+        schema:
+          type: string
+          enum:
+          - HIGH
+          - LOW
+          - MEDIUM
+        required: true
+      tags:
+      - priority-matrix
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriorityMatrixCellUpdate'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriorityMatrixCell'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+  /recurrence-policies:
+    get:
+      operationId: listRecurrencePolicies
+      description: Umbrales de recurrencia (N veces en T días) de las reglas 3 y 7,
+        sin paginación.
+      tags:
+      - recurrence-policies
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RecurrencePolicy'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    post:
+      operationId: createRecurrencePolicy
+      description: Un campo nulo significa «cualquiera»; la política activa más específica
+        gana. `CREATE_PROBLEM` envía el patrón a Problemas al alcanzar N; `WATCH_ALERT`
+        solo registra y alerta. El alcance es único (409). Solo afecta a los eventos
+        nuevos.
+      tags:
+      - recurrence-policies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurrencePolicyCreate'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurrencePolicy'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicto
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+  /recurrence-policies/{id}:
+    get:
+      operationId: getRecurrencePolicy
+      description: Lectura con JWT de cualquier rol; escritura solo con el permiso
+        empresa:configurar.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - recurrence-policies
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurrencePolicy'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Política no encontrada
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    patch:
+      operationId: updateRecurrencePolicy
+      description: El alcance no cambia (`422`). Los eventos ya registrados conservan
+        su umbral.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - recurrence-policies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurrencePolicyUpdate'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurrencePolicy'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Política no encontrada
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+    delete:
+      operationId: deleteRecurrencePolicy
+      description: Lectura con JWT de cualquier rol; escritura solo con el permiso
+        empresa:configurar.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - recurrence-policies
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Eliminada
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Política no encontrada
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /services:
+    get:
+      operationId: listBusinessServices
+      description: Devuelve el catálogo paginado de servicios.
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Máximo de resultados (hasta 200).
+      - in: query
+        name: offset
+        schema:
+          type: integer
+        description: Número de resultados a omitir.
+      tags:
+      - services
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessServiceConfigPage'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    post:
+      operationId: createBusinessService
+      description: Crea un servicio. El código debe ser único; los duplicados responden
+        409 y los datos inválidos responden 422.
+      tags:
+      - services
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BusinessServiceConfigCreate'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessServiceConfig'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Código duplicado
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+  /services/{id}:
+    get:
+      operationId: getBusinessService
+      description: Devuelve un servicio por su identificador.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - services
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessServiceConfig'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Servicio no encontrado
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    put:
+      operationId: replaceBusinessService
+      description: Reemplaza los campos editables de un servicio. Requiere name, importance
+        e is_active; code puede omitirse o repetirse sin cambios.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - services
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BusinessServiceConfigPut'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessServiceConfig'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Servicio no encontrado
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+    patch:
+      operationId: updateBusinessService
+      description: Actualiza parcialmente un servicio. El campo code es inmutable;
+        intentar cambiarlo responde 422.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - services
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BusinessServiceConfigPatch'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessServiceConfig'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Servicio no encontrado
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+    delete:
+      operationId: deleteBusinessService
+      description: Elimina el servicio solo si no está asociado a eventos, políticas
+        SLA o políticas de recurrencia; si está en uso responde 409.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - services
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Servicio eliminado
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Servicio no encontrado
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Servicio en uso
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /sla-policies:
+    get:
+      operationId: listSlaPolicies
+      description: Políticas de SLA, sin paginación. `service_code=default` es la
+        general.
+      parameters:
+      - in: query
+        name: priority
+        schema:
+          type: string
+          enum:
+          - P1
+          - P2
+          - P3
+          - P4
+      - in: query
+        name: service_code
+        schema:
+          type: string
+        description: Código del servicio o `default`.
+      tags:
+      - sla-policies
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SlaPolicy'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    post:
+      operationId: createSlaPolicy
+      description: Única por (`service_code`, `priority`); con `service_code` nulo
+        es la política general y es única por prioridad. Solo afecta a los eventos
+        que se registren después.
+      tags:
+      - sla-policies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlaPolicyCreate'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlaPolicy'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicto
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+  /sla-policies/{id}:
+    get:
+      operationId: getSlaPolicy
+      description: Lectura con JWT de cualquier rol; escritura solo con el permiso
+        empresa:configurar.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - sla-policies
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlaPolicy'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Política no encontrada
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    patch:
+      operationId: updateSlaPolicy
+      description: Modifica los tiempos. El servicio y la prioridad no cambian (`422`).
+        Los eventos ya registrados conservan sus fechas de vencimiento.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - sla-policies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlaPolicyUpdate'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlaPolicy'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Política no encontrada
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+    delete:
+      operationId: deleteSlaPolicy
+      description: 'Si algún evento ya la usa responde 409: en ese caso, modifícala.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - sla-policies
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Eliminada
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Política no encontrada
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicto
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
 components:
   schemas:
+    AllowedTransitions:
+      type: object
+      properties:
+        state:
+          enum:
+          - NEW
+          - ASSIGNED
+          - IN_PROGRESS
+          - ON_HOLD
+          - RESOLVED
+          - CLOSED
+          - REJECTED
+          - CANCELLED
+          - REOPENED
+          type: string
+          description: |-
+            * `NEW` - Nuevo
+            * `ASSIGNED` - Asignado
+            * `IN_PROGRESS` - En proceso
+            * `ON_HOLD` - En espera
+            * `RESOLVED` - Resuelto
+            * `CLOSED` - Cerrado
+            * `REJECTED` - Rechazado
+            * `CANCELLED` - Cancelado
+            * `REOPENED` - Reabierto
+          x-spec-enum-id: 26b55371c2d27c73
+        allowed:
+          type: array
+          items:
+            enum:
+            - NEW
+            - ASSIGNED
+            - IN_PROGRESS
+            - ON_HOLD
+            - RESOLVED
+            - CLOSED
+            - REJECTED
+            - CANCELLED
+            - REOPENED
+            type: string
+            description: |-
+              * `NEW` - Nuevo
+              * `ASSIGNED` - Asignado
+              * `IN_PROGRESS` - En proceso
+              * `ON_HOLD` - En espera
+              * `RESOLVED` - Resuelto
+              * `CLOSED` - Cerrado
+              * `REJECTED` - Rechazado
+              * `CANCELLED` - Cancelado
+              * `REOPENED` - Reabierto
+            x-spec-enum-id: 26b55371c2d27c73
+      required:
+      - state
+      - allowed
     BusinessService:
       type: object
       properties:
@@ -244,6 +1502,222 @@ components:
       - name
       - owner_department_ref
       - updated_at
+    BusinessServiceConfig:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 50
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          default: ''
+        importance:
+          enum:
+          - CRITICAL
+          - HIGH
+          - MEDIUM
+          - LOW
+          type: string
+          description: |-
+            * `CRITICAL` - Crítica
+            * `HIGH` - Alta
+            * `MEDIUM` - Media
+            * `LOW` - Baja
+          x-spec-enum-id: 6eec03a881f1909b
+        owner_department_ref:
+          type: string
+          nullable: true
+          default: ''
+          maxLength: 64
+        is_active:
+          type: boolean
+          default: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - code
+      - name
+      - description
+      - importance
+      - owner_department_ref
+      - is_active
+      - created_at
+      - updated_at
+    BusinessServiceConfigCreate:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 50
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          default: ''
+        importance:
+          enum:
+          - CRITICAL
+          - HIGH
+          - MEDIUM
+          - LOW
+          type: string
+          description: |-
+            * `CRITICAL` - Crítica
+            * `HIGH` - Alta
+            * `MEDIUM` - Media
+            * `LOW` - Baja
+          x-spec-enum-id: 6eec03a881f1909b
+        owner_department_ref:
+          type: string
+          nullable: true
+          default: ''
+          maxLength: 64
+        is_active:
+          type: boolean
+          default: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - name
+      - importance
+    BusinessServiceConfigPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BusinessServiceConfig'
+      required:
+      - count
+      - results
+    BusinessServiceConfigPatch:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 50
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          default: ''
+        importance:
+          enum:
+          - CRITICAL
+          - HIGH
+          - MEDIUM
+          - LOW
+          type: string
+          description: |-
+            * `CRITICAL` - Crítica
+            * `HIGH` - Alta
+            * `MEDIUM` - Media
+            * `LOW` - Baja
+          x-spec-enum-id: 6eec03a881f1909b
+        owner_department_ref:
+          type: string
+          nullable: true
+          default: ''
+          maxLength: 64
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    BusinessServiceConfigPut:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 50
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          default: ''
+        importance:
+          enum:
+          - CRITICAL
+          - HIGH
+          - MEDIUM
+          - LOW
+          type: string
+          description: |-
+            * `CRITICAL` - Crítica
+            * `HIGH` - Alta
+            * `MEDIUM` - Media
+            * `LOW` - Baja
+          x-spec-enum-id: 6eec03a881f1909b
+        owner_department_ref:
+          type: string
+          nullable: true
+          default: ''
+          maxLength: 64
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - name
+      - importance
+      - is_active
     Error:
       type: object
       properties:
@@ -276,6 +1750,7 @@ components:
           minLength: 1
         message:
           type: string
+          maxLength: 10000
           minLength: 1
         event_type:
           enum:
@@ -337,6 +1812,9 @@ components:
         payload:
           type: object
           additionalProperties: {}
+          description: Objeto JSON de hasta 65536 bytes al serializarse como JSON
+            UTF-8.
+          x-maxSerializedBytes: 65536
         occurred_at:
           type: string
           format: date-time
@@ -548,6 +2026,10 @@ components:
           type: string
           readOnly: true
           nullable: true
+        kb_response:
+          allOf:
+          - $ref: '#/components/schemas/EventKbResponse'
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -580,6 +2062,183 @@ components:
       - last_seen_at
       - created_at
       - updated_at
+    EventHistoryEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        changed_at:
+          type: string
+          format: date-time
+        change_type:
+          enum:
+          - STATE_CHANGE
+          - ASSIGNMENT
+          - PRIORITY_CHANGE
+          - CLASSIFICATION
+          - ROUTING
+          - NOTE
+          - SYSTEM
+          type: string
+          description: |-
+            * `STATE_CHANGE` - Cambio de estado
+            * `ASSIGNMENT` - Asignación
+            * `PRIORITY_CHANGE` - Cambio de prioridad
+            * `CLASSIFICATION` - Clasificación
+            * `ROUTING` - Enrutamiento
+            * `NOTE` - Nota
+            * `SYSTEM` - Sistema
+          x-spec-enum-id: 95e53cf35134fdc4
+          readOnly: true
+        actor_type:
+          enum:
+          - USER
+          - SYSTEM
+          - RULE
+          type: string
+          description: |-
+            * `USER` - Usuario
+            * `SYSTEM` - Sistema
+            * `RULE` - Regla
+          x-spec-enum-id: 200c7bfb0eaa7d7f
+          readOnly: true
+        actor_ref:
+          type: string
+          readOnly: true
+          nullable: true
+        from_state:
+          enum:
+          - NEW
+          - ASSIGNED
+          - IN_PROGRESS
+          - ON_HOLD
+          - RESOLVED
+          - CLOSED
+          - REJECTED
+          - CANCELLED
+          - REOPENED
+          - null
+          type: string
+          description: |-
+            * `NEW` - Nuevo
+            * `ASSIGNED` - Asignado
+            * `IN_PROGRESS` - En proceso
+            * `ON_HOLD` - En espera
+            * `RESOLVED` - Resuelto
+            * `CLOSED` - Cerrado
+            * `REJECTED` - Rechazado
+            * `CANCELLED` - Cancelado
+            * `REOPENED` - Reabierto
+          x-spec-enum-id: 26b55371c2d27c73
+          readOnly: true
+          nullable: true
+        to_state:
+          enum:
+          - NEW
+          - ASSIGNED
+          - IN_PROGRESS
+          - ON_HOLD
+          - RESOLVED
+          - CLOSED
+          - REJECTED
+          - CANCELLED
+          - REOPENED
+          - null
+          type: string
+          description: |-
+            * `NEW` - Nuevo
+            * `ASSIGNED` - Asignado
+            * `IN_PROGRESS` - En proceso
+            * `ON_HOLD` - En espera
+            * `RESOLVED` - Resuelto
+            * `CLOSED` - Cerrado
+            * `REJECTED` - Rechazado
+            * `CANCELLED` - Cancelado
+            * `REOPENED` - Reabierto
+          x-spec-enum-id: 26b55371c2d27c73
+          readOnly: true
+          nullable: true
+        field_name:
+          type: string
+          readOnly: true
+          nullable: true
+        old_value:
+          nullable: true
+        new_value:
+          nullable: true
+        description:
+          type: string
+          readOnly: true
+          nullable: true
+        rule_code:
+          type: string
+          readOnly: true
+          nullable: true
+        metadata: {}
+      required:
+      - id
+      - changed_at
+      - change_type
+      - actor_type
+    EventHistoryPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventHistoryEntry'
+      required:
+      - count
+      - results
+    EventKbResponse:
+      type: object
+      properties:
+        status:
+          enum:
+          - AWAITING_FEEDBACK
+          - RESOLVED
+          - NOT_RESOLVED
+          - EXPIRED
+          type: string
+          description: |-
+            * `AWAITING_FEEDBACK` - Esperando la encuesta
+            * `RESOLVED` - Me sirvió
+            * `NOT_RESOLVED` - No me sirvió
+            * `EXPIRED` - Encuesta vencida
+          x-spec-enum-id: c6a25591a031a9c5
+          readOnly: true
+        responded_at:
+          type: string
+          format: date-time
+          readOnly: true
+        solution:
+          allOf:
+          - $ref: '#/components/schemas/KbSolution'
+          readOnly: true
+        survey:
+          allOf:
+          - $ref: '#/components/schemas/KbSurvey'
+          readOnly: true
+        usage_registered:
+          type: boolean
+          readOnly: true
+      required:
+      - responded_at
+      - solution
+      - status
+      - survey
+      - usage_registered
     EventListItem:
       type: object
       properties:
@@ -696,9 +2355,8 @@ components:
           nullable: true
         occurrence_count:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         last_seen_at:
           type: string
           format: date-time
@@ -720,6 +2378,93 @@ components:
       - occurrence_count
       - last_seen_at
       - created_at
+    EventNotification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        event_id:
+          type: string
+          format: uuid
+          readOnly: true
+        state:
+          enum:
+          - NEW
+          - ASSIGNED
+          - IN_PROGRESS
+          - ON_HOLD
+          - RESOLVED
+          - CLOSED
+          - REJECTED
+          - CANCELLED
+          - REOPENED
+          type: string
+          description: |-
+            * `NEW` - Nuevo
+            * `ASSIGNED` - Asignado
+            * `IN_PROGRESS` - En proceso
+            * `ON_HOLD` - En espera
+            * `RESOLVED` - Resuelto
+            * `CLOSED` - Cerrado
+            * `REJECTED` - Rechazado
+            * `CANCELLED` - Cancelado
+            * `REOPENED` - Reabierto
+          x-spec-enum-id: 26b55371c2d27c73
+          readOnly: true
+        response_due_at:
+          type: string
+          format: date-time
+          readOnly: true
+        resolution_due_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        read_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - id
+      - event_id
+      - state
+      - response_due_at
+      - resolution_due_at
+      - created_at
+      - read_at
+    EventNotificationPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventNotification'
+      required:
+      - count
+      - results
+    EventNotificationRead:
+      type: object
+      properties:
+        read:
+          type: boolean
+      required:
+      - read
     EventPage:
       type: object
       properties:
@@ -940,6 +2685,10 @@ components:
           type: string
           readOnly: true
           nullable: true
+        kb_response:
+          allOf:
+          - $ref: '#/components/schemas/EventKbResponse'
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -964,6 +2713,485 @@ components:
       - last_seen_at
       - created_at
       - updated_at
+    EventTransition:
+      type: object
+      properties:
+        to_state:
+          enum:
+          - NEW
+          - ASSIGNED
+          - IN_PROGRESS
+          - ON_HOLD
+          - RESOLVED
+          - CLOSED
+          - REJECTED
+          - CANCELLED
+          - REOPENED
+          type: string
+          description: |-
+            * `NEW` - Nuevo
+            * `ASSIGNED` - Asignado
+            * `IN_PROGRESS` - En proceso
+            * `ON_HOLD` - En espera
+            * `RESOLVED` - Resuelto
+            * `CLOSED` - Cerrado
+            * `REJECTED` - Rechazado
+            * `CANCELLED` - Cancelado
+            * `REOPENED` - Reabierto
+          x-spec-enum-id: 26b55371c2d27c73
+        reason:
+          type: string
+        closure_code:
+          enum:
+          - AUTO_LOGGED
+          - KB_RESOLVED
+          - SOLVED
+          - NOT_APPLICABLE
+          type: string
+          description: |-
+            * `AUTO_LOGGED` - Registrado automáticamente
+            * `KB_RESOLVED` - Resuelto por la KB
+            * `SOLVED` - Resuelto
+            * `NOT_APPLICABLE` - No aplica
+          x-spec-enum-id: 691f78771f0af0b0
+        assigned_to_ref:
+          type: string
+          nullable: true
+          maxLength: 64
+        assigned_group_ref:
+          type: string
+          nullable: true
+          maxLength: 64
+      required:
+      - to_state
+    EventUpdate:
+      type: object
+      description: 'PATCH /events/{id}: solo campos de gestión. Todos opcionales,
+        pero al menos uno.'
+      properties:
+        assigned_to_ref:
+          type: string
+          nullable: true
+          maxLength: 64
+        assigned_group_ref:
+          type: string
+          nullable: true
+          maxLength: 64
+        impact:
+          enum:
+          - HIGH
+          - MEDIUM
+          - LOW
+          type: string
+          description: |-
+            * `HIGH` - Alto
+            * `MEDIUM` - Medio
+            * `LOW` - Bajo
+          x-spec-enum-id: 78c22d37671e32a7
+        urgency:
+          enum:
+          - HIGH
+          - MEDIUM
+          - LOW
+          type: string
+          description: |-
+            * `HIGH` - Alta
+            * `MEDIUM` - Media
+            * `LOW` - Baja
+          x-spec-enum-id: 576365ee6afc2afc
+        category:
+          enum:
+          - SECURITY
+          - REQUEST
+          - FAILURE
+          - CHANGE
+          - GENERAL
+          type: string
+          description: |-
+            * `SECURITY` - Seguridad
+            * `REQUEST` - Petición
+            * `FAILURE` - Falla
+            * `CHANGE` - Cambio
+            * `GENERAL` - General
+          x-spec-enum-id: ab3cd7d417906b7b
+        note:
+          type: string
+    KbSolution:
+      type: object
+      properties:
+        article_ref:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        content:
+          type: string
+          readOnly: true
+        author_ref:
+          type: string
+          readOnly: true
+          nullable: true
+      required:
+      - article_ref
+      - author_ref
+      - content
+      - title
+    KbSurvey:
+      type: object
+      properties:
+        question:
+          type: string
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        answered_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        resolved:
+          type: boolean
+          readOnly: true
+          nullable: true
+      required:
+      - answered_at
+      - expires_at
+      - question
+      - resolved
+    KbSurveyAnswer:
+      type: object
+      properties:
+        resolved:
+          type: boolean
+      required:
+      - resolved
+    PriorityMatrixCell:
+      type: object
+      properties:
+        impact:
+          enum:
+          - HIGH
+          - MEDIUM
+          - LOW
+          type: string
+          description: |-
+            * `HIGH` - Alto
+            * `MEDIUM` - Medio
+            * `LOW` - Bajo
+          x-spec-enum-id: 78c22d37671e32a7
+        urgency:
+          enum:
+          - HIGH
+          - MEDIUM
+          - LOW
+          type: string
+          description: |-
+            * `HIGH` - Alta
+            * `MEDIUM` - Media
+            * `LOW` - Baja
+          x-spec-enum-id: 576365ee6afc2afc
+        priority:
+          enum:
+          - P1
+          - P2
+          - P3
+          - P4
+          type: string
+          description: |-
+            * `P1` - Crítica
+            * `P2` - Alta
+            * `P3` - Media
+            * `P4` - Baja
+          x-spec-enum-id: b7452e68baad1acc
+      required:
+      - impact
+      - urgency
+      - priority
+    PriorityMatrixCellUpdate:
+      type: object
+      properties:
+        priority:
+          enum:
+          - P1
+          - P2
+          - P3
+          - P4
+          type: string
+          description: |-
+            * `P1` - Crítica
+            * `P2` - Alta
+            * `P3` - Media
+            * `P4` - Baja
+          x-spec-enum-id: b7452e68baad1acc
+      required:
+      - priority
+    PriorityMatrixPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PriorityMatrixCell'
+          minItems: 9
+          maxItems: 9
+      required:
+      - items
+    RecurrencePolicy:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        event_type:
+          enum:
+          - INFORMATION
+          - WARNING
+          - EXCEPTION
+          - null
+          type: string
+          description: |-
+            * `INFORMATION` - Información
+            * `WARNING` - Advertencia
+            * `EXCEPTION` - Excepción
+          x-spec-enum-id: 425ba315bdcf7bd3
+          nullable: true
+        category:
+          enum:
+          - SECURITY
+          - REQUEST
+          - FAILURE
+          - CHANGE
+          - GENERAL
+          - null
+          type: string
+          description: |-
+            * `SECURITY` - Seguridad
+            * `REQUEST` - Petición
+            * `FAILURE` - Falla
+            * `CHANGE` - Cambio
+            * `GENERAL` - General
+          x-spec-enum-id: ab3cd7d417906b7b
+          nullable: true
+        service_code:
+          type: string
+          nullable: true
+        threshold_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        window_days:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        action:
+          enum:
+          - WATCH_ALERT
+          - CREATE_PROBLEM
+          type: string
+          description: |-
+            * `WATCH_ALERT` - Vigilar y alertar
+            * `CREATE_PROBLEM` - Crear problema
+          x-spec-enum-id: 89aba2fd2f1eaeb7
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - event_type
+      - category
+      - service_code
+      - threshold_count
+      - window_days
+      - action
+      - is_active
+      - created_at
+      - updated_at
+    RecurrencePolicyCreate:
+      type: object
+      properties:
+        event_type:
+          enum:
+          - INFORMATION
+          - WARNING
+          - EXCEPTION
+          - null
+          type: string
+          description: |-
+            * `INFORMATION` - Información
+            * `WARNING` - Advertencia
+            * `EXCEPTION` - Excepción
+          x-spec-enum-id: 425ba315bdcf7bd3
+          nullable: true
+        category:
+          enum:
+          - SECURITY
+          - REQUEST
+          - FAILURE
+          - CHANGE
+          - GENERAL
+          - null
+          type: string
+          description: |-
+            * `SECURITY` - Seguridad
+            * `REQUEST` - Petición
+            * `FAILURE` - Falla
+            * `CHANGE` - Cambio
+            * `GENERAL` - General
+          x-spec-enum-id: ab3cd7d417906b7b
+          nullable: true
+        service_code:
+          type: string
+          nullable: true
+        threshold_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        window_days:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        action:
+          enum:
+          - WATCH_ALERT
+          - CREATE_PROBLEM
+          type: string
+          description: |-
+            * `WATCH_ALERT` - Vigilar y alertar
+            * `CREATE_PROBLEM` - Crear problema
+          x-spec-enum-id: 89aba2fd2f1eaeb7
+        is_active:
+          type: boolean
+      required:
+      - threshold_count
+      - window_days
+      - action
+    RecurrencePolicyUpdate:
+      type: object
+      properties:
+        threshold_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        window_days:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        action:
+          enum:
+          - WATCH_ALERT
+          - CREATE_PROBLEM
+          type: string
+          description: |-
+            * `WATCH_ALERT` - Vigilar y alertar
+            * `CREATE_PROBLEM` - Crear problema
+          x-spec-enum-id: 89aba2fd2f1eaeb7
+        is_active:
+          type: boolean
+    SlaPolicy:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        service_code:
+          type: string
+          nullable: true
+        priority:
+          enum:
+          - P1
+          - P2
+          - P3
+          - P4
+          type: string
+          description: |-
+            * `P1` - Crítica
+            * `P2` - Alta
+            * `P3` - Media
+            * `P4` - Baja
+          x-spec-enum-id: b7452e68baad1acc
+        response_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        resolution_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        uses_business_hours:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - service_code
+      - priority
+      - response_minutes
+      - resolution_minutes
+      - uses_business_hours
+      - created_at
+      - updated_at
+    SlaPolicyCreate:
+      type: object
+      properties:
+        service_code:
+          type: string
+          nullable: true
+        priority:
+          enum:
+          - P1
+          - P2
+          - P3
+          - P4
+          type: string
+          description: |-
+            * `P1` - Crítica
+            * `P2` - Alta
+            * `P3` - Media
+            * `P4` - Baja
+          x-spec-enum-id: b7452e68baad1acc
+        response_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        resolution_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        uses_business_hours:
+          type: boolean
+      required:
+      - priority
+      - response_minutes
+      - resolution_minutes
+    SlaPolicyUpdate:
+      type: object
+      properties:
+        response_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        resolution_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        uses_business_hours:
+          type: boolean
   securitySchemes:
     apiKeyAuth:
       type: apiKey
@@ -973,6 +3201,35 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    optionalBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    BadRequest:
+      description: Solicitud inválida
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    MethodNotAllowed:
+      description: Método no permitido
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PayloadTooLarge:
+      description: Cuerpo de solicitud demasiado grande
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnsupportedMediaType:
+      description: Tipo de contenido no soportado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
 servers:
 - url: /api/events/v1
   description: API Gateway (externo)

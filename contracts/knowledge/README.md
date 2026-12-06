@@ -1,21 +1,99 @@
-# Contrato v0 de KB — #112 / #134
+# Contrato de KB — v1 (#277) sobre #112 / #134
+
+## Matriz adoptada de autorización — #255
+
+La [política normativa única de Problems y KB](authorization.md) es la matriz
+adoptada por Pablo. Combina rol firmado, scopes existentes, empresa, audiencia,
+estado y propiedad; no crea scopes KB. Su implementación se entrega en una serie
+de PR, sin afirmar activación o despliegue por esta contribución documental.
+PR315/381/392 ya están integrados; la comprobación actual usa RS256/JWKS.
+Las referencias posteriores a matriz pendiente, HS256 y PR315 abierto documentan
+el corte histórico de cada aporte. Esta sección y la política enlazada prevalecen
+para autorización; los estados de implementación del YAML mantienen la evidencia
+previa. Las contribuciones verificadas localmente y su orden de integración se
+registran al final de la política; no equivalen al OK de todos los consumidores
+ni al estado desplegado de un entorno.
+
+## Contrato v1 — #277
+
+- `info.version` es **1.0.0**, igual que `SPECTACULAR_SETTINGS["VERSION"]` del servicio.
+- Rutas, métodos, campos, enums, códigos de respuesta y cabeceras coinciden con el
+  esquema runtime exportado (`OPENAPI_OUTPUT=/tmp/knowledge.yaml uv run python
+  scripts/export_schema.py`); los nombres de los schemas pueden diferir. La única
+  diferencia esperada es `/health/live` y `/health/ready`: se declaran aquí, pero son
+  vistas Django fuera de DRF y no aparecen en la exportación.
+- Las ocho operaciones de negocio están implementadas con acceso cerrado hasta acordar
+  la matriz de permisos con Accesos (`x-implementation-status:
+  implementada-acceso-denegado-sin-matriz`); las dos de salud siguen como
+  `existente-en-codigo`. `x-contract-status` no cambia: congelar la versión no acredita
+  la aceptación de los consumidores.
+- `/health/live` y `/health/ready` tienen la misma definición en los contratos de
+  Knowledge y de Problemas.
+- `scripts/validate_contract.py` espera esas diez operaciones (8 + 2) y el nuevo
+  `x-implementation-status`.
+- Verificación local (29-11-2026, Windows, PostgreSQL de cada servicio): comparación
+  contrato/exportación sin diferencias salvo health; `openapi-spec-validator` OK en ambos
+  contratos; `ruff check` y `ruff format --check` limpios; Prism 5.16.0 sirve
+  `/api/problems/v1` y `/api/knowledge/v1` (16/16 comprobaciones cada uno).
+- `validate_contract.py --repo`: `PASS OpenAPI 3.0.3; operations=10; examples=66;
+  negative_cases=65; pinned_fixture_articles=4`. `pytest`: 475 pasan, incluido
+  `tests/test_contract.py` (schemathesis); 10 fallan igual en develop sin estos cambios
+  (9 de concurrencia editorial por tiempos de bloqueo en Windows y `test_missing_schema`,
+  que espera que no exista `ArticleUsage`).
+
+## Propuesta de valoración #264
+
+[Política y límites](feedback-proposal.md): PUT por artículo e interacción propia
+del actor/empresa autenticados, booleano JSON estricto `util`. Primera fila201,
+idéntico200sin escritura/fecha, cambio autorizado200misma fila. Requiere uso
+existente y artículo publicado/accesible en cada llamada; no duplica usos o votos.
+Once operaciones en el YAML, incluidas dos de salud; conservar `prevista` aquí
+no habilita producción ni acredita integración de toda operación.
+La API/modelo en inglés y migración0005 se entregan en PR de servicio separado
+hacia develop. Retención, delegación y aceptación de consumidores pendientes;
+no representa personas únicas ni evita abuso con nuevas interacciones. No modifica
+Frontend o Eventos ni su retorno a clasificación. No se cierran issues por propuesta.
+
+## Propuesta editorial #261 — pendiente de aceptación
+
+Se proponen POST `/api/knowledge/v1/articulos/{id}/publicar/` y `/archivar/`,
+cuerpo ausente o JSON vacío y respuesta Articulo existente. El YAML conserva v0,
+estados, UUID, DTO y errores; nueve operaciones previstas/existentes no equivalen
+a API totalmente implementada. Publicación válida exige autor existente/categoría
+activa/modelo completo; archivo preserva identidad y última publicación. Reintento
+al mismo destino no escribe ni rehace fechas. No hay estado por PATCH, restauración
+o aprobación multinivel. El verificador conserva todos sus controles y ejemplos
+canónicos, añade negativos del cuerpo vacío y reconoce las dos acciones.
+
+La API se prepara en contribución separada desde develop; reutiliza el núcleo
+editorial integrado por PR369 y falla cerrado sin la política confiable de PR315.
+PR315 sigue abierto al cotejo; no se copia como prerrequisito de este contrato.
+Pablo confirmó ausencia de matriz: integrar315 tampoco acuerda publicar/archivar.
+Requieren operación asociada y alcance editorial soporte; lector/empresa no basta.
+Rutas, ciclo, reintento y autorización siguen pendientes de revisión de consumidores.
+Frontend lee todas las páginas y conserva DTO español/Bearer/errores, pero todavía
+no ofrece llamadas visuales a estas acciones. No se editó ni se probó en navegador.
 
 Una sola propuesta OpenAPI para ambas issues. Responsable: Pablo. Contrato v0
-propuesto para revisión. No cierra issues ni acredita revisión de
+propuesto para revisión. No cierra issues ni acredita aprobación de todos los
 consumidores, integración de API o conformidad exhaustiva ITIL 4.
 
 ## Base y alcance
+
+El contrato de #230 y el modelo de #228 ya están integrados. La
+[guía de integración para Frontend](frontend-integration.md) responde a sus tres
+preguntas sobre autor, categorías y campos fuera de v0, y coteja los siete
+criterios de #112 sin presentar decisiones pendientes como acuerdos.
 
 - Modelo/fixture: PR #228, commit `4f8573d442de3c01a4f866d5468f3f4ac6e2d4ec`,
   todavía abierto al elaborar el borrador. No duplica ni modifica su esquema.
 - Archivo: `contracts/knowledge/openapi.yaml`; esta carpeta contiene
   también los verificadores en `contracts/knowledge/scripts/`.
-- OpenAPI 3.0.3, versión documental 0.1.0. El v1 de la ruta no afirma que ya exista
-  un contrato de servicio v1 congelado o una API operativa.
-- Las cinco operaciones de negocio son **previstas**; las dos de salud existen
-  en código. `x-implementation-status` distingue ambos estados.
-- No se implementan CRUD, búsqueda PostgreSQL, JWT, permisos, transiciones o motor
-  de matching. Uso/feedback/métricas quedan en sus fases posteriores.
+- OpenAPI 3.0.3, versión 1.0.0 (#277). El v1 de la ruta coincide con la versión del
+  contrato; no acredita despliegue ni aceptación de consumidores.
+- Las ocho operaciones de negocio están implementadas con acceso cerrado sin matriz
+  de permisos; las dos de salud existen en código. `x-implementation-status`
+  distingue ambos estados (ver la sección v1 arriba).
 
 ## Propuestas que necesitan revisión
 
@@ -30,7 +108,7 @@ consumidores, integración de API o conformidad exhaustiva ITIL 4.
 | Identidad | JWT Accesos, validación de sub/empresa/emisor/expiración; permisos KB sin inventar | Accesos |
 | Soluciones | Candidatos accesibles; selección/aplicabilidad, timeout y reintentos pendientes | Eventos |
 
-El contrato de Problemas v0.2.0, actualizado por el [PR #223 integrado](https://github.com/help-chair/help-chair/pull/223),
+El contrato de Problemas (1.0.0 desde #277; antes v0.2.0, actualizado por el [PR #223 integrado](https://github.com/help-chair/help-chair/pull/223)),
 usa origen `http://localhost:8005` y rutas completas `/api/problems/v1/...`.
 Referencia fijada: [OpenAPI de Problemas en el merge de #223](https://github.com/help-chair/help-chair/blob/fa8d58a5c256e1095ad030f413ac901c19d56d7c/contracts/problems/openapi.yaml).
 Conserva page/page_size y codigo/detalle/campos; Eventos usa
@@ -69,16 +147,18 @@ marca criterios de las issues como cerrados ni sustituye la revisión humana.
 
 | Criterio | Entrega/evidencia disponible | Qué falta |
 |---|---|---|
-| #112/#134: OpenAPI de KB y operaciones | Un YAML en PR #230; cinco operaciones de negocio previstas y dos de salud | Revisión e integración autorizada |
-| #112/#134: DTO consistente con el modelo | Lectura/alta/PATCH contrastados con #228; cuatro artículos de fixture fijados a 4f8573d | Confirmación de consumidores y contraste con el modelo finalmente integrado |
+| #112/#134: OpenAPI de KB y operaciones | YAML integrado por PR #230; cinco operaciones de negocio previstas y dos de salud | Acuerdos abiertos no se resuelven solo por integración |
+| #112/#134: DTO consistente con el modelo | Lectura/alta/PATCH contrastados con #228 integrado; cuatro artículos de fixture fijados a 4f8573d | Confirmación de consumidores |
 | #112/#134: entradas, respuestas, errores y ejemplos válidos | 41 ejemplos y 37 negativos aprobados; OpenAPI válido; 16 casos Prism | No prueba API real, permisos, búsqueda o reglas de BD |
 | #112: audiencia, autenticación y referencias por ID | Propuestas explícitas; UUID cabe en articulo_kb_id de texto de hasta 64 caracteres | Acuerdos de Accesos y consumidores; no hay FK externa |
-| #112: revisión registrada y distinción previsto/implementado | Solicitudes a CODEOWNER y seis equipos, matriz A1–A9; x-implementation-status | Respuestas/OK reales, ajustes y aprobación |
-| #137: revisión de ambos contratos | Problemas integrado con prefijo actualizado; KB propuesto en #230 | OK de Eventos, Incidencias y Frontend sobre ambos contratos; comentarios atendidos y merge autorizado |
+| #112: revisión registrada y distinción previsto/implementado | Aprobación de Leon2411, observación neutral de Frontend, matriz A1–A9; x-implementation-status | Respuestas/acuerdos restantes y revisión de las aclaraciones |
+| #137: revisión de ambos contratos | Ambos contratos integrados; operaciones de KB aún previstas | OK de Eventos, Incidencias y Frontend sobre ambos contratos; comentarios atendidos y flujo de integración autorizado |
 
 La [matriz A1–A9 del PR #230](https://github.com/help-chair/help-chair/pull/230#issuecomment-7084100013)
-concentra las preguntas; evitar solicitudes duplicadas. Al corte documental del
-22 de noviembre no hay revisiones ni respuestas de consumidores en ese PR.
+concentra las preguntas; evitar solicitudes duplicadas. Al corte del 24 de noviembre
+existen aprobación de Leon2411 y una [revisión neutral de Frontend](https://github.com/help-chair/help-chair/pull/230#issuecomment-7089155841)
+con tres preguntas. La [guía de integración](frontend-integration.md) prepara su
+respuesta técnica, sin atribuirle aprobación de todos los acuerdos o equipos.
 La [aprobación de Pablo en #182](https://github.com/help-chair/help-chair/pull/182#pullrequestreview-5967452203)
 corresponde al commit 67b2dee del contrato anterior de Problemas. No acredita por
 sí sola el OK de los tres equipos exigidos por #137, la revisión del cambio de
@@ -94,7 +174,7 @@ un cambio concreto si lo requiere. Estos puntos permanecen abiertos hasta su OK:
   prefijo en servers/paths y sin imponer que toda API tenga idénticas convenciones.
 - [ ] Problemas/consumidores aceptan el UUID canónico de KB como referencia textual
   externa de hasta 64 caracteres. Los IDs internos int64 de Problemas no cambian;
-  los ejemplos históricos KB-128 no crean un alias implementado en KB.
+  sus ejemplos usan desde #277 el UUID canónico de la fixture en lugar del histórico KB-128.
 - [ ] Los estados de Problemas y de artículo conservan sus dominios separados;
   audiencia empresa/soporte no es un estado. Confirmar campos de lectura,
   escritura, nulabilidad de borrador y autor/fechas gestionados por servidor.
@@ -129,8 +209,9 @@ de 503/timeout y no activa automáticamente auto-respuesta.
 
 No hay tokens/JWT de muestra ni valores de configuración secretos. El contrato y
 sus verificadores no requieren SECRET_KEY, DATABASE_URL, `.env`, Django ni una BD.
-No leen ni vuelcan el entorno del servicio. Configuración de #111: entorno real
-del proceso, secretos fuera de Git, sin defaults secretos ni `.env` automático.
+No leen ni vuelcan el entorno del servicio. Configuración vigente: `.env` privado
+admitido, secretos fuera de Git, imágenes, logs y evidencia, sin defaults secretos
+ni valores de runtime de ejemplo.
 
 ## Verificación reproducible
 
@@ -212,5 +293,16 @@ comprobación de límites de paginación; la última no detectó bloqueantes.
 No equivalen a aprobación de CODEOWNERS ni de los consumidores.
 Prism se detuvo al terminar; no se arrancaron APIs ni BD. No se ejecutó la suite
 Django de #111 ni la de modelos del PR #228 en esta actividad contractual.
-El contrato está en contracts/knowledge. Siguen pendientes revisión de consumidores,
-CODEOWNERS y acuerdos abiertos. Las issues continúan abiertas.
+El contrato está integrado en contracts/knowledge y #134 está completada. #112
+sigue abierta: hay aprobación registrada en #230 y respuesta neutral de Frontend,
+pero quedan acuerdos y revisión de las aclaraciones de integración pendientes.
+
+## Denegación de operación en consulta individual — #255
+
+La corrección propone declarar también 403 en GET `/api/knowledge/v1/articulos/{id}/`,
+con la respuesta `NoPermitido` y el esquema `Error` ya existentes. Distingue una
+identidad sin autorización para la operación de un recurso inexistente o fuera
+del alcance autorizado, que conserva el 404 propuesto sin revelar su existencia.
+No cambia modelos, rutas, ejemplos, audiencias ni la matriz de permisos pendiente.
+La activación JWT se revisa por separado; esta adición no acredita aceptación de
+Eventos, Incidencias o Frontend, que deben revisar la respuesta en el PR.

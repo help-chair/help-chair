@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  AlertCircle,
   CheckCircle2,
   ClipboardList,
   Inbox,
   LayoutGrid,
+  Loader2,
+  RefreshCw,
   X,
   type LucideIcon,
 } from 'lucide-react'
+import { mensajeDeError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import type { SurveyInput } from '@/components/closure/options'
 import { cn } from '@/lib/utils'
-import { CATALOG, INITIAL_REQUESTS, nextRequestId } from './data'
+import { CATALOG, isActive } from './data'
+import { useRequests } from './useRequests'
 import { RequestForm } from './RequestForm'
 import { RequestList } from './RequestList'
 import { RequestQueue } from './RequestQueue'
@@ -26,6 +32,8 @@ type View =
 interface RequestsPageProps {
   /** Muestra la cola de atención (para agentes y administradores). */
   puedeGestionar?: boolean
+  /** ID del usuario en Accesos; se usa para filtrar las peticiones propias. */
+  solicitanteId?: string
 }
 
 type TabDef = {
@@ -38,51 +46,99 @@ type TabDef = {
 /**
  * Módulo de Peticiones (Equipo 3 · Service Request Management).
  * Flujo B del prototipo: catálogo → formulario → la petición aparece en «Mis peticiones».
- * Por ahora trabaja con datos de ejemplo; se conectará a services/requests cuando exista su API.
+ * Las peticiones se cargan y persisten en services/requests (contracts/requests/openapi.yaml).
+ * El catálogo de servicios sigue siendo estático: el contrato v1 no lo expone.
  */
-export function RequestsPage({ puedeGestionar = false }: RequestsPageProps) {
+export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: RequestsPageProps) {
   const [view, setView] = useState<View>({ name: 'catalogo' })
-  const [requests, setRequests] = useState<ServiceRequest[]>(INITIAL_REQUESTS)
   const [createdId, setCreatedId] = useState<string | null>(null)
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ requestId: string; message: string } | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
+
+  const { carga, errorCarga, recargar, requests, enviar, responderEncuesta, reabrir, cancelar } =
+    useRequests(CATALOG, solicitanteId, puedeGestionar)
 
   // Al cambiar de sección, vuelve arriba para que se vea el inicio (y el aviso de «¡Listo!»).
   useEffect(() => {
     topRef.current?.scrollIntoView?.({ block: 'start' })
   }, [view])
 
-  const inProgress = requests.filter((request) => request.status !== 'completada').length
+  const inProgress = requests.filter(isActive).length
   const awaitingApproval = requests.filter(
-    (request) => request.status === 'aprobacion_pendiente',
+    (request) => request.status === 'nuevo' && request.approvalStatus === 'pendiente',
   ).length
-  const completed = requests.length - inProgress
+  const resolved = requests.filter(
+    (request) => request.status === 'resuelto' || request.status === 'cerrado',
+  ).length
 
   function goTo(next: View) {
     setView(next)
+    setNotice(null)
     if (next.name !== 'mis-peticiones') setCreatedId(null)
+    setErrorEnvio(null)
   }
 
-  function handleSubmit(service: CatalogService, input: NewRequestInput) {
-    const created: ServiceRequest = {
-      ...input,
-      id: nextRequestId(requests),
-      serviceId: service.id,
-      serviceName: service.name,
-      category: service.category,
-      createdAt: new Date().toISOString(),
-      status: service.requiresApproval ? 'aprobacion_pendiente' : 'enviada',
-      requiresApproval: service.requiresApproval,
+  async function handleSurvey(request: ServiceRequest, input: SurveyInput) {
+    setErrorEnvio(null)
+    try {
+      const closes = await responderEncuesta(request, input)
+      setNotice({
+        requestId: request.id,
+        message: closes
+          ? '¡Gracias por tu calificación! Cerramos la petición.'
+          : '¡Gracias por tu calificación! La guardamos en la petición.',
+      })
+    } catch (e: unknown) {
+      setErrorEnvio(mensajeDeError(e, 'No se pudo guardar tu calificación.'))
     }
-    setRequests((current) => [created, ...current])
-    setCreatedId(created.id)
-    setView({ name: 'mis-peticiones' })
+  }
+
+  async function handleReopen(id: string) {
+    setErrorEnvio(null)
+    try {
+      await reabrir(id)
+      setNotice({
+        requestId: id,
+        message: 'Reabrimos la petición. Soporte la retomará y verás aquí su avance.',
+      })
+    } catch (e: unknown) {
+      setErrorEnvio(mensajeDeError(e, 'No se pudo reabrir la petición.'))
+    }
+  }
+
+  async function handleCancel(id: string, reason: string) {
+    setErrorEnvio(null)
+    try {
+      await cancelar(id, reason)
+      setNotice({
+        requestId: id,
+        message: 'Cancelaste la petición. Soporte ya no trabajará en ella.',
+      })
+    } catch (e: unknown) {
+      setErrorEnvio(mensajeDeError(e, 'No se pudo cancelar la petición.'))
+    }
+  }
+
+  async function handleSubmit(service: CatalogService, input: NewRequestInput) {
+    setErrorEnvio(null)
+    try {
+      const nueva = await enviar(service, input)
+      setCreatedId(nueva.id)
+      setNotice(null)
+      setView({ name: 'mis-peticiones' })
+    } catch (e: unknown) {
+      setErrorEnvio(mensajeDeError(e, 'No se pudo enviar la petición.'))
+    }
   }
 
   const tabs: TabDef[] = [
     { id: 'catalogo', label: 'Catálogo de servicios', icon: LayoutGrid },
     { id: 'mis-peticiones', label: 'Mis peticiones', icon: ClipboardList, count: requests.length },
     ...(puedeGestionar
-      ? ([{ id: 'cola', label: 'Cola de atención', icon: Inbox, count: requests.length }] as TabDef[])
+      ? ([
+          { id: 'cola', label: 'Cola de atención', icon: Inbox, count: requests.length },
+        ] as TabDef[])
       : []),
   ]
   const activeTab =
@@ -108,24 +164,54 @@ export function RequestsPage({ puedeGestionar = false }: RequestsPageProps) {
             </p>
           </div>
         </div>
-        <dl className="grid grid-cols-3 gap-3 lg:w-96">
+        <dl aria-live="polite" className="grid grid-cols-3 gap-3 lg:w-96">
           {[
             { label: 'En trámite', value: inProgress, tone: 'text-purple-700' },
             { label: 'Por aprobar', value: awaitingApproval, tone: 'text-amber-800' },
-            { label: 'Completadas', value: completed, tone: 'text-emerald-700' },
+            { label: 'Resueltas', value: resolved, tone: 'text-emerald-700' },
           ].map((stat) => (
             <div key={stat.label} className="rounded-lg border border-border bg-slate-50 p-3">
-              <dt className="text-xs font-medium text-slate-500">{stat.label}</dt>
+              <dt className="text-xs font-medium text-slate-600">{stat.label}</dt>
               <dd className={cn('text-2xl font-bold', stat.tone)}>{stat.value}</dd>
             </div>
           ))}
         </dl>
       </Card>
 
+      {/* Estado de carga / error del servicio */}
+      {carga === 'cargando' && (
+        <div role="status" className="flex items-center gap-2 text-sm text-slate-600">
+          <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+          Cargando peticiones…
+        </div>
+      )}
+      {carga === 'error' && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          <AlertCircle size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="flex-1">{errorCarga}</p>
+          <Button variant="ghost" size="sm" onClick={recargar} className="text-red-700">
+            <RefreshCw size={14} aria-hidden="true" />
+            Reintentar
+          </Button>
+        </div>
+      )}
+      {errorEnvio && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          <AlertCircle size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="flex-1">{errorEnvio}</p>
+        </div>
+      )}
+
       {/* Navegación del módulo */}
       <nav
         aria-label="Secciones de Peticiones"
-        className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-white p-1 shadow-sm"
+        className="flex w-full flex-wrap gap-1 rounded-lg border border-border bg-white p-1 shadow-sm sm:inline-flex sm:w-auto"
       >
         {tabs.map((tab) => {
           const active = activeTab === tab.id
@@ -137,6 +223,7 @@ export function RequestsPage({ puedeGestionar = false }: RequestsPageProps) {
               size="sm"
               aria-current={active ? 'page' : undefined}
               onClick={() => goTo({ name: tab.id })}
+              className="w-full justify-start sm:w-auto sm:justify-center"
             >
               <Icon size={16} aria-hidden="true" />
               {tab.label}
@@ -144,7 +231,8 @@ export function RequestsPage({ puedeGestionar = false }: RequestsPageProps) {
                 <span
                   className={cn(
                     'rounded-full px-1.5 text-xs',
-                    active ? 'bg-white/20' : 'bg-slate-100 text-slate-600',
+                    // Blanco con texto índigo: 6.1:1 (con bg-white/20 el texto blanco quedaba en 4.1:1).
+                    active ? 'bg-white text-primary' : 'bg-slate-100 text-slate-600',
                   )}
                 >
                   {tab.count}
@@ -162,8 +250,7 @@ export function RequestsPage({ puedeGestionar = false }: RequestsPageProps) {
         >
           <CheckCircle2 size={20} aria-hidden="true" className="shrink-0" />
           <p className="flex-1">
-            <strong>¡Listo! Tu petición {createdId} fue enviada.</strong> Aquí puedes seguir su
-            avance.
+            <strong>¡Listo! Tu petición fue enviada.</strong> Aquí puedes seguir su avance.
           </p>
           <button
             type="button"
@@ -187,14 +274,21 @@ export function RequestsPage({ puedeGestionar = false }: RequestsPageProps) {
           key={view.service.id}
           service={view.service}
           onCancel={() => goTo({ name: 'catalogo' })}
-          onSubmit={(input) => handleSubmit(view.service, input)}
+          onSubmit={(input) => void handleSubmit(view.service, input)}
         />
       )}
       {view.name === 'mis-peticiones' && (
         <RequestList
           requests={requests}
           highlightId={createdId}
+          notice={notice}
           onGoToCatalog={() => goTo({ name: 'catalogo' })}
+          onAnswerSurvey={(id, input) => {
+            const request = requests.find((item) => item.id === id)
+            if (request) void handleSurvey(request, input)
+          }}
+          onReopen={(id) => void handleReopen(id)}
+          onCancel={(id, reason) => void handleCancel(id, reason)}
         />
       )}
       {view.name === 'cola' && <RequestQueue requests={requests} />}

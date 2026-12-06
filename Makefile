@@ -10,8 +10,12 @@ CLUSTER_DIR  := platform/deploy/cluster/scripts
 # Oculta el aviso "Executing external compose provider" de podman compose
 export PODMAN_COMPOSE_WARNING_LOGS ?= false
 
-.PHONY: help up down logs ps build reset health setup-all test-all lint-all hooks \
-        kube-build kube-up kube-down kube-reset helm-check testing-up testing-down
+.PHONY: help up down start logs ps build reset health setup-all test-all lint-all hooks test-isolation \
+        kube-build kube-up kube-down kube-reset helm-check compose-check deploy-check \
+				testing-up testing-down testing-deploy testing-images testing-reset tenant-provision \
+				tenant-provision-check tenant-admin-initialize tenant-admin-check tenant-create tenant-create-check \
+				tenant-suspend tenant-resume tenant-suspend-check resource-check security-deps security-images \
+				security-zap
 
 help: ## Muestra esta ayuda
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -22,6 +26,9 @@ up: ## Levanta todo el entorno local (construye las imágenes)
 
 down: ## Detiene el entorno local (conserva los datos de las BD)
 	$(DC) down
+
+start: ## Inicia los contenedores detenidos del entorno local (sin reconstruir)
+	$(DC) start
 
 logs: ## Sigue los logs (make logs S=events)
 	$(DC) logs -f $(S)
@@ -75,11 +82,80 @@ kube-reset: ## Plan B: detiene los pods Y borra sus datos (--force)
 	@for f in $(KUBE_DIR)/*.yaml; do podman kube down --force $$f || true; done
 
 ##@ Helm y clúster de testing (platform/deploy/helm, platform/deploy/cluster)
+compose-check: ## Valida el compose y los manifiestos de kube play (y que estén al día)
+	./platform/deploy/local/check.sh
+
+deploy-check: compose-check helm-check ## Todo lo que valida el CI de platform/deploy
+
 helm-check: ## helm lint + helm template de cada ambiente (y kubeconform si está instalado)
 	./platform/deploy/helm/check.sh
+
+test-isolation: ## Comprueba aislamiento y cuotas con recursos temporales (KUBE_CONTEXT obligatorio)
+	@test -n "$(KUBE_CONTEXT)" || { echo "Define KUBE_CONTEXT explícitamente"; exit 1; }
+	python3 platform/deploy/cluster/test_isolation.py --context "$(KUBE_CONTEXT)"
+
+security-deps: ## pip-audit de los servicios y npm audit del frontend (reportes en .security-reports/)
+	bash platform/deploy/security/scan.sh deps
+
+security-images: ## Trivy sobre las 7 imágenes publicadas (IMAGE_TAG=<sha>; falla con críticas sin justificar)
+	bash platform/deploy/security/scan.sh images
+
+security-zap: ## OWASP ZAP baseline contra testing (TARGET_URL=http://<ns>.<ip>.sslip.io)
+	bash platform/deploy/security/scan.sh zap
 
 testing-down: ## Apaga la VM de testing para no gastar crédito (GCP)
 	$(CLUSTER_DIR)/50-cluster-down.sh
 
 testing-up: ## Enciende la VM de testing y espera a que el nodo esté Ready
 	$(CLUSTER_DIR)/51-cluster-up.sh
+
+testing-deploy: ## Despliega y siembra la empresa de ejemplo (TESTING_IP=<ip> IMAGE_TAG=<sha> GHCR_USER GHCR_TOKEN)
+	NS=$${NS:-empresa-demo} $(CLUSTER_DIR)/60-deploy-testing.sh
+
+testing-images: ## Construye y publica las imágenes en GHCR (GHCR_USER, GHCR_TOKEN con write:packages)
+	@test -n "$$GHCR_USER" -a -n "$$GHCR_TOKEN" || { echo "Define GHCR_USER y GHCR_TOKEN"; exit 1; }
+	@printf '%s' "$$GHCR_TOKEN" | podman login ghcr.io -u "$$GHCR_USER" --password-stdin
+	@tag="$${IMAGE_TAG:-$$(git rev-parse HEAD)}"; for s in $(SERVICES); do \
+	  $(MAKE) -C services/$$s build TAG=$$tag && podman push ghcr.io/help-chair/hc-$$s:$$tag || exit 1; done
+
+testing-rollback: ## Revierte el release de Helm en testing (NS=empresa-demo [REVISION=<rev>])
+	@ns="$${NS:-empresa-demo}"; \
+	if [ -n "$(REVISION)" ]; then \
+	  helm rollback "$$ns" "$(REVISION)" -n "$$ns" --wait --timeout 10m; \
+	else \
+	  helm rollback "$$ns" -n "$$ns" --wait --timeout 10m; \
+	fi
+
+tenant-admin-initialize: ## Invita al administrador mediante fuentes privadas
+	uv run --no-project --quiet --with pyyaml==6.0.2 python platform/deploy/cluster/admin_initialize.py
+
+tenant-admin-check: ## Pruebas críticas del administrador y correo
+	uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover -s platform/deploy/cluster/tests -p test_admin_initialize.py -v
+
+tenant-provision: ## Aprovisiona una solicitud verificada (ver runbook; dependencias #351/#359)
+	uv run --no-project --quiet --with pyyaml==6.0.2 python platform/deploy/cluster/tenant_provision.py
+
+tenant-provision-check: ## Regresiones críticas del controlador, sin clúster
+	uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover -s platform/deploy/cluster/tests -p test_tenant_provision.py -v
+
+testing-reset: ## BORRA el namespace empresa-demo (datos incluidos; pide confirmación)
+	@printf 'Esto borra empresa-demo y sus datos. Escribe "si": '; read ans; [ "$$ans" = "si" ] || exit 1
+	kubectl delete namespace empresa-demo
+
+tenant-create: ## Instala una empresa nueva (EMPRESA, SUBDOMINIO y entorno explícitos; ver runbook)
+	python3 platform/deploy/cluster/tenant_create.py
+
+tenant-create-check: ## Pruebas críticas del instalador manual, sin acceso a Kubernetes
+	uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover -s platform/deploy/cluster/tests -p test_tenant_create.py -v
+
+tenant-suspend: ## Suspende un stack (escala a 0): EMPRESA+AMBIENTE o NAMESPACE, KUBE_CONTEXT; DRY_RUN=1 solo muestra, CONFIRMAR=1 aplica
+	python3 platform/deploy/cluster/tenant_suspend.py suspend
+
+tenant-resume: ## Reactiva un stack suspendido (BD primero, luego apps); mismas variables que tenant-suspend
+	python3 platform/deploy/cluster/tenant_suspend.py resume
+
+tenant-suspend-check: ## Pruebas de suspensión y reactivación, sin clúster
+	python3 -m unittest discover -s platform/deploy/cluster/tests -p test_tenant_suspend.py -v
+
+resource-check: ## Verifica inventario, colector y cuotas de testing/producción (requiere Helm)
+	uv run --no-project --quiet --with pyyaml==6.0.2 python -m unittest discover -s platform/deploy/resources -p 'test_*.py' -v

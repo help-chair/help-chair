@@ -116,11 +116,13 @@ def unavailable(reason):
         "",
         "KB-128",
         "cualquier texto 123",
-        ARTICLE.upper(),
         f"{{{ARTICLE}}}",
+        f"{{{ARTICLE.upper()}}}",
         ARTICLE.replace("-", ""),
         f" {ARTICLE[1:]}",
         f"urn:uuid:{ARTICLE}",
+        f"URN:UUID:{ARTICLE.upper()}",
+        f"{ARTICLE} ",
         "z" * 36,
         None,
         123,
@@ -130,6 +132,15 @@ def test_malformed_or_empty_reference_raises_without_calling_knowledge(kb, token
     with pytest.raises(InvalidArticleId):
         check_article(value, f"Bearer {token}")
     assert kb.received == []
+
+
+def test_uppercase_reference_is_normalized_to_lowercase(kb, token):
+    assert knowledge.canonical_article_id(ARTICLE.upper()) == ARTICLE
+    kb.respond(body=article())
+    assert check_article(ARTICLE.upper(), f"Bearer {token}") == ArticleCheck(
+        ArticleStatus.PUBLISHED
+    )
+    assert [path for path, _ in kb.received] == [PATH]
 
 
 # --- Estados del artículo -------------------------------------------------------------------------

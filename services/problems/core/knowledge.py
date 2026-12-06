@@ -1,7 +1,7 @@
 """Cliente REST de Knowledge para comprobar un artículo por UUID (#265).
 
-No está conectado a ninguna ruta: la API de Problems no cambia. La política propuesta y lo
-que falta para usarlo están en docs/kb-reference-validation.md.
+Lo usan el alta y el PATCH de errores conocidos para validar ``articulo_kb_id``; la política
+está en docs/kb-reference-validation.md.
 """
 
 import json
@@ -60,9 +60,14 @@ class InvalidArticleId(ValueError):
 
 
 def canonical_article_id(value):
-    """UUID en minúsculas con guiones, tal como lo devuelve Knowledge; sin normalizar."""
+    """UUID de 36 caracteres con guiones, devuelto en minúsculas como lo devuelve Knowledge.
+
+    Solo normaliza mayúsculas a minúsculas: llaves, ``urn:uuid:``, espacios o el UUID sin
+    guiones siguen siendo inválidos.
+    """
     if not isinstance(value, str) or len(value) != 36:
         raise InvalidArticleId
+    value = value.lower()
     try:
         parsed = uuid.UUID(value)
     except ValueError:

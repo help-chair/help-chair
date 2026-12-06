@@ -66,7 +66,6 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
 {{- if not (hasPrefix "tls://" $url) -}}{{- fail "broker.url requiere tls:// cuando TLS está activo" -}}{{- end -}}
 {{- end -}}
 {{- $_ := set $cfg "BROKER_URL" $url -}}
-
 {{- end -}}
 {{- if $root.Values.mailpit.enabled -}}
 {{- $_ := set $cfg "EMAIL_HOST" "mailpit" -}}
@@ -151,5 +150,25 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
     secretKeyRef:
       name: {{ required "secretEnv.secret obligatorio" .secret | quote }}
       key: {{ required "secretEnv.key obligatorio" .key | quote }}
+      {{- if .optional }}
+      optional: true
+      {{- end }}
 {{- end }}
+{{- end -}}
+
+{{/* initContainer que espera a que las migraciones estén aplicadas (workers y jobs). Parámetros: image, name, svc, root */}}
+{{- define "stack.waitMigrations" -}}
+- name: wait-migrations
+  image: {{ .image }}
+  imagePullPolicy: {{ .root.Values.global.imagePullPolicy }}
+  command: ["sh", "-c", "until python manage.py migrate --check >/dev/null 2>&1; do echo 'esperando las migraciones...'; sleep 3; done"]
+  envFrom:
+    - configMapRef:
+        name: {{ .name }}-config
+  env:
+    {{- include "stack.appEnv" (dict "root" .root "name" .name "svc" .svc) | nindent 4 }}
+  resources:
+    {{- toYaml .svc.resources | nindent 4 }}
+  securityContext:
+    {{- toYaml .svc.containerSecurityContext | nindent 4 }}
 {{- end -}}

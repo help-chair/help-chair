@@ -65,3 +65,12 @@ IDENTITY_ERRORS = {
     403: OpenApiResponse(ErrorSerializer, description="Operación sin permiso acordado"),
     503: OpenApiResponse(ErrorSerializer, description="Verificación de identidad no disponible"),
 }
+
+# Alta y PATCH de errores conocidos: el 503 también cubre conocimiento_no_disponible (#265).
+KNOWLEDGE_ERRORS = {
+    **IDENTITY_ERRORS,
+    503: OpenApiResponse(
+        ErrorSerializer,
+        description="Verificación de identidad o de la Base de Conocimiento no disponible",
+    ),
+}

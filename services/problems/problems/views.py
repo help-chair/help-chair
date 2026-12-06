@@ -1,5 +1,7 @@
 """API REST de problemas (contrato: contracts/problems/openapi.yaml, prefijo /api/problems/v1)."""
 
+from collections.abc import Mapping
+
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 from drf_spectacular.types import OpenApiTypes
@@ -12,18 +14,20 @@ from drf_spectacular.utils import (
 )
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 
 from core.audit import record_write
-from core.errors import Conflict
+from core.errors import Conflict, KnowledgeUnavailable
 from core.filters import filter_by_boolean, filter_by_choices, search_text
+from core.knowledge import ArticleStatus, check_article_for_request
 from core.permissions import check_create, check_update
 from core.schemas import (
     BIGINT_PATH_ID,
     IDENTITY_ERRORS,
     INVALID_DATA,
+    KNOWLEDGE_ERRORS,
     NOT_FOUND,
     PAGE_OUT_OF_RANGE,
     ErrorSerializer,
@@ -282,6 +286,27 @@ KNOWN_ERROR_BOOLEAN_FILTERS = {"activo": "is_active"}
 KNOWN_ERROR_SEARCH_FIELDS = ("title", "description", "root_cause", "workaround")
 
 
+# Respuesta de Knowledge -> mensaje del 400 en campos.articulo_kb_id (#265).
+KB_REJECTIONS = {
+    ArticleStatus.DRAFT: "El artículo de KB no está publicado.",
+    ArticleStatus.ARCHIVED: "El artículo de KB está archivado.",
+    ArticleStatus.NOT_FOUND: "No existe el artículo de KB o no tienes acceso a él.",
+    ArticleStatus.FORBIDDEN: "No tienes permiso para consultar este artículo de KB.",
+}
+
+
+def verify_kb_article(request, article_id):
+    """Solo se enlaza un artículo publicado que Knowledge confirmó; ``""`` no consulta KB."""
+    if not article_id:
+        return
+    result = check_article_for_request(request, article_id)
+    if result.is_linkable:
+        return
+    if result.status is ArticleStatus.UNAVAILABLE:
+        raise KnowledgeUnavailable()
+    raise ValidationError({"articulo_kb_id": KB_REJECTIONS[result.status]})
+
+
 @extend_schema_view(
     list=extend_schema(
         operation_id="listErroresConocidos",
@@ -304,7 +329,7 @@ KNOWN_ERROR_SEARCH_FIELDS = ("title", "description", "root_cause", "workaround")
         operation_id="createErrorConocido",
         request=KnownErrorCreateSerializer,
         responses={
-            **IDENTITY_ERRORS,
+            **KNOWLEDGE_ERRORS,
             201: KnownErrorReadSerializer,
             400: OpenApiResponse(
                 ErrorSerializer, description="Datos inválidos o `problema_id` inexistente"
@@ -321,7 +346,7 @@ KNOWN_ERROR_SEARCH_FIELDS = ("title", "description", "root_cause", "workaround")
         parameters=[BIGINT_PATH_ID],
         request=KnownErrorUpdateSerializer,
         responses={
-            **IDENTITY_ERRORS,
+            **KNOWLEDGE_ERRORS,
             200: KnownErrorReadSerializer,
             400: INVALID_DATA,
             404: NOT_FOUND,
@@ -349,20 +374,25 @@ class KnownErrorViewSet(
             queryset = search_text(queryset, params, KNOWN_ERROR_SEARCH_FIELDS)
         return queryset
 
-    @transaction.atomic
     def create(self, request, *args, **kwargs):
         serializer = KnownErrorCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        parent = get_object_or_404(
-            Problem.objects.select_for_update(), pk=serializer.validated_data["problem"].pk
-        )
-        self.check_object_permissions(request, parent)
-        serializer.validated_data["problem"] = parent
-        known_error = serializer.save()
-        record_write(request, "known_errors.create", known_error.pk)
+        # Sin bloqueos ni transacción mientras se espera a KB; un 403 no llega a consultarla.
+        self.check_object_permissions(request, serializer.validated_data["problem"])
+        verify_kb_article(request, serializer.validated_data.get("kb_article_id", ""))
+        with transaction.atomic():
+            parent = get_object_or_404(
+                Problem.objects.select_for_update(), pk=serializer.validated_data["problem"].pk
+            )
+            self.check_object_permissions(request, parent)
+            serializer.validated_data["problem"] = parent
+            known_error = serializer.save()
+            record_write(request, "known_errors.create", known_error.pk)
         return Response(KnownErrorReadSerializer(known_error).data, status=status.HTTP_201_CREATED)
 
     def partial_update(self, request, *args, **kwargs):
+        if isinstance(request.data, Mapping) and request.data.get("articulo_kb_id"):
+            self.verify_kb_article_before_lock(request, kwargs["pk"])
         with transaction.atomic():
             reference = get_object_or_404(KnownError.objects.only("problem_id"), pk=kwargs["pk"])
             # Siempre padre antes que hijo: serializa autorización con reasignación.
@@ -375,3 +405,12 @@ class KnownErrorViewSet(
             known_error = serializer.save()
             record_write(request, "known_errors.partial_update", known_error.pk)
         return Response(KnownErrorReadSerializer(known_error).data)
+
+    def verify_kb_article_before_lock(self, request, pk):
+        """404, 403 y 400 sin bloquear filas; luego KB. Todo se repite tras el bloqueo."""
+        current = get_object_or_404(KnownError.objects.select_related("problem"), pk=pk)
+        self.authorization_problem = current.problem
+        self.check_object_permissions(request, current)
+        serializer = KnownErrorUpdateSerializer(current, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        verify_kb_article(request, serializer.validated_data.get("kb_article_id", ""))

@@ -7,6 +7,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from rest_framework.test import APIClient
 
 from core import jwks
+from core.knowledge import ArticleCheck, ArticleStatus
 
 ROLE_PERMISSIONS = {
     "usuario_final": ["tickets:ver"],
@@ -66,3 +67,29 @@ def signed_client(settings, monkeypatch, private_key):
 def api(signed_client):
     """Negocio con JWT firmado y la política real de administrador, sin bypass."""
     return signed_client()
+
+
+@pytest.fixture(autouse=True)
+def no_real_knowledge(monkeypatch):
+    """Ninguna prueba llega a una KB real aunque el .env privado defina KB_BASE_URL."""
+    monkeypatch.delenv("KB_BASE_URL", raising=False)
+
+
+class KnowledgeStub:
+    """Sustituye la consulta a KB de las vistas: responde ``status`` y registra cada UUID."""
+
+    def __init__(self):
+        self.status = ArticleStatus.PUBLISHED
+        self.calls = []
+
+    def __call__(self, request, article_id):
+        self.calls.append(article_id)
+        reason = "timeout" if self.status is ArticleStatus.UNAVAILABLE else ""
+        return ArticleCheck(self.status, reason)
+
+
+@pytest.fixture
+def knowledge(monkeypatch):
+    stub = KnowledgeStub()
+    monkeypatch.setattr("problems.views.check_article_for_request", stub)
+    return stub

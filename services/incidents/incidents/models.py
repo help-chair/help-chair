@@ -5,6 +5,8 @@ de Eventos, problemas de Problemas) se guardan como su ID en texto, nunca como l
 foránea: cada servicio tiene su propia base de datos.
 """
 
+import uuid
+
 from django.db import models
 from django.utils import timezone
 
@@ -139,3 +141,50 @@ class Incident(models.Model):
 
     def can_transition_to(self, new_status: str) -> bool:
         return new_status in TRANSITIONS[self.status]
+
+
+class OutboxStatus(models.TextChoices):
+    PENDING = "PENDING", "Pendiente"
+    PUBLISHED = "PUBLISHED", "Publicado"
+    FAILED = "FAILED", "Fallido"
+
+
+class OutboxMessage(models.Model):
+    """Mensaje pendiente de publicar en el broker (patrón *outbox*, issue #444).
+
+    Se escribe en la **misma transacción** que el incidente (incidents/outbox/messages.py) y lo
+    publica después `manage.py publish_outbox`. `id` es el `id` del sobre común
+    (contracts/messages/event-envelope.json) y la clave de idempotencia del consumidor.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    aggregate_id = models.BigIntegerField(help_text="ID del incidente que originó el mensaje.")
+    message_type = models.CharField(max_length=80)
+    version = models.PositiveSmallIntegerField(default=1)
+    subject = models.CharField(max_length=120)
+    payload = models.JSONField(default=dict)
+    occurred_at = models.DateTimeField()
+    timestamp = models.DateTimeField(
+        null=True, blank=True, help_text="Primera publicación; se conserva al reintentar."
+    )
+    correlation_id = models.UUIDField(null=True, blank=True)
+
+    status = models.CharField(
+        max_length=10, choices=OutboxStatus.choices, default=OutboxStatus.PENDING
+    )
+    attempts = models.PositiveIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(default=timezone.now)
+    last_error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "outbox_message"
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(fields=["status", "next_attempt_at"], name="ix_outbox_status_next"),
+            models.Index(fields=["aggregate_id", "created_at"], name="ix_outbox_aggregate"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.message_type} · {self.status} ({self.id})"

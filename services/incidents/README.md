@@ -146,12 +146,42 @@ docker run --rm -e DEBUG=true -v "$PWD:/app" -w /app python:3.12-slim \
 - [x] Cierre ordenado con `SIGTERM` (gunicorn como PID 1)
 - [ ] `Jenkinsfile` propio, filtrado por esta ruta (Fase 2)
 
+### Publicación de `incident.observed` hacia Problemas (#444)
+
+Cada incidente nuevo deja un mensaje en la tabla `outbox_message`, **en la misma transacción**
+(si el incidente se guarda, el mensaje también; si no, ninguno). Un proceso aparte lo publica en
+NATS JetStream:
+
+```bash
+python manage.py publish_outbox          # un pase y termina (CronJob)
+python manage.py publish_outbox --loop   # proceso continuo (worker); termina con SIGTERM
+```
+
+Si el broker no responde, los mensajes siguen `PENDING` y el siguiente pase los manda: crear
+incidentes nunca depende del broker. Es entrega *al menos una vez*; el `id` del mensaje
+(`Nats-Msg-Id`) permite a Problemas descartar duplicados. El formato es el de
+`contracts/messages/incidents-problems/` (#36).
+
+| Variable | Valor de prueba | Para qué |
+|---|---|---|
+| `BROKER_URL` | `nats://127.0.0.1:4222` | Broker (`tls://` con mTLS). Vacío = nada se publica |
+| `COMPANY_REF` | `empresa-demo` | Empresa de este stack (la pone el despliegue). Vacía = no hay mensaje |
+| `OBSERVED_SUBJECT` | `incidents.incident.observed` | Subject exacto del contrato |
+| `OUTBOX_STREAM` | *(vacío)* | Stream esperado; lo aprovisiona Problemas, aquí no se crea |
+| `BROKER_TLS_*` | ver `.env.example` | Identidad mTLS del cliente |
+
+Cuando el clúster esté listo, solo se cambian `BROKER_URL`, `COMPANY_REF` y, si aplica, los `BROKER_TLS_*`.
+
+Reglas: sin `affected_service` o sin `COMPANY_REF` no se publica nada (el contrato los exige); los
+datos de ejemplo (`loaddata`) no se publican. Solo se publica `incident.observed`; los mensajes
+por cambio de estado esperan su propio contrato y no se inventan aquí.
+
 ### Pendiente para la Fase 2
 
 - **Autenticación:** validar el JWT de Accesos. Hoy la API v0 **no tiene autenticación**: no exponerla fuera del entorno local.
 - **SLA:** calcular `sla_due_at` con el SLA por prioridad de Eventos (D-11) y pausarlo en `en_espera`.
 - **Historial:** bitácora de cambios (quién, qué y cuándo) para el detalle del incidente.
-- **Mensajería:** consumidor de eventos (`manage.py consume_events`) y publicación de `incident.*` para Problemas, según `contracts/messages/`.
+- **Mensajería:** consumidor de eventos (`manage.py consume_events`) y publicación de los demás `incident.*` (hoy solo `incident.observed`), según `contracts/messages/`.
 - **Categorías** de incidentes (#27).
 
 ---

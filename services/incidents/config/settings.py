@@ -107,6 +107,22 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
 }
 
+# --- Publicación de `incident.observed` hacia Problemas (outbox + NATS JetStream, #444) ---
+# Vacío = los mensajes se acumulan en outbox_message y `publish_outbox` falla avisando.
+BROKER_URL = env("BROKER_URL", default="")
+# Referencia opaca de la empresa de este stack (hasta 64 caracteres). La pone el despliegue
+# por empresa; vacía = no se publica nada (el contrato exige empresa).
+COMPANY_REF = env("COMPANY_REF", default="")
+OBSERVED_SUBJECT = env("OBSERVED_SUBJECT", default="incidents.incident.observed")
+# Stream esperado (lo aprovisiona Problemas). Vacío = no se exige ninguno.
+OUTBOX_STREAM = env("OUTBOX_STREAM", default="")
+OUTBOX_PUBLISH_TIMEOUT_SECONDS = env.float("OUTBOX_PUBLISH_TIMEOUT_SECONDS", default=5.0)
+OUTBOX_BATCH_SIZE = env.int("OUTBOX_BATCH_SIZE", default=50)
+OUTBOX_MAX_ATTEMPTS = env.int("OUTBOX_MAX_ATTEMPTS", default=10)
+OUTBOX_BACKOFF_BASE_SECONDS = env.int("OUTBOX_BACKOFF_BASE_SECONDS", default=5)
+OUTBOX_BACKOFF_MAX_SECONDS = env.int("OUTBOX_BACKOFF_MAX_SECONDS", default=900)
+OUTBOX_POLL_INTERVAL_SECONDS = env.float("OUTBOX_POLL_INTERVAL_SECONDS", default=2.0)
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

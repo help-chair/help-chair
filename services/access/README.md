@@ -59,6 +59,23 @@ Comprobación rápida:
 curl http://localhost:8002/health/ready
 ```
 
+### Cobertura
+
+`make test` corre **191 pruebas** y deja la cobertura en **96.5%**. Hay un piso de **95%**
+en `pyproject.toml` (`fail_under`), así que la corrida falla si alguien la baja.
+
+Lo que queda sin cubrir es deliberado y son tres cosas:
+
+| Dónde | Qué | Por qué no se prueba aquí |
+|---|---|---|
+| `publicar_eventos.py` líneas 73-79 | La conexión real con NATS | Necesita un broker levantado; se verifica a mano contra el compose y quedó asentado en el #190 |
+| `config/llaves.py` | Las ramas de llave ausente o mal formada en producción | Dependen de variables de entorno que solo existen en el clúster |
+| `seed.py` | Nada: pasó de 0% a cubierto en la Fase 5 | — |
+
+La integración con Eventos no entra en este número porque cruza dos servicios: se
+verificó corriendo el consumidor de Eventos contra el broker, y está documentada en el
+[#190](https://github.com/help-chair/help-chair/issues/190).
+
 ### API
 
 Las dieciséis operaciones de [`contracts/access/openapi.yaml`](../../contracts/access/openapi.yaml) responden. En la tabla, las rutas que empiezan con `/` van bajo el prefijo público `/api/access/v1/`; las sondas y el endpoint interno quedan fuera de él y se escriben completos.

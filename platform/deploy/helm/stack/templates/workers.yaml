@@ -2,9 +2,19 @@
 {{- range $name := keys $services | sortAlpha }}
 {{- $svc := get $services $name }}
 {{- if $svc.enabled }}
-{{- range $worker := ($svc.jobs | default list) }}
-{{- $wname := printf "%s-%s" $name $worker.name }}
 {{- $ctx := dict "root" $ "name" $name "svc" $svc }}
+{{- $image := include "stack.image" $ctx }}
+{{- range $worker := ($svc.jobs | default list) }}
+{{- $enabled := true }}
+{{- if hasKey $worker "enabled" }}
+{{- $enabled = $worker.enabled }}
+{{- end }}
+{{- if $enabled }}
+{{- $wname := printf "%s-%s" $name $worker.name }}
+{{- $wait := $svc.migrate }}
+{{- if hasKey $worker "waitForMigrations" }}
+{{- $wait = $worker.waitForMigrations }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -13,7 +23,7 @@ metadata:
   labels:
     {{- include "stack.labels" (dict "root" $ "name" $wname "component" "worker") | nindent 4 }}
 spec:
-  replicas: 1
+  replicas: {{ int (default 1 $worker.replicas) }}
   selector:
     matchLabels:
       {{- include "stack.selector" (dict "root" $ "name" $wname) | nindent 6 }}
@@ -35,12 +45,16 @@ spec:
         {{- else }}
         {{- toYaml $svc.podSecurityContext | nindent 8 }}
         {{- end }}
+      {{- if and $wait $svc.db.enabled }}
+      initContainers:
+        {{- include "stack.waitMigrations" (dict "root" $ "image" $image "name" $name "svc" $svc) | nindent 8 }}
+      {{- end }}
       containers:
         - name: worker
-          image: {{ include "stack.image" $ctx }}
+          image: {{ $image }}
           imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
           command:
-            {{- toYaml $worker.command | nindent 12 }}
+            {{- toYaml (required (printf "%s: el worker %q necesita 'command'" $name $worker.name) $worker.command) | nindent 12 }}
           envFrom:
             - configMapRef:
                 name: {{ $name }}-config
@@ -61,6 +75,7 @@ spec:
             secretName: {{ required (printf "%s: brokerTlsSecret obligatorio" $name) $svc.brokerTlsSecret | quote }}
             defaultMode: 0440
       {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

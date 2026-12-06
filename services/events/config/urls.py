@@ -7,8 +7,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
-    path("api/v1/", include("events.urls")),
-    path("api/events/v1/", include("events.urls", namespace="events-gateway")),
+    path("api/events/v1/", include("events.urls")),
+    path("api/v1/", include(("events.urls", "events"), namespace="events-direct")),
 ]
 
 handler400 = "config.errors.bad_request"

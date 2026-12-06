@@ -18,10 +18,15 @@ apply() {
 }
 
 log "Namespace, cuenta y permisos (rol admin solo dentro de ${NS})"
+FRONTEND_NS="${FRONTEND_NS:-frontend}"
 apply <<EOF
 apiVersion: v1
 kind: Namespace
 metadata: {name: ${NS}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: ${FRONTEND_NS}}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -30,6 +35,12 @@ metadata: {name: ${SA}, namespace: ${NS}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata: {name: ${SA}, namespace: ${NS}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
+subjects: [{kind: ServiceAccount, name: ${SA}, namespace: ${NS}}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: ${SA}, namespace: ${FRONTEND_NS}}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
 subjects: [{kind: ServiceAccount, name: ${SA}, namespace: ${NS}}]
 EOF

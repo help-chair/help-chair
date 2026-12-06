@@ -98,6 +98,10 @@ jenkins:
             value: "${GCP_PROJECT_ID:-pendiente}"
           - key: TESTING_IP
             value: "${TESTING_IP:-pendiente}"
+          - key: BASE_DOMAIN
+            value: "${BASE_DOMAIN:-auto}"
+          - key: TLS_MODE
+            value: "${TLS_MODE:-selfsigned}"
 
 # Credenciales cifradas dentro de Jenkins; el valor real viene del .env
 credentials:

@@ -11,6 +11,7 @@ pipeline {
   parameters {
     string(name: 'IMAGE_TAG', defaultValue: '', description: 'SHA ya publicado en GHCR (obligatorio)')
     string(name: 'NAMESPACE', defaultValue: 'empresa-demo', description: 'Empresa de ejemplo')
+    booleanParam(name: 'VERIFY_HTTPS', defaultValue: false, description: 'Comprueba DNS y HTTPS al terminar (requiere el DNS ya apuntado)')
   }
   environment {
     GCP_ZONE = 'us-central1-a'
@@ -68,6 +69,7 @@ pipeline {
             kubectl get --raw=/readyz >/dev/null || { cat "$CLOUDSDK_CONFIG/iap.log"; echo "Sin acceso a la API por el túnel IAP"; exit 1; }
             NS="$NAMESPACE" make testing-deploy TESTING_IP="$TESTING_IP" IMAGE_TAG="$IMAGE_TAG"
             SMOKE_NAMESPACE="$NAMESPACE" bash platform/deploy/smoke-ready.sh
+            if [ "${VERIFY_HTTPS:-false}" = "true" ]; then NS="$NAMESPACE" make testing-verify; fi
           '''
         }
       }
@@ -104,5 +106,5 @@ pipeline {
       }
     }
 
-}
+  }
 }

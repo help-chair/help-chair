@@ -16,6 +16,11 @@ from .policies import (
     SlaPolicyDetailView,
     SlaPolicyListCreateView,
 )
+from .sources import (
+    EventSourceDetailView,
+    EventSourceListCreateView,
+    EventSourceRotateKeyView,
+)
 
 __all__ = [
     "EventDetailView",
@@ -24,6 +29,9 @@ __all__ = [
     "EventListCreateView",
     "EventNotificationDetailView",
     "EventNotificationListView",
+    "EventSourceDetailView",
+    "EventSourceListCreateView",
+    "EventSourceRotateKeyView",
     "EventTransitionsView",
     "BusinessServiceDetailView",
     "BusinessServiceListCreateView",

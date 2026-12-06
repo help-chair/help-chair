@@ -31,6 +31,7 @@ from ..serializers.configuration import (
     PriorityMatrixCellUpdateSerializer,
     PriorityMatrixPageSerializer,
 )
+from .common import LOCATION_HEADER, created_location
 
 
 class ConfigurationAPIView(APIView):
@@ -104,7 +105,10 @@ class BusinessServiceListCreateView(ConfigurationAPIView):
             OpenApiParameter("offset", int, description="Número de resultados a omitir."),
         ],
         responses={
-            200: BusinessServiceConfigPageSerializer,
+            200: OpenApiResponse(
+                response=BusinessServiceConfigPageSerializer,
+                description="Página del catálogo de servicios",
+            ),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
         },
     )
@@ -123,8 +127,11 @@ class BusinessServiceListCreateView(ConfigurationAPIView):
             "datos inválidos responden 422."
         ),
         request={"application/json": BusinessServiceConfigCreateSerializer},
+        parameters=[LOCATION_HEADER],
         responses={
-            201: BusinessServiceConfigSerializer,
+            201: OpenApiResponse(
+                response=BusinessServiceConfigSerializer, description="Servicio creado"
+            ),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
             403: OpenApiResponse(response=ErrorSerializer, description="Permiso insuficiente"),
             409: OpenApiResponse(response=ErrorSerializer, description="Código duplicado"),
@@ -153,7 +160,7 @@ class BusinessServiceListCreateView(ConfigurationAPIView):
         return Response(
             BusinessServiceConfigSerializer(service).data,
             status=status.HTTP_201_CREATED,
-            headers={"Location": f"/api/v1/services/{service.pk}"},
+            headers={"Location": created_location(request, "service-detail", id=service.pk)},
         )
 
 
@@ -162,7 +169,7 @@ class BusinessServiceDetailView(ConfigurationAPIView):
         operation_id="getBusinessService",
         description="Devuelve un servicio por su identificador.",
         responses={
-            200: BusinessServiceConfigSerializer,
+            200: OpenApiResponse(response=BusinessServiceConfigSerializer, description="Servicio"),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
             404: OpenApiResponse(response=ErrorSerializer, description="Servicio no encontrado"),
         },
@@ -179,7 +186,9 @@ class BusinessServiceDetailView(ConfigurationAPIView):
         ),
         request={"application/json": BusinessServiceConfigPatchSerializer},
         responses={
-            200: BusinessServiceConfigSerializer,
+            200: OpenApiResponse(
+                response=BusinessServiceConfigSerializer, description="Servicio actualizado"
+            ),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
             403: OpenApiResponse(response=ErrorSerializer, description="Permiso insuficiente"),
             404: OpenApiResponse(response=ErrorSerializer, description="Servicio no encontrado"),
@@ -197,7 +206,9 @@ class BusinessServiceDetailView(ConfigurationAPIView):
         ),
         request={"application/json": BusinessServiceConfigPutSerializer},
         responses={
-            200: BusinessServiceConfigSerializer,
+            200: OpenApiResponse(
+                response=BusinessServiceConfigSerializer, description="Servicio reemplazado"
+            ),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
             403: OpenApiResponse(response=ErrorSerializer, description="Permiso insuficiente"),
             404: OpenApiResponse(response=ErrorSerializer, description="Servicio no encontrado"),
@@ -253,7 +264,10 @@ class PriorityMatrixView(ConfigurationAPIView):
             "completando las celdas que aún no estén configuradas."
         ),
         responses={
-            200: PriorityMatrixPageSerializer,
+            200: OpenApiResponse(
+                response=PriorityMatrixPageSerializer,
+                description="Las nueve celdas de la matriz de prioridad",
+            ),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
         },
     )
@@ -274,7 +288,9 @@ class PriorityMatrixCellView(ConfigurationAPIView):
         ],
         request={"application/json": PriorityMatrixCellUpdateSerializer},
         responses={
-            200: PriorityMatrixCellSerializer,
+            200: OpenApiResponse(
+                response=PriorityMatrixCellSerializer, description="Celda actualizada"
+            ),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
             403: OpenApiResponse(response=ErrorSerializer, description="Permiso insuficiente"),
             422: OpenApiResponse(response=ErrorSerializer, description="Datos inválidos"),

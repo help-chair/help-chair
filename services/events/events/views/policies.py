@@ -19,6 +19,7 @@ from ..serializers.policies import (
     SlaPolicySerializer,
     SlaPolicyUpdateSerializer,
 )
+from .common import LOCATION_HEADER, created_location
 from .configuration import ConfigurationAPIView, ConfigurationConflict
 
 _ERRORS = {
@@ -66,7 +67,12 @@ class SlaPolicyListCreateView(ConfigurationAPIView):
             OpenApiParameter("service_code", str, description="Código del servicio o `default`."),
             OpenApiParameter("priority", str, enum=Priority.values),
         ],
-        responses={200: SlaPolicySerializer(many=True), **_err(401, 422)},
+        responses={
+            200: OpenApiResponse(
+                response=SlaPolicySerializer(many=True), description="Políticas de SLA"
+            ),
+            **_err(401, 422),
+        },
     )
     def get(self, request):
         queryset = SlaPolicy.objects.select_related("service")
@@ -93,7 +99,13 @@ class SlaPolicyListCreateView(ConfigurationAPIView):
             "después."
         ),
         request={"application/json": SlaPolicyCreateSerializer},
-        responses={201: SlaPolicySerializer, **_err(401, 403, 409, 422)},
+        parameters=[LOCATION_HEADER],
+        responses={
+            201: OpenApiResponse(
+                response=SlaPolicySerializer, description="Política de SLA creada"
+            ),
+            **_err(401, 403, 409, 422),
+        },
     )
     def post(self, request):
         serializer = SlaPolicyCreateSerializer(data=request.data)
@@ -114,7 +126,7 @@ class SlaPolicyListCreateView(ConfigurationAPIView):
         return Response(
             SlaPolicySerializer(policy).data,
             status=status.HTTP_201_CREATED,
-            headers={"Location": f"/api/v1/sla-policies/{policy.pk}"},
+            headers={"Location": created_location(request, "sla-policy-detail", id=policy.pk)},
         )
 
 
@@ -125,7 +137,10 @@ class SlaPolicyDetailView(ConfigurationAPIView):
 
     @extend_schema(
         operation_id="getSlaPolicy",
-        responses={200: SlaPolicySerializer, **_err(401, 404)},
+        responses={
+            200: OpenApiResponse(response=SlaPolicySerializer, description="Política de SLA"),
+            **_err(401, 404),
+        },
     )
     def get(self, request, id):
         return Response(SlaPolicySerializer(self._get(id)).data)
@@ -137,7 +152,12 @@ class SlaPolicyDetailView(ConfigurationAPIView):
             "ya registrados conservan sus fechas de vencimiento."
         ),
         request={"application/json": SlaPolicyUpdateSerializer},
-        responses={200: SlaPolicySerializer, **_err(401, 403, 404, 422)},
+        responses={
+            200: OpenApiResponse(
+                response=SlaPolicySerializer, description="Política de SLA actualizada"
+            ),
+            **_err(401, 403, 404, 422),
+        },
     )
     def patch(self, request, id):
         policy = self._get(id)
@@ -168,7 +188,13 @@ class RecurrencePolicyListCreateView(ConfigurationAPIView):
         description=(
             "Umbrales de recurrencia (N veces en T días) de las reglas 3 y 7, sin paginación."
         ),
-        responses={200: RecurrencePolicySerializer(many=True), **_err(401)},
+        responses={
+            200: OpenApiResponse(
+                response=RecurrencePolicySerializer(many=True),
+                description="Políticas de recurrencia",
+            ),
+            **_err(401),
+        },
     )
     def get(self, request):
         queryset = RecurrencePolicy.objects.select_related("service").order_by("id")
@@ -182,7 +208,13 @@ class RecurrencePolicyListCreateView(ConfigurationAPIView):
             "registra y alerta. El alcance es único (409). Solo afecta a los eventos nuevos."
         ),
         request={"application/json": RecurrencePolicyCreateSerializer},
-        responses={201: RecurrencePolicySerializer, **_err(401, 403, 409, 422)},
+        parameters=[LOCATION_HEADER],
+        responses={
+            201: OpenApiResponse(
+                response=RecurrencePolicySerializer, description="Política de recurrencia creada"
+            ),
+            **_err(401, 403, 409, 422),
+        },
     )
     def post(self, request):
         serializer = RecurrencePolicyCreateSerializer(data=request.data)
@@ -205,7 +237,9 @@ class RecurrencePolicyListCreateView(ConfigurationAPIView):
         return Response(
             RecurrencePolicySerializer(policy).data,
             status=status.HTTP_201_CREATED,
-            headers={"Location": f"/api/v1/recurrence-policies/{policy.pk}"},
+            headers={
+                "Location": created_location(request, "recurrence-policy-detail", id=policy.pk)
+            },
         )
 
 
@@ -216,7 +250,12 @@ class RecurrencePolicyDetailView(ConfigurationAPIView):
 
     @extend_schema(
         operation_id="getRecurrencePolicy",
-        responses={200: RecurrencePolicySerializer, **_err(401, 404)},
+        responses={
+            200: OpenApiResponse(
+                response=RecurrencePolicySerializer, description="Política de recurrencia"
+            ),
+            **_err(401, 404),
+        },
     )
     def get(self, request, id):
         return Response(RecurrencePolicySerializer(self._get(id)).data)
@@ -225,7 +264,13 @@ class RecurrencePolicyDetailView(ConfigurationAPIView):
         operation_id="updateRecurrencePolicy",
         description="El alcance no cambia (`422`). Los eventos ya registrados conservan su umbral.",
         request={"application/json": RecurrencePolicyUpdateSerializer},
-        responses={200: RecurrencePolicySerializer, **_err(401, 403, 404, 422)},
+        responses={
+            200: OpenApiResponse(
+                response=RecurrencePolicySerializer,
+                description="Política de recurrencia actualizada",
+            ),
+            **_err(401, 403, 404, 422),
+        },
     )
     def patch(self, request, id):
         policy = self._get(id)

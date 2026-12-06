@@ -61,6 +61,15 @@ REQUIRED_BY_COMPONENT = {
         "created_at",
         "updated_at",
     ],
+    "RoutingEntry": [
+        "destination",
+        "rule_code",
+        "status",
+        "remote_id",
+        "attempts",
+        "last_error",
+        "sent_at",
+    ],
     "EventPage": ["count", "results"],
     "Error": ["code", "detail"],
     # Ciclo de vida
@@ -122,6 +131,18 @@ REQUIRED_BY_COMPONENT = {
     ],
     "RecurrencePolicyCreate": ["threshold_count", "window_days", "action"],
     "RecurrencePolicyUpdate": [],
+    "EventSource": ["id", "name", "kind", "is_active", "created_at", "updated_at"],
+    "EventSourceCreate": ["name", "kind"],
+    "EventSourceUpdate": [],
+    "EventSourceWithKey": [
+        "id",
+        "name",
+        "kind",
+        "is_active",
+        "created_at",
+        "updated_at",
+        "api_key",
+    ],
 }
 
 
@@ -178,7 +199,7 @@ def contract_required_postprocessing(result, generator, request, public):
 
     security_by_operation = {
         ("/events", "get"): [],
-        ("/events", "post"): [{"bearerAuth": []}, {}],
+        ("/events", "post"): [{"bearerAuth": []}, {"apiKeyAuth": []}, {}],
         ("/events/{id}", "get"): [],
         ("/events/{id}", "patch"): [{"bearerAuth": []}],
         ("/events/{id}/history", "get"): [],
@@ -205,6 +226,12 @@ def contract_required_postprocessing(result, generator, request, public):
         ("/recurrence-policies/{id}", "get"): [{"bearerAuth": []}],
         ("/recurrence-policies/{id}", "patch"): [{"bearerAuth": []}],
         ("/recurrence-policies/{id}", "delete"): [{"bearerAuth": []}],
+        ("/sources", "get"): [{"bearerAuth": []}],
+        ("/sources", "post"): [{"bearerAuth": []}],
+        ("/sources/{id}", "get"): [{"bearerAuth": []}],
+        ("/sources/{id}", "patch"): [{"bearerAuth": []}],
+        ("/sources/{id}", "delete"): [{"bearerAuth": []}],
+        ("/sources/{id}/rotate-key", "post"): [{"bearerAuth": []}],
     }
     for (path, method), security in security_by_operation.items():
         operation = result.get("paths", {}).get(path, {}).get(method)

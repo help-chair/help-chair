@@ -78,9 +78,9 @@ El 503 de esas dos rutas documenta ahora `identidad_no_disponible` y
   ni URL, ni el UUID.
 - `urllib` de la biblioteca estándar; sin dependencias nuevas. No añade carga de `.env`.
 
-## Evidencia
+## Evidencia simulada
 
-Toda la evidencia de este cambio es **simulada**; no hay prueba contra una KB real.
+Pruebas de la suite normal (`make test`); no usan una KB real.
 
 - `tests/test_knowledge_client.py`: el cliente contra un servidor HTTP en loopback que
   devuelve respuestas programadas para cada fila de la tabla, redirecciones, proxies del
@@ -95,7 +95,78 @@ Toda la evidencia de este cambio es **simulada**; no hay prueba contra una KB re
 - `conftest.py` borra `KB_BASE_URL` en cada prueba, así que ninguna llega a una KB real
   aunque el `.env` privado la defina.
 
-## Pendiente
+## Evidencia contra KB real
 
-- Prueba de integración contra una KB real con un JWT real de Accesos, marcada aparte y
-  separada de la evidencia simulada. No se inventan tokens ni claves para hacerla.
+Prueba manual, separada de la evidencia simulada: no corre en la suite normal.
+
+- **Fecha:** 2026-12-06.
+- **Código:** develop en `4473306` (incluye la validación del PR #519).
+- **Entorno:** `platform/deploy/local/compose.yaml` con Docker Desktop (Compose v5) y
+  proyecto aislado `-p hc-kb-test` (contenedores, red y volúmenes propios). Solo se
+  levantaron `access` y `access-db`, `problems` y `problems-db`, `knowledge` y
+  `knowledge-db`:
+
+  | Servicio | Puerto en el host |
+  |---|---|
+  | access | 127.0.0.1:8002 |
+  | problems | 127.0.0.1:8005 |
+  | knowledge | 127.0.0.1:8006 |
+  | las tres BD | sin publicar (solo red interna del proyecto) |
+
+- **Override local no versionado** (en `.git/info/exclude`): quita los puertos publicados
+  de las BD, usa etiquetas de imagen propias y da a Problems
+  `KB_BASE_URL: http://knowledge:8006` y `KB_TIMEOUT_SECONDS: "3"`.
+- **Configuración:** `.env` sintético de un solo uso, con credenciales aleatorias, borrado
+  al terminar. Problems y Knowledge apuntan al Accesos del proyecto con los mismos
+  valores: `JWKS_URL=http://access:8002/api/access/v1/.well-known/jwks.json`,
+  `JWT_ISSUER=help-chair-access` (el `iss` que emite Accesos) y `EMPRESA_ID=empresa-demo`.
+- **Identidad:** usuarios sintéticos creados con `manage.py shell` en Accesos, con
+  contraseñas aleatorias que no se mostraron ni se guardaron: un `agente_n2` para el
+  trabajo editorial en KB y un `administrador` para Problems. Los tokens se obtuvieron con
+  login real (`POST /api/access/v1/login`) y Problems y Knowledge los validaron con su
+  JWT/JWKS real. Publicar exige una categoría activa: se creó la categoría sintética
+  `kb_test_265` con `manage.py shell` en Knowledge.
+- **Script:** `scripts/kb_real_check.py` (biblioteca estándar; lee los tokens del entorno y
+  solo imprime códigos HTTP, códigos de error, mensajes y UUIDs).
+
+### A. Artículos en Knowledge (agente_n2)
+
+| Artículo | UUID | Estado tras `GET` en KB |
+|---|---|---|
+| Publicado | `c2eb44ec-2f71-4831-bcd2-bb7b4f0abc5a` | 200, `publicado` |
+| Publicado (para el PATCH) | `f48807fd-c119-4343-8d1d-06f7e4ab6b59` | 200, `publicado` |
+| Borrador | `d86376e6-3588-4f29-932a-4861952a9c43` | 200, `borrador` |
+| Publicado y archivado | `3ec8e6fd-4255-44c2-8baf-638d610b5171` | 200, `archivado` |
+
+### B. Errores conocidos en Problems (administrador)
+
+| Caso | `articulo_kb_id` | Esperado | Obtenido |
+|---|---|---|---|
+| B1 | publicado | 201 | 201, guarda `c2eb44ec-…` |
+| B2 | publicado en MAYÚSCULAS | 201, en minúsculas | 201, guarda `c2eb44ec-2f71-4831-bcd2-bb7b4f0abc5a` |
+| B3 | borrador | 400 "El artículo de KB no está publicado." | 400 `datos_invalidos`, mismo mensaje |
+| B4 | archivado | 400 "El artículo de KB está archivado." | 400 `datos_invalidos`, mismo mensaje |
+| B5 | UUID inexistente | 400 "No existe el artículo de KB o no tienes acceso a él." | 400 `datos_invalidos`, mismo mensaje |
+| B6 | `KB-128` | 400 sin consultar KB | 400 "Debe ser el UUID de un artículo de KB."; también con knowledge detenido |
+| B7 | `""` | 201 | 201, guarda `""` |
+| B8a | PATCH a otro publicado | 200 | 200, guarda `f48807fd-…` |
+| B8b | PATCH sin `articulo_kb_id` | 200 | 200, conserva `f48807fd-…`; también con knowledge detenido |
+| B9 | publicado, con knowledge detenido | 503 `conocimiento_no_disponible`, nada guardado | 503 `conocimiento_no_disponible`; errores conocidos antes 3 y después 3 |
+| B9b | publicado, con knowledge de vuelta | 201 | 201 |
+
+- Tras B1–B8 quedaron 3 errores conocidos con la marca de la prueba (B1, B2 y B7), los
+  esperados.
+- B6 y B8b se repitieron con knowledge detenido y siguieron dando 400 y 200 (no 503): no
+  consultan KB.
+- En B9 el log de Problems solo registró `knowledge_unavailable reason=conexion`, sin
+  token, URL ni UUID.
+
+### Hallazgos
+
+- Ningún resultado se apartó de la política.
+- `platform/deploy/local/compose.yaml` no pasa `KB_BASE_URL` a Problems: sin el override,
+  enlazar un artículo da 503. Tampoco declara `PROVISIONER_TOKEN` para Accesos, así que
+  `/internal/v1/bootstrap-admin` no se puede usar con ese compose; por eso los usuarios se
+  crearon con `manage.py shell`. Son ajustes para Deploy; este cambio no toca `platform/`.
+- Alcance: un solo stack local con usuarios y datos sintéticos; no acredita el despliegue
+  en testing ni el bootstrap del administrador.

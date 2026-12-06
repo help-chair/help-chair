@@ -12,10 +12,10 @@ export PODMAN_COMPOSE_WARNING_LOGS ?= false
 
 .PHONY: help up down start logs ps build reset health setup-all test-all lint-all hooks test-isolation \
         kube-build kube-up kube-down kube-reset helm-check compose-check deploy-check \
-				testing-up testing-down testing-deploy testing-images testing-reset tenant-provision \
-				tenant-provision-check tenant-admin-initialize tenant-admin-check tenant-create tenant-create-check \
-				tenant-suspend tenant-resume tenant-suspend-check resource-check security-deps security-images \
-				security-zap
+				testing-up testing-down testing-deploy testing-images testing-reset testing-tls testing-dns testing-verify \
+				tenant-provision tenant-provision-check tenant-admin-initialize tenant-admin-check tenant-create \
+				tenant-create-check tenant-suspend tenant-resume tenant-suspend-check resource-check security-deps \
+				security-images security-zap testing-schedule
 
 help: ## Muestra esta ayuda
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -117,6 +117,7 @@ testing-images: ## Construye y publica las imágenes en GHCR (GHCR_USER, GHCR_TO
 	@printf '%s' "$$GHCR_TOKEN" | podman login ghcr.io -u "$$GHCR_USER" --password-stdin
 	@tag="$${IMAGE_TAG:-$$(git rev-parse HEAD)}"; for s in $(SERVICES); do \
 	  $(MAKE) -C services/$$s build TAG=$$tag && podman push ghcr.io/help-chair/hc-$$s:$$tag || exit 1; done
+	@tag="$${IMAGE_TAG:-$$(git rev-parse HEAD)}"; $(MAKE) -C frontend image TAG=$$tag && podman push ghcr.io/help-chair/hc-frontend:$$tag
 
 testing-rollback: ## Revierte el release de Helm en testing (NS=empresa-demo [REVISION=<rev>])
 	@ns="$${NS:-empresa-demo}"; \
@@ -125,6 +126,19 @@ testing-rollback: ## Revierte el release de Helm en testing (NS=empresa-demo [RE
 	else \
 	  helm rollback "$$ns" -n "$$ns" --wait --timeout 10m; \
 	fi
+
+testing-tls: ## Instala cert-manager y configura Traefik e issuers (admin)
+	$(CLUSTER_DIR)/21-install-cert-manager.sh
+	$(CLUSTER_DIR)/22-configure-ingress-tls.sh
+
+testing-dns: ## Apunta DuckDNS a la VM (DUCKDNS_TOKEN, DUCKDNS_DOMAIN, TESTING_IP)
+	$(CLUSTER_DIR)/23-update-duckdns.sh
+
+testing-verify: ## Comprueba DNS, redirección y HTTPS del frontend y la API
+	$(CLUSTER_DIR)/24-verify-https.sh
+
+testing-schedule: ## Configura encendido/apagado automático de la VM (L-V 08:00-22:00 CST)
+	$(CLUSTER_DIR)/52-cluster-schedule.sh
 
 tenant-admin-initialize: ## Invita al administrador mediante fuentes privadas
 	uv run --no-project --quiet --with pyyaml==6.0.2 python platform/deploy/cluster/admin_initialize.py

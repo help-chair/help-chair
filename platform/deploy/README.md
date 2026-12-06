@@ -37,6 +37,8 @@ Runbooks de operación
 - Alta manual de empresa: [`docs/runbooks/alta-empresa.md`](../../docs/runbooks/alta-empresa.md)
 - Escalado de un stack: [`docs/runbooks/escalado.md`](../../docs/runbooks/escalado.md)
 - Suspender y reactivar un stack: [`docs/runbooks/suspension-reactivacion.md`](../../docs/runbooks/suspension-reactivacion.md)
+- Respaldos y restauración de las bases de datos: [`docs/runbooks/respaldos-restauracion.md`](../../docs/runbooks/respaldos-restauracion.md)
+- Plan de contingencia de la demo: [`docs/runbooks/demo-contingencia.md`](../../docs/runbooks/demo-contingencia.md)
 
 ### Comandos desde la raíz del repositorio
 

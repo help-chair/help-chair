@@ -1,16 +1,11 @@
 """#257: críticos HTTP/PG sobre seguridad integrada; solo #389 usa snapshot privado."""
 
-import json
-import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier, Event
 from unittest.mock import patch
-from uuid import uuid4
 
-import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import rsa
 from django.db import close_old_connections, connection, transaction
 from rest_framework.test import APIClient
 
@@ -22,62 +17,9 @@ URL = "/api/problems/v1/problemas/"
 
 
 @pytest.fixture
-def signed(settings, monkeypatch):
-    from core import jwks
-    from core import permissions as policy
-
-    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    public = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key()))
-    public.update(kid=uuid4().hex, alg="RS256", use="sig")
-    config = {
-        "url": "https://access.test/.well-known/jwks.json",
-        "issuer": uuid4().hex,
-        "company": uuid4().hex,
-    }
-    settings.ACCESS_IDENTITY = config
-    jwks.key_cache.cache_clear()
-    monkeypatch.setattr(jwks, "download_keys", lambda url: {"keys": [public]})
-
-    def client():
-        now = int(time.time())
-        claims = dict(
-            sub=str(uuid4()),
-            iat=now,
-            exp=now + 120,
-            iss=config["issuer"],
-            empresa=config["company"],
-            rol="administrador",
-            permisos=["tickets:ver"],
-            token_type="access",
-        )
-        result = APIClient()
-        result.credentials(
-            HTTP_AUTHORIZATION="Bearer "
-            + jwt.encode(claims, private, algorithm="RS256", headers={"kid": public["kid"]})
-        )
-        return result
-
-    yield client, policy
-    jwks.key_cache.cache_clear()
-
-
-@pytest.fixture
-def allowed(signed, monkeypatch):
-    client, policy = signed
-    from problems.views import ProblemViewSet
-
-    # Solo fixtures: ni administrador ni el menú frontend aprueban política real.
-    class TestPolicy(policy.OperationPermission):
-        def has_object_permission(self, request, view, obj):
-            return self.has_permission(request, view)
-
-    monkeypatch.setattr(policy, "OperationPermission", TestPolicy)
-    monkeypatch.setattr(ProblemViewSet, "permission_classes", [TestPolicy])
-    for action in ("partial_update", "change_state"):
-        monkeypatch.setitem(
-            policy.OPERATION_PERMISSIONS, "problems." + action, frozenset({"tickets:ver"})
-        )
-    return client()
+def allowed(signed_client):
+    """Escrituras con JWT firmado y permisos productivos, sin sustituir guardas."""
+    return signed_client("administrador", permissions=["tickets:ver", "tickets:atender"])
 
 
 @pytest.mark.parametrize("method,suffix", [("patch", ""), ("post", "estado/")])
@@ -89,18 +31,12 @@ def test_unagreed_mutation_is_closed(method, suffix):
     assert Problem.objects.values().get() == before
 
 
-def test_signed_administrator_has_no_unagreed_privilege(signed, monkeypatch):
-    client, policy = signed
-    assert all(value is None for value in policy.OPERATION_PERMISSIONS.values())
+def test_signed_administrator_without_write_scope_is_denied(signed_client):
+    client = signed_client("administrador", permissions=["tickets:ver"])
     problem = ProblemFactory()
     before = Problem.objects.values().get()
-    assert client().post(f"{URL}{problem.pk}/estado/", {"estado": "en_analisis"}).status_code == 403
-    assert client().patch(f"{URL}{problem.pk}/", {"causa_raiz": "Causa"}).status_code == 403
-    # Aun con operación positiva SOLO para ensayo, la visibilidad no está acordada.
-    monkeypatch.setitem(
-        policy.OPERATION_PERMISSIONS, "problems.change_state", frozenset({"tickets:ver"})
-    )
-    assert client().post(f"{URL}{problem.pk}/estado/", {"estado": "en_analisis"}).status_code == 403
+    assert client.post(f"{URL}{problem.pk}/estado/", {"estado": "en_analisis"}).status_code == 403
+    assert client.patch(f"{URL}{problem.pk}/", {"causa_raiz": "Causa"}).status_code == 403
     assert Problem.objects.values().get() == before
 
 

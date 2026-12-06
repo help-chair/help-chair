@@ -44,6 +44,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "config.security.SecurityHeadersMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -143,6 +144,23 @@ INTENTOS_ANTES_DE_BLOQUEAR = env.int("INTENTOS_ANTES_DE_BLOQUEAR", default=3)
 ACTIVACION_VIGENCIA_HORAS = env.int("ACTIVACION_VIGENCIA_HORAS", default=72)
 LONGITUD_MINIMA_CONTRASENA = 12
 LONGITUD_MAXIMA_CONTRASENA = 128
+
+# Correo electrónico (Mailpit en testing: EMAIL_HOST=mailpit, EMAIL_PORT=1025).
+# Si EMAIL_HOST queda vacío, el servicio opera en modo "sin SMTP" y devuelve el
+# enlace de activación una sola vez en la respuesta de invitación.
+EMAIL_HOST = env("EMAIL_HOST", default="")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_HOST
+    else "django.core.mail.backends.locmem.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default=f"noreply@{EMPRESA_ID}.help-chair.com")
+FRONTEND_URL = env("FRONTEND_URL", default="")
 
 # Secreto compartido con el aprovisionador para /internal/v1/bootstrap-admin.
 # Vacío a propósito: sin token configurado el endpoint rechaza todo, en vez de

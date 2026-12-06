@@ -55,7 +55,9 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
 {{- define "stack.appConfig" -}}
 {{- $root := .root -}}
 {{- $svc := .svc -}}
-{{- $hosts := printf "%s,%s" $svc.allowedHosts .name -}}
+{{- $defaultHost := printf "%s.%s" $root.Values.global.tenantId $root.Values.global.baseDomain -}}
+{{- $rawHosts := ternary $defaultHost $svc.allowedHosts (eq $svc.allowedHosts "*") -}}
+{{- $hosts := printf "%s,%s,localhost,127.0.0.1" $rawHosts .name -}}
 {{- $cfg := dict "SERVICE_NAME" .name "PORT" (toString (int $svc.port)) "DEBUG" (toString $svc.debug) "LOG_LEVEL" $svc.logLevel "ALLOWED_HOSTS" $hosts "WEB_CONCURRENCY" (toString (int $svc.workers)) "TENANT_ID" $root.Values.global.tenantId "EMPRESA_ID" $root.Values.global.tenantId -}}
 {{- if $root.Values.broker.enabled -}}
 {{- $url := default "nats://broker:4222" $root.Values.broker.url -}}
@@ -64,7 +66,6 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
 {{- if not (hasPrefix "tls://" $url) -}}{{- fail "broker.url requiere tls:// cuando TLS está activo" -}}{{- end -}}
 {{- end -}}
 {{- $_ := set $cfg "BROKER_URL" $url -}}
-
 {{- end -}}
 {{- if $root.Values.mailpit.enabled -}}
 {{- $_ := set $cfg "EMAIL_HOST" "mailpit" -}}
@@ -149,5 +150,25 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
     secretKeyRef:
       name: {{ required "secretEnv.secret obligatorio" .secret | quote }}
       key: {{ required "secretEnv.key obligatorio" .key | quote }}
+      {{- if .optional }}
+      optional: true
+      {{- end }}
 {{- end }}
+{{- end -}}
+
+{{/* initContainer que espera a que las migraciones estén aplicadas (workers y jobs). Parámetros: image, name, svc, root */}}
+{{- define "stack.waitMigrations" -}}
+- name: wait-migrations
+  image: {{ .image }}
+  imagePullPolicy: {{ .root.Values.global.imagePullPolicy }}
+  command: ["sh", "-c", "until python manage.py migrate --check >/dev/null 2>&1; do echo 'esperando las migraciones...'; sleep 3; done"]
+  envFrom:
+    - configMapRef:
+        name: {{ .name }}-config
+  env:
+    {{- include "stack.appEnv" (dict "root" .root "name" .name "svc" .svc) | nindent 4 }}
+  resources:
+    {{- toYaml .svc.resources | nindent 4 }}
+  securityContext:
+    {{- toYaml .svc.containerSecurityContext | nindent 4 }}
 {{- end -}}

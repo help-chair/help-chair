@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  actualizarProblema,
   cambiarEstadoProblema,
   crearErrorConocido,
   crearProblema,
@@ -92,4 +93,12 @@ describe('api problems', () => {
     expect(spy.mock.calls[1][0]).toBe('/api/problems/v1/problemas/42/incidentes/INC-000001/')
     expect(spy.mock.calls[1][1]?.method).toBe('DELETE')
   })
+})
+
+it('PATCH usa la ruta existente y solo los campos entregados', async () => {
+  const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ id: 42 }))
+  await actualizarProblema(42, { asignado_a_id: 'usuario-id' })
+  expect(spy.mock.calls[0][0]).toBe('/api/problems/v1/problemas/42/')
+  expect(spy.mock.calls[0][1]?.method).toBe('PATCH')
+  expect(JSON.parse(String(spy.mock.calls[0][1]?.body))).toEqual({ asignado_a_id: 'usuario-id' })
 })

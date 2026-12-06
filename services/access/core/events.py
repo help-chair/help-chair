@@ -16,6 +16,7 @@ from .models import OutboxMessage
 LOGIN_EXITOSO = "access.login.exitoso"
 LOGIN_FALLIDO = "access.login.fallido"
 CUENTA_BLOQUEADA = "access.cuenta.bloqueada"
+USUARIO_CREADO = "access.usuario.creado"
 
 
 def ip_de(request) -> str | None:
@@ -58,5 +59,15 @@ def cuenta_bloqueada(usuario, intentos: int) -> OutboxMessage:
             "desbloquea_en": (
                 usuario.bloqueado_hasta.isoformat() if usuario.bloqueado_hasta else None
             ),
+        },
+    )
+
+
+def usuario_creado(usuario, creado_por=None) -> OutboxMessage:
+    return registrar(
+        USUARIO_CREADO,
+        {
+            "usuario_id": str(usuario.id),
+            "creado_por": str(creado_por.id) if creado_por is not None else None,
         },
     )

@@ -337,5 +337,42 @@ class NotificationTests(unittest.TestCase):
             self.assertEqual(len(events), 3)
 
 
+class LiveEvidenceTests(unittest.TestCase):
+    def test_failed_build_cannot_reuse_a_previous_provisioning_error(self):
+        from run_provisioning_e2e import ValidationError, validate_result
+
+        state = {
+            "attempt": 1,
+            "version": "2",
+            "status": "error",
+            "failed_stage": "install",
+        }
+        with self.assertRaisesRegex(ValidationError, "ATTEMPT_NOT_ADVANCED"):
+            validate_result("error", "FAILURE", state, {"attempt": 1, "version": "2"})
+        state.update(attempt=2, version="3")
+        validate_result("error", "FAILURE", state, {"attempt": 1, "version": "2"})
+        state["failed_stage"] = "secrets"
+        with self.assertRaisesRegex(ValidationError, "INSTALL_FAILURE"):
+            validate_result("error", "FAILURE", state, {"attempt": 1, "version": "2"})
+
+    def test_replay_detects_a_new_helm_configmap_revision_and_changed_credentials(self):
+        from run_provisioning_e2e import ValidationError, validate_baseline
+
+        baseline = {
+            "request_id": "qa",
+            "secrets": {"runtime": {"uid": "1", "version": "2"}},
+            "pvcs": {"db": "3"},
+            "helm_revisions": ["configmap/release.v1"],
+        }
+        state = copy.deepcopy(baseline)
+        validate_baseline(state, baseline, True)
+        state["helm_revisions"].append("configmap/release.v2")
+        with self.assertRaisesRegex(ValidationError, "REINSTALLED"):
+            validate_baseline(state, baseline, True)
+        state["secrets"]["runtime"]["version"] = "4"
+        with self.assertRaisesRegex(ValidationError, "PERSISTENCE_CHANGED"):
+            validate_baseline(state, baseline, False)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,22 @@
+# Entidad certificadora propia del clúster (testing). Los navegadores avisarán hasta que se importe ca.crt.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: hc-selfsigned-bootstrap}
+spec: {selfSigned: {}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: hc-testing-ca, namespace: cert-manager}
+spec:
+  isCA: true
+  commonName: hc-testing-ca
+  secretName: hc-testing-ca
+  duration: 87600h
+  privateKey: {algorithm: ECDSA, size: 256}
+  issuerRef: {name: hc-selfsigned-bootstrap, kind: ClusterIssuer}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: hc-selfsigned}
+spec:
+  ca: {secretName: hc-testing-ca}

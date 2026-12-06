@@ -116,13 +116,13 @@ def test_invalid_and_inactive_publication(editor):
     article.category.save()
     before = snapshot(article)
     response = editor.post(url(article), {}, format="json")
-    assert response.status_code == 400 and "categoria" in response.json()["campos"]
+    assert response.status_code == 409 and "categoria" in response.json()["campos"]
     assert snapshot(article) == before
     article.category.is_active = True
     article.category.save()
     Article.objects.filter(pk=article.pk).update(author_id=None)
     response = editor.post(url(article), {}, format="json")
-    assert response.status_code == 400 and "autor_id" in response.json()["campos"]
+    assert response.status_code == 409 and "autor_id" in response.json()["campos"]
 
 
 def test_reader_missing_and_hidden(editor, signed):

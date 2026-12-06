@@ -85,13 +85,6 @@ def test_jwks_outage_is_safe_503_including_retry_window(token, monkeypatch, outa
     "permissions",
     [
         [],
-        [
-            "tickets:ver",
-            "tickets:atender",
-            "tickets:escalar",
-            "empresa:configurar",
-            "usuarios:administrar",
-        ],
     ],
 )
 def test_real_endpoints_deny_valid_identity_without_mutating_database(token, permissions):

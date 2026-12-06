@@ -84,6 +84,11 @@ spec:
                 - sh
                 - -ec
                 - |
+                  for i in $(seq 1 15); do
+                    pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" && break
+                    sleep 2
+                  done
+
                   ts="$(date -u +%Y%m%dT%H%M%SZ)"
                   target="/backups/${PGDATABASE}-${ts}.dump"
                   tmp="${target}.tmp"

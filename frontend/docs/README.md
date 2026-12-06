@@ -20,6 +20,7 @@ frontend/docs/
 
 ## 📄 Documentación complementaria
 
+- [`user-guide/README.md`](user-guide/README.md): guía de usuario y manual operativo completo con capturas de pantalla para administradores, agentes y solicitantes (#160).
 - [`public/flujo-alta-empresa.md`](public/flujo-alta-empresa.md): flujo del sitio público (registro, verificación, progreso y activación), cómo probarlo y la configuración externa pendiente para testing (#152).
 
 ## ⚠️ Reglas para Subir Archivos

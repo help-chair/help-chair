@@ -1,11 +1,16 @@
 from rest_framework import serializers
 
-from .models import Incident, Status
+from .models import Incident, IncidentHistory, Status
 
 
 class IncidentSerializer(serializers.ModelSerializer):
     code = serializers.CharField(
         read_only=True, help_text="Identificador legible del incidente, p. ej. INC-000042."
+    )
+    changed_by = serializers.CharField(
+        write_only=True,
+        required=False,
+        help_text="ID del usuario (Accesos) que realiza el cambio. Se registra en el historial.",
     )
 
     class Meta:
@@ -30,6 +35,7 @@ class IncidentSerializer(serializers.ModelSerializer):
             "updated_at",
             "resolved_at",
             "closed_at",
+            "changed_by",
         ]
         read_only_fields = [
             "priority",
@@ -67,3 +73,25 @@ class IncidentSerializer(serializers.ModelSerializer):
                     {"assigned_to": "Para pasar a «asignado» hace falta un agente."}
                 )
         return attrs
+
+    def update(self, instance, validated_data):
+        # Extraer changed_by antes de guardar, para registrar quién hizo el cambio.
+        changed_by = validated_data.pop("changed_by", None)
+        if changed_by:
+            instance._changed_by = changed_by
+        return super().update(instance, validated_data)
+
+
+class IncidentHistorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = IncidentHistory
+        fields = [
+            "id",
+            "incident",
+            "changed_by",
+            "field_name",
+            "old_value",
+            "new_value",
+            "changed_at",
+        ]
+        read_only_fields = fields

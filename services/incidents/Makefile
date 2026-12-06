@@ -1,32 +1,86 @@
 # Servicio: incidents
-# Funciona con uv (recomendado) o, si no está instalado, con venv + pip automáticamente.
-SERVICE   := incidents
-PORT      ?= 8004
-IMAGE     ?= ghcr.io/help-chair/hc-$(SERVICE)
-TAG       ?= dev
-CONTAINER ?= $(shell command -v podman >/dev/null 2>&1 && echo podman || echo docker)
+SERVICE := incidents
+PORT ?= 8004
+IMAGE ?= ghcr.io/help-chair/hc-$(SERVICE)
+TAG ?= dev
+CONTAINER ?= podman
+PODMAN ?= podman
+
+# Cargar configuración local
+-include .env
+
+# Valores por defecto
+DB_CONTAINER ?= incidents-db
+DB_VOLUME ?= incidents_postgres_data
+DB_NETWORK ?= incidents-net
+DB_PORT ?= 5444
+
+POSTGRES_DB ?= incidents_db
+POSTGRES_USER ?= incidents_user
+POSTGRES_PASSWORD ?= incidents_dev_2026
+
+export DATABASE_URL
+export POSTGRES_DB
+export POSTGRES_USER
+export POSTGRES_PASSWORD
 
 ifneq ($(shell command -v uv 2>/dev/null),)
-  MODE  := uv
-  RUN   := uv run
+  MODE := uv
+  RUN := uv run
   SETUP := uv sync
 else
-  MODE  := venv+pip
-  RUN   :=
+  MODE := venv+pip
+  RUN :=
   SETUP := python3 -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt
   export PATH := $(CURDIR)/.venv/bin:$(PATH)
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help setup run migrate makemigrations test lint format build seed openapi lock clean
+
+.PHONY: help setup run migrate makemigrations test lint format build seed openapi lock publish clean db-up db-down db-status db-logs
 
 help: ## Muestra esta ayuda
-	@echo "Servicio $(SERVICE) · modo: $(MODE)"
+	@echo "Servicio $(SERVICE) - modo: $(MODE)"
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-15s %s\n", $$1, $$2}'
 
 setup: ## Instala dependencias y crea .env si no existe
 	@test -f .env || cp .env.example .env
 	$(SETUP)
+
+# PostgreSQL mediante Podman
+
+db-up: ## Crea o inicia PostgreSQL
+	@$(PODMAN) volume exists $(DB_VOLUME) || $(PODMAN) volume create $(DB_VOLUME)
+	@$(PODMAN) network exists $(DB_NETWORK) || $(PODMAN) network create $(DB_NETWORK)
+	@if $(PODMAN) container exists $(DB_CONTAINER); then \
+		if [ "$$($(PODMAN) inspect -f '{{.State.Running}}' $(DB_CONTAINER))" != "true" ]; then \
+			$(PODMAN) start $(DB_CONTAINER); \
+		else \
+			echo "PostgreSQL ya está funcionando."; \
+		fi; \
+	else \
+		$(PODMAN) run -d \
+			--name $(DB_CONTAINER) \
+			--network $(DB_NETWORK) \
+			--network-alias $(DB_CONTAINER) \
+			-e POSTGRES_DB="$(POSTGRES_DB)" \
+			-e POSTGRES_USER="$(POSTGRES_USER)" \
+			-e POSTGRES_PASSWORD="$(POSTGRES_PASSWORD)" \
+			-p $(DB_PORT):5432 \
+			-v $(DB_VOLUME):/var/lib/postgresql/data \
+			docker.io/library/postgres:16-alpine; \
+	fi
+
+db-down: ## Detiene PostgreSQL sin borrar los datos
+	@$(PODMAN) stop $(DB_CONTAINER) || true
+
+db-status: ## Muestra el estado de PostgreSQL
+	@$(PODMAN) ps -a --filter name=$(DB_CONTAINER)
+
+db-logs: ## Muestra los registros de PostgreSQL
+	@$(PODMAN) logs $(DB_CONTAINER)
+
+# Django
 
 run: ## Arranca el servidor de desarrollo
 	$(RUN) python manage.py migrate --noinput
@@ -41,25 +95,30 @@ makemigrations: ## Genera migraciones
 test: ## Ejecuta pruebas con cobertura
 	$(RUN) pytest
 
-lint: ## ruff: estilo y formato (sin modificar)
+lint: ## Comprueba estilo y formato
 	$(RUN) ruff check .
 	$(RUN) ruff format --check .
 
-format: ## ruff: corrige estilo y formatea
+format: ## Corrige estilo y formato
 	$(RUN) ruff check --fix .
 	$(RUN) ruff format .
 
-build: ## Construye la imagen OCI (Podman o Docker)
+build: ## Construye la imagen OCI
 	$(CONTAINER) build -t $(IMAGE):$(TAG) .
 
-seed: ## Carga 4 incidentes de ejemplo (incidents/fixtures/incidentes_ejemplo.json)
+publish: ## Publica la imagen en GHCR (requiere GHCR_USERNAME y GHCR_TOKEN configurados)
+	$(CONTAINER) login ghcr.io -u $(GHCR_USERNAME) -p $(GHCR_TOKEN)
+	$(CONTAINER) push $(IMAGE):$(TAG)
+	$(CONTAINER) push $(IMAGE):latest
+
+seed: ## Carga 4 incidencias de ejemplo
 	$(RUN) python manage.py loaddata incidentes_ejemplo
 
-openapi: ## Exporta el contrato a contracts/$(SERVICE)/openapi.yaml
+openapi: ## Exporta el contrato OpenAPI
 	@mkdir -p ../../contracts/$(SERVICE)
 	$(RUN) python manage.py spectacular --file ../../contracts/$(SERVICE)/openapi.yaml --validate
 
-lock: ## (requiere uv) Actualiza uv.lock y regenera requirements*.txt
+lock: ## Actualiza dependencias con uv
 	uv lock -q
 	uv export -q --no-dev --no-hashes --no-emit-project -o requirements.txt
 	uv export -q --no-hashes --no-emit-project -o requirements-dev.txt

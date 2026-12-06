@@ -1,11 +1,11 @@
 openapi: 3.0.3
 info:
   title: Help Chair - incidents
-  version: 0.1.0
+  version: 1.0.0
   description: 'Gestión de Incidencias (ITIL v4 · Incident Management) de Help Chair.
-    **Borrador v0**: puede cambiar durante la Fase 2 y se congela como v1 al cerrarla.
-    Pendiente para la Fase 2: autenticación con JWT de Accesos, cálculo del SLA, historial
-    de cambios y mensajes por el broker.'
+    Contrato v1 (Fase 2 — Núcleo de servicios), congelado como versión estable. Pendiente
+    para Fase 3: autenticación con JWT de Accesos, cálculo del SLA, historial de cambios
+    y mensajes por el broker.'
 paths:
   /api/incidents/v1/incidents/:
     get:
@@ -62,7 +62,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedIncidentList'
-          description: ''
+          description: Lista paginada de incidentes.
+        '405':
+          description: Método no permitido.
     post:
       operationId: incidents_create
       description: El incidente nace en estado «nuevo» y su prioridad se calcula con
@@ -92,7 +94,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Incident'
-          description: ''
+          description: Incidente creado.
+        '400':
+          description: Solicitud inválida (errores de validación).
+        '405':
+          description: Método no permitido.
   /api/incidents/v1/incidents/{id}/:
     get:
       operationId: incidents_retrieve
@@ -118,7 +124,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Incident'
-          description: ''
+          description: Detalle del incidente.
+        '404':
+          description: Incidente no encontrado.
+        '405':
+          description: Método no permitido.
     patch:
       operationId: incidents_partial_update
       description: Sirve para asignar, cambiar impacto o urgencia (la prioridad se
@@ -154,7 +164,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Incident'
-          description: ''
+          description: Incidente actualizado.
+        '400':
+          description: Solicitud inválida (errores de validación o transición no permitida).
+        '404':
+          description: Incidente no encontrado.
+        '405':
+          description: Método no permitido.
+  /api/incidents/v1/incidents/{id}/history/:
+    get:
+      operationId: incidents_history_retrieve
+      description: 'Lista cronológica de todos los cambios realizados en el incidente:
+        quién, qué campo, valor antes y valor nuevo.'
+      summary: Ver historial de cambios de un incidente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este incidente.
+        required: true
+      tags:
+      - incidents
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IncidentHistory'
+          description: Lista de entradas del historial de cambios.
+        '404':
+          description: Incidente no encontrado.
 components:
   schemas:
     ImpactEnum:
@@ -280,6 +326,11 @@ components:
           readOnly: true
           nullable: true
           title: Cerrado
+        changed_by:
+          type: string
+          writeOnly: true
+          description: ID del usuario (Accesos) que realiza el cambio. Se registra
+            en el historial.
       required:
       - closed_at
       - code
@@ -429,6 +480,11 @@ components:
           readOnly: true
           nullable: true
           title: Cerrado
+        changed_by:
+          type: string
+          writeOnly: true
+          description: ID del usuario (Accesos) que realiza el cambio. Se registra
+            en el historial.
     PriorityEnum:
       enum:
       - P1
@@ -473,6 +529,41 @@ components:
         * `alta` - Alta
         * `media` - Media
         * `baja` - Baja
+    IncidentHistory:
+      type: object
+      description: Entrada de la bitácora de cambios de un incidente.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        incident:
+          type: integer
+          description: Identificador del incidente al que pertenece la entrada.
+        changed_by:
+          type: string
+          description: ID del usuario (Accesos) que realizó el cambio.
+        field_name:
+          type: string
+          description: Nombre del campo que cambió.
+        old_value:
+          type: string
+          nullable: true
+          description: Valor anterior del campo.
+        new_value:
+          type: string
+          nullable: true
+          description: Valor nuevo del campo.
+        changed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Fecha y hora del cambio.
+      required:
+      - id
+      - incident
+      - changed_by
+      - field_name
+      - changed_at
   securitySchemes:
     basicAuth:
       type: http

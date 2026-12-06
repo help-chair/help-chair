@@ -60,7 +60,7 @@ export function DashboardPreview() {
             <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
           </div>
-          <div className="flex flex-1 items-center gap-1.5 truncate rounded-md bg-white px-3 py-1 text-xs text-slate-600">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 truncate rounded-md bg-white px-3 py-1 text-xs text-slate-600">
             <Lock size={11} className="shrink-0" />
             <span className="truncate">{host}</span>
           </div>
@@ -117,7 +117,7 @@ export function DashboardPreview() {
                     </p>
                     <p className={`text-base font-bold ${kpi.tone}`}>{kpi.value}</p>
                   </div>
-                  <span className={`hidden rounded-md p-1.5 sm:block ${kpi.bg}`}>
+                  <span className={`hidden rounded-md p-1.5 sm:block lg:hidden xl:block ${kpi.bg}`}>
                     <kpi.icon size={12} />
                   </span>
                 </div>

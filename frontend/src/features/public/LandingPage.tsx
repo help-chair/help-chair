@@ -7,13 +7,16 @@ import {
   Flame,
   Inbox,
   KeyRound,
+  Layers,
   LayoutDashboard,
   LogIn,
   MailCheck,
   Rocket,
+  Server,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Users,
   type LucideIcon,
 } from 'lucide-react'
 import { Link } from '@/components/Link'
@@ -110,10 +113,10 @@ const STEPS: { title: string; text: string; icon: LucideIcon }[] = [
   },
 ]
 
-const FACTS = [
-  { value: '7', label: 'equipos de desarrollo' },
-  { value: '6', label: 'módulos ITIL v4' },
-  { value: '1', label: 'stack aislado por empresa' },
+const FACTS: { value: string; label: string; icon: LucideIcon }[] = [
+  { value: '7', label: 'equipos de desarrollo', icon: Users },
+  { value: '6', label: 'módulos ITIL v4', icon: Layers },
+  { value: '1', label: 'stack aislado por empresa', icon: Server },
 ]
 
 const container = 'mx-auto max-w-6xl px-4'
@@ -148,7 +151,9 @@ export default function LandingPage() {
         aria-labelledby="titulo-principal"
         className="border-b border-slate-200 bg-gradient-to-b from-indigo-50 via-white to-slate-50"
       >
-        <div className={`${container} grid items-center gap-12 py-14 lg:grid-cols-2 lg:py-20`}>
+        <div
+          className={`${container} grid grid-cols-1 items-center gap-12 py-14 lg:grid-cols-2 lg:py-20 [&>*]:min-w-0`}
+        >
           <div className="space-y-6">
             <Badge variant="request" className="w-fit">
               Service Desk multiempresa · ITIL v4
@@ -232,7 +237,7 @@ export default function LandingPage() {
           title="De tu registro a tu dashboard en cuatro pasos"
           text="Solo pedimos lo mínimo para empezar. Los servicios, prioridades, SLA y usuarios los configuras después, dentro de tu help desk."
         />
-        <ol className="mt-10 grid gap-4 md:grid-cols-4">
+        <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((step, index) => (
             <li key={step.title}>
               <Card className="relative h-full space-y-3 p-5">
@@ -285,11 +290,21 @@ export default function LandingPage() {
               ))}
             </ul>
           </div>
-          <dl className="grid grid-cols-3 gap-4">
+          {/* En móvil, una cifra por renglón (ícono y número · texto); desde sm, tres tarjetas. */}
+          <dl className="grid gap-4 sm:grid-cols-3">
             {FACTS.map((fact) => (
-              <Card key={fact.label} className="flex flex-col-reverse p-5 text-center">
-                <dt className="mt-1 text-xs font-medium text-slate-600">{fact.label}</dt>
-                <dd className="text-3xl font-bold text-primary">{fact.value}</dd>
+              <Card
+                key={fact.label}
+                className="flex items-center gap-4 p-5 sm:flex-col sm:items-start sm:gap-3"
+              >
+                {/* dt antes que dd por semántica; `order` pone el número primero en pantalla. */}
+                <dt className="order-2 text-sm font-medium text-slate-600">{fact.label}</dt>
+                <dd className="order-1 flex items-center gap-4 sm:flex-col sm:items-start sm:gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-primary">
+                    <fact.icon size={20} aria-hidden="true" />
+                  </span>
+                  <span className="text-3xl font-bold tabular-nums text-primary">{fact.value}</span>
+                </dd>
               </Card>
             ))}
           </dl>
@@ -308,17 +323,17 @@ export default function LandingPage() {
               de tu empresa.
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
             <Link
               to="/registro"
-              className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               Registrar mi empresa
               <ArrowRight size={16} aria-hidden="true" />
             </Link>
             <Link
               to="/entrar"
-              className="inline-flex items-center gap-2 rounded-lg border border-white/30 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/30 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <LogIn size={16} aria-hidden="true" />
               Entrar a mi empresa

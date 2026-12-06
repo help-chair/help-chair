@@ -30,10 +30,11 @@ export function SubdomainClaim() {
       <label htmlFor="landing-subdominio" className="block text-sm font-medium text-slate-700">
         Elige el subdominio de tu empresa
       </label>
-      <div className="flex flex-col gap-2 sm:flex-row">
+      {/* En dos columnas (lg) no cabe todo en una fila: el botón baja; desde xl vuelve a la fila. */}
+      <div className="flex flex-col gap-2 sm:flex-row lg:flex-col xl:flex-row">
         <div
           className={cn(
-            'flex h-12 w-full items-center rounded-lg border bg-white shadow-sm transition-colors focus-within:ring-2 focus-within:ring-offset-1 sm:flex-1',
+            'flex h-12 w-full min-w-0 items-center rounded-lg border bg-white shadow-sm transition-colors focus-within:ring-2 focus-within:ring-offset-1 sm:flex-1 lg:flex-none xl:flex-1',
             blocked
               ? 'border-red-500 focus-within:ring-itil-exception'
               : 'border-slate-300 focus-within:ring-ring',
@@ -49,15 +50,31 @@ export function SubdomainClaim() {
             maxLength={30}
             aria-invalid={blocked || undefined}
             aria-describedby="landing-subdominio-estado"
-            className="h-full min-w-0 flex-1 rounded-l-lg bg-transparent pl-4 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            className="h-full w-0 min-w-0 flex-1 rounded-lg bg-transparent px-4 text-base text-slate-900 placeholder:text-slate-500 focus:outline-none sm:rounded-r-none sm:pr-0"
           />
-          <span className="whitespace-nowrap pr-4 text-base text-slate-600">.{baseDomain}</span>
+          {/* En móvil el dominio no cabe junto al campo: se muestra completo debajo. */}
+          <span
+            className="hidden max-w-[60%] shrink-0 truncate pr-4 text-base text-slate-600 sm:block"
+            title={`.${baseDomain}`}
+          >
+            .{baseDomain}
+          </span>
         </div>
-        <Button type="submit" size="lg" disabled={blocked} className="shrink-0">
+        <Button
+          type="submit"
+          size="lg"
+          disabled={blocked}
+          className="w-full shrink-0 sm:w-auto lg:w-full xl:w-auto"
+        >
           Comenzar registro
           <ArrowRight size={16} aria-hidden="true" />
         </Button>
       </div>
+      <p className="break-all text-sm text-slate-600 sm:hidden">
+        Tu dirección:{' '}
+        <span className="font-semibold text-slate-900">{subdominio || 'tuempresa'}</span>.
+        {baseDomain}
+      </p>
       <p
         id="landing-subdominio-estado"
         role="status"

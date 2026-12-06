@@ -1,13 +1,11 @@
 openapi: 3.0.3
 info:
-  title: Help-Chair Events Service API (Contrato v1.2)
-  version: 1.2.0
-  description: API de Eventos v1.2 para registro, consulta, clasificación, asignación
-    y configuración del catálogo de servicios, la matriz de prioridad y las políticas
-    de SLA y de recurrencia.Las operaciones de gestión requieren JWT Bearer de Accesos
-    y el permiso funcionalcorrespondiente. Las lecturas de configuración requieren
-    un JWT de cualquier rol y su escritura el permiso empresa:configurar. El registro
-    de eventos permite acceso anónimoo JWT opcional.
+  title: Help-Chair Events Service API (Contrato v1.3)
+  version: 1.3.0
+  description: |-
+    API de Eventos v1.3 para registro, consulta, clasificación, asignación y configuración del catálogo de servicios, la matriz de prioridad, las políticas de SLA y de recurrencia y las fuentes de eventos. Las operaciones de gestión requieren JWT Bearer de Accesos y el permiso funcional correspondiente. Las lecturas de configuración requieren un JWT de cualquier rol y su escritura el permiso empresa:configurar. El registro de eventos permite acceso anónimo, JWT opcional o la clave de API de una fuente en la cabecera X-API-Key.
+
+    Política de versiones: dentro de v1 solo se agregan rutas, campos opcionales o valores nuevos; ningún cambio es incompatible. Un cambio incompatible requiere una v2.
 paths:
   /events:
     get:
@@ -121,7 +119,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventPage'
-          description: ''
+          description: Página de eventos que cumplen el filtro
         '422':
           content:
             application/json:
@@ -132,10 +130,10 @@ paths:
           $ref: '#/components/responses/MethodNotAllowed'
     post:
       operationId: registerEvent
-      description: Registra un evento nuevo o deduplica si ya existe uno abierto con
-        la misma huella (`fingerprint`) o `ingestion_key`. Si aplica la regla 1 (evento
-        de sistema, informativo y sin acción requerida), el evento se cierra automáticamente
-        pasando a estado `CLOSED`.
+      description: |-
+        Registra un evento nuevo o deduplica si ya existe uno abierto con la misma huella (`fingerprint`) o `ingestion_key`. Si aplica la regla 1 (evento de sistema, informativo y sin acción requerida), el evento se cierra automáticamente pasando a estado `CLOSED`.
+
+        Ingesta por webhook: un sistema registrado en `/sources` (tipo `WEBHOOK` o `SERVICE`) envía su clave en la cabecera `X-API-Key`. El evento queda con esa fuente, debe tener `origin=SYSTEM` y, si trae `source_name`, debe coincidir. Una fuente con clave no se acepta por `source_name` sin su clave. No se combinan JWT y clave en la misma petición. Sin la cabecera, el registro funciona como antes.
       tags:
       - events
       requestBody:
@@ -146,26 +144,36 @@ paths:
         required: true
       security:
       - bearerAuth: []
+      - apiKeyAuth: []
       - {}
       responses:
         '201':
+          headers:
+            Location:
+              schema:
+                type: string
+              description: Ruta del recurso creado, con el mismo prefijo por el que
+                llegó la petición (`/api/events/v1/...` desde el gateway o `/api/v1/...`
+                en llamadas directas).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventRead'
-          description: ''
+          description: Evento registrado
         '200':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventRead'
-          description: ''
+          description: 'Evento deduplicado: se devuelve el evento abierto con la misma
+            huella o `ingestion_key`, con su contador de ocurrencias actualizado'
         '401':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-          description: JWT inválido
+          description: JWT inválido, clave de API inválida o de una fuente inactiva,
+            o JWT y clave en la misma petición
         '422':
           content:
             application/json:
@@ -200,7 +208,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventDetail'
-          description: ''
+          description: Detalle del evento con su servicio y sus envíos a otros servicios
         '404':
           content:
             application/json:
@@ -237,7 +245,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventRead'
-          description: ''
+          description: Evento actualizado
         '401':
           content:
             application/json:
@@ -307,7 +315,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventHistoryPage'
-          description: ''
+          description: Página del historial del evento, del cambio más reciente al
+            primero
         '404':
           content:
             application/json:
@@ -345,7 +354,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventRead'
-          description: ''
+          description: 'Encuesta registrada: el evento cerrado o de vuelta en clasificación'
         '401':
           content:
             application/json:
@@ -404,7 +413,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AllowedTransitions'
-          description: ''
+          description: Estado actual del evento y los estados a los que puede pasar
         '404':
           content:
             application/json:
@@ -438,7 +447,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventRead'
-          description: ''
+          description: Evento en su nuevo estado
         '401':
           content:
             application/json:
@@ -493,7 +502,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventNotificationPage'
-          description: ''
+          description: Página de notificaciones del usuario, de la más reciente a
+            la primera
         '401':
           content:
             application/json:
@@ -536,7 +546,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventNotification'
-          description: ''
+          description: Notificación actualizada
         '401':
           content:
             application/json:
@@ -579,7 +589,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PriorityMatrixPage'
-          description: ''
+          description: Las nueve celdas de la matriz de prioridad
         '401':
           content:
             application/json:
@@ -627,7 +637,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PriorityMatrixCell'
-          description: ''
+          description: Celda actualizada
         '401':
           content:
             application/json:
@@ -672,7 +682,7 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/RecurrencePolicy'
-          description: ''
+          description: Políticas de recurrencia
         '401':
           content:
             application/json:
@@ -699,11 +709,18 @@ paths:
       - bearerAuth: []
       responses:
         '201':
+          headers:
+            Location:
+              schema:
+                type: string
+              description: Ruta del recurso creado, con el mismo prefijo por el que
+                llegó la petición (`/api/events/v1/...` desde el gateway o `/api/v1/...`
+                en llamadas directas).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/RecurrencePolicy'
-          description: ''
+          description: Política de recurrencia creada
         '401':
           content:
             application/json:
@@ -758,7 +775,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RecurrencePolicy'
-          description: ''
+          description: Política de recurrencia
         '401':
           content:
             application/json:
@@ -798,7 +815,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RecurrencePolicy'
-          description: ''
+          description: Política de recurrencia actualizada
         '401':
           content:
             application/json:
@@ -894,7 +911,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BusinessServiceConfigPage'
-          description: ''
+          description: Página del catálogo de servicios
         '401':
           content:
             application/json:
@@ -919,11 +936,18 @@ paths:
       - bearerAuth: []
       responses:
         '201':
+          headers:
+            Location:
+              schema:
+                type: string
+              description: Ruta del recurso creado, con el mismo prefijo por el que
+                llegó la petición (`/api/events/v1/...` desde el gateway o `/api/v1/...`
+                en llamadas directas).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BusinessServiceConfig'
-          description: ''
+          description: Servicio creado
         '401':
           content:
             application/json:
@@ -977,7 +1001,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BusinessServiceConfig'
-          description: ''
+          description: Servicio
         '401':
           content:
             application/json:
@@ -1018,7 +1042,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BusinessServiceConfig'
-          description: ''
+          description: Servicio reemplazado
         '401':
           content:
             application/json:
@@ -1077,7 +1101,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BusinessServiceConfig'
-          description: ''
+          description: Servicio actualizado
         '401':
           content:
             application/json:
@@ -1186,7 +1210,7 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/SlaPolicy'
-          description: ''
+          description: Políticas de SLA
         '401':
           content:
             application/json:
@@ -1218,11 +1242,18 @@ paths:
       - bearerAuth: []
       responses:
         '201':
+          headers:
+            Location:
+              schema:
+                type: string
+              description: Ruta del recurso creado, con el mismo prefijo por el que
+                llegó la petición (`/api/events/v1/...` desde el gateway o `/api/v1/...`
+                en llamadas directas).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/SlaPolicy'
-          description: ''
+          description: Política de SLA creada
         '401':
           content:
             application/json:
@@ -1277,7 +1308,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SlaPolicy'
-          description: ''
+          description: Política de SLA
         '401':
           content:
             application/json:
@@ -1317,7 +1348,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SlaPolicy'
-          description: ''
+          description: Política de SLA actualizada
         '401':
           content:
             application/json:
@@ -1393,6 +1424,293 @@ paths:
           description: Conflicto
         '405':
           $ref: '#/components/responses/MethodNotAllowed'
+  /sources:
+    get:
+      operationId: listEventSources
+      description: Fuentes de eventos registradas, ordenadas por nombre y sin paginación.
+      tags:
+      - sources
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventSource'
+          description: Fuentes de eventos
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    post:
+      operationId: createEventSource
+      description: Registra una fuente. Las de tipo `WEBHOOK` y `SERVICE` reciben
+        una clave de API que se muestra **solo en esta respuesta** (`api_key`); las
+        demás la traen en null. El nombre es único (409).
+      tags:
+      - sources
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventSourceCreate'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          headers:
+            Location:
+              schema:
+                type: string
+              description: Ruta del recurso creado, con el mismo prefijo por el que
+                llegó la petición (`/api/events/v1/...` desde el gateway o `/api/v1/...`
+                en llamadas directas).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSourceWithKey'
+          description: Fuente creada, con su clave de API si su tipo la usa
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Nombre duplicado
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+  /sources/{id}:
+    get:
+      operationId: getEventSource
+      description: Lectura con JWT de cualquier rol; escritura solo con el permiso
+        empresa:configurar.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - sources
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSource'
+          description: Fuente de eventos
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Fuente no encontrada
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    patch:
+      operationId: updateEventSource
+      description: Cambia el nombre o el estado. El tipo no cambia (`422`). Con `is_active=false`
+        la fuente deja de aceptar eventos y su clave de API; al reactivarla vuelve
+        a servir la misma clave (rótala si se filtró).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - sources
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventSourceUpdate'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSource'
+          description: Fuente actualizada
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Fuente no encontrada
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Datos inválidos
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Nombre duplicado
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
+    delete:
+      operationId: deleteEventSource
+      description: 'Si la fuente tiene eventos responde 409: en ese caso, desactívala.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - sources
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Fuente eliminada
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Fuente no encontrada
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Fuente en uso
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /sources/{id}/rotate-key:
+    post:
+      operationId: rotateEventSourceKey
+      description: Genera una clave de API nueva para una fuente `WEBHOOK` o `SERVICE`;
+        la anterior deja de servir de inmediato. La clave nueva se muestra **solo
+        en esta respuesta**. Las fuentes `USER_FORM` e `INTERNAL` responden 409.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - sources
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSourceWithKey'
+          description: Fuente con su clave nueva
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: JWT ausente o inválido
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Permiso insuficiente
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Fuente no encontrada
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: La fuente no usa clave de API
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+      x-maxRequestBodyBytes: 262144
 components:
   schemas:
     AllowedTransitions:
@@ -1784,6 +2102,9 @@ components:
         source_name:
           type: string
           nullable: true
+          description: Nombre de una fuente activa de /sources. Una fuente con clave
+            de API solo se acepta con su cabecera X-API-Key; con la cabecera puede
+            omitirse.
         impact:
           enum:
           - HIGH
@@ -1952,7 +2273,7 @@ components:
             * `CANCELLED` - Cancelado
             * `REOPENED` - Reabierto
           x-spec-enum-id: 26b55371c2d27c73
-          default: NEW
+          readOnly: true
         action_required:
           type: boolean
         fingerprint:
@@ -1964,6 +2285,9 @@ components:
           type: integer
           minimum: 1
           readOnly: true
+          description: 'Llegadas acumuladas de este evento: la primera más cada repetición
+            deduplicada. El número de eventos similares dentro de la ventana T (n_eventos_similares
+            de las reglas 3 y 7) es interno del motor de reglas y no se expone.'
         first_seen_at:
           type: string
           format: date-time
@@ -2043,8 +2367,7 @@ components:
         routing:
           type: array
           items:
-            type: object
-            additionalProperties: {}
+            $ref: '#/components/schemas/RoutingEntry'
           readOnly: true
       required:
       - id
@@ -2355,8 +2678,11 @@ components:
           nullable: true
         occurrence_count:
           type: integer
-          maximum: 2147483647
-          minimum: 0
+          minimum: 1
+          readOnly: true
+          description: 'Llegadas acumuladas de este evento: la primera más cada repetición
+            deduplicada. El número de eventos similares dentro de la ventana T (n_eventos_similares
+            de las reglas 3 y 7) es interno del motor de reglas y no se expone.'
         last_seen_at:
           type: string
           format: date-time
@@ -2611,7 +2937,7 @@ components:
             * `CANCELLED` - Cancelado
             * `REOPENED` - Reabierto
           x-spec-enum-id: 26b55371c2d27c73
-          default: NEW
+          readOnly: true
         action_required:
           type: boolean
         fingerprint:
@@ -2623,6 +2949,9 @@ components:
           type: integer
           minimum: 1
           readOnly: true
+          description: 'Llegadas acumuladas de este evento: la primera más cada repetición
+            deduplicada. El número de eventos similares dentro de la ventana T (n_eventos_similares
+            de las reglas 3 y 7) es interno del motor de reglas y no se expone.'
         first_seen_at:
           type: string
           format: date-time
@@ -2713,6 +3042,137 @@ components:
       - last_seen_at
       - created_at
       - updated_at
+    EventSource:
+      type: object
+      description: Fuente registrada. La clave de API nunca se devuelve en las lecturas.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        kind:
+          enum:
+          - SERVICE
+          - WEBHOOK
+          - USER_FORM
+          - INTERNAL
+          type: string
+          description: |-
+            * `SERVICE` - Servicio
+            * `WEBHOOK` - Webhook
+            * `USER_FORM` - Formulario de usuario
+            * `INTERNAL` - Interno
+          x-spec-enum-id: 171c954b48bda102
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - name
+      - kind
+      - is_active
+      - created_at
+      - updated_at
+    EventSourceCreate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 1
+        kind:
+          enum:
+          - SERVICE
+          - WEBHOOK
+          - USER_FORM
+          - INTERNAL
+          type: string
+          x-spec-enum-id: 171c954b48bda102
+          description: |-
+            WEBHOOK y SERVICE reciben una clave de API; USER_FORM e INTERNAL no.
+
+            * `SERVICE` - Servicio
+            * `WEBHOOK` - Webhook
+            * `USER_FORM` - Formulario de usuario
+            * `INTERNAL` - Interno
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - name
+      - kind
+    EventSourceUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 1
+        is_active:
+          type: boolean
+          description: false bloquea la clave de API de la fuente hasta reactivarla.
+    EventSourceWithKey:
+      type: object
+      description: 'Fuente recién creada o con su clave rotada: única respuesta que
+        trae la clave.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        kind:
+          enum:
+          - SERVICE
+          - WEBHOOK
+          - USER_FORM
+          - INTERNAL
+          type: string
+          description: |-
+            * `SERVICE` - Servicio
+            * `WEBHOOK` - Webhook
+            * `USER_FORM` - Formulario de usuario
+            * `INTERNAL` - Interno
+          x-spec-enum-id: 171c954b48bda102
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        api_key:
+          type: string
+          readOnly: true
+          nullable: true
+          description: Clave de API en claro; se muestra solo en esta respuesta y
+            no se puede recuperar después. Se envía en la cabecera X-API-Key de POST
+            /events. null en las fuentes USER_FORM e INTERNAL.
+      required:
+      - id
+      - name
+      - kind
+      - is_active
+      - created_at
+      - updated_at
+      - api_key
     EventTransition:
       type: object
       properties:
@@ -3097,6 +3557,65 @@ components:
           x-spec-enum-id: 89aba2fd2f1eaeb7
         is_active:
           type: boolean
+    RoutingEntry:
+      type: object
+      description: Envío del evento a otro servicio, del más antiguo al más reciente.
+      properties:
+        destination:
+          enum:
+          - LOG_ONLY
+          - SOLUTION_AUTHOR
+          - EVENTS
+          - ACCESS
+          - REQUESTS
+          - INCIDENTS
+          - PROBLEMS
+          type: string
+          description: |-
+            * `LOG_ONLY` - Solo registro
+            * `SOLUTION_AUTHOR` - Autor de la solución (KB)
+            * `EVENTS` - Eventos (registro y vigilancia)
+            * `ACCESS` - Accesos / Seguridad
+            * `REQUESTS` - Peticiones
+            * `INCIDENTS` - Incidencias
+            * `PROBLEMS` - Problemas
+          x-spec-enum-id: 14c8d64762d7e2e4
+        rule_code:
+          type: string
+          maxLength: 20
+        status:
+          enum:
+          - SENT
+          - PENDING
+          - TRIAGE
+          type: string
+          description: |-
+            * `SENT` - Enviado
+            * `PENDING` - Pendiente
+            * `TRIAGE` - Triage manual
+          x-spec-enum-id: d7da956c690b2315
+        remote_id:
+          type: string
+          nullable: true
+          maxLength: 64
+        attempts:
+          type: integer
+          minimum: 0
+        last_error:
+          type: string
+          nullable: true
+        sent_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - destination
+      - rule_code
+      - status
+      - remote_id
+      - attempts
+      - last_error
+      - sent_at
     SlaPolicy:
       type: object
       properties:

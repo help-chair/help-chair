@@ -3,7 +3,64 @@ from rest_framework import serializers
 from .models import Incident, IncidentHistory, Status
 
 
+class IncidentCreateSerializer(serializers.ModelSerializer):
+    """Serializador para creación de incidentes. No incluye changed_by."""
+
+    code = serializers.CharField(
+        read_only=True, help_text="Identificador legible del incidente, p. ej. INC-000042."
+    )
+
+    class Meta:
+        model = Incident
+        fields = [
+            "id",
+            "code",
+            "title",
+            "description",
+            "impact",
+            "urgency",
+            "priority",
+            "status",
+            "affected_service",
+            "reported_by",
+            "assigned_to",
+            "assignment_group",
+            "source_event_id",
+            "problem_id",
+            "sla_due_at",
+            "created_at",
+            "updated_at",
+            "resolved_at",
+            "closed_at",
+        ]
+        read_only_fields = [
+            "priority",
+            "sla_due_at",
+            "created_at",
+            "updated_at",
+            "resolved_at",
+            "closed_at",
+        ]
+        extra_kwargs = {
+            "status": {
+                "help_text": "Estado ITIL. Al crear siempre es «nuevo»; después solo puede "
+                "cambiar siguiendo las transiciones permitidas.",
+            },
+        }
+
+    def validate(self, attrs):
+        new_status = attrs.get("status")
+        # Un incidente siempre nace en estado Nuevo.
+        if new_status not in (None, Status.NEW):
+            raise serializers.ValidationError(
+                {"status": "Un incidente nuevo siempre empieza en estado «nuevo»."}
+            )
+        return attrs
+
+
 class IncidentSerializer(serializers.ModelSerializer):
+    """Serializador para lectura y actualización parcial. Incluye changed_by."""
+
     code = serializers.CharField(
         read_only=True, help_text="Identificador legible del incidente, p. ej. INC-000042."
     )

@@ -6,7 +6,11 @@ from rest_framework.response import Response
 
 from .models import Incident, Status
 from .priority import Priority
-from .serializers import IncidentHistorySerializer, IncidentSerializer
+from .serializers import (
+    IncidentCreateSerializer,
+    IncidentHistorySerializer,
+    IncidentSerializer,
+)
 
 FILTERS = [
     OpenApiParameter(
@@ -55,6 +59,11 @@ class IncidentViewSet(
 
     serializer_class = IncidentSerializer
     http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_serializer_class(self):
+        if self.action == "create":
+            return IncidentCreateSerializer
+        return super().get_serializer_class()
 
     def get_queryset(self):
         queryset = Incident.objects.all()

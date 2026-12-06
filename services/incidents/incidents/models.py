@@ -6,7 +6,7 @@ foránea: cada servicio tiene su propia base de datos.
 """
 
 from django.db import models
-from django.db.models.signals import pre_save, post_save
+from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 from django.utils import timezone
 
@@ -158,8 +158,8 @@ class IncidentHistory(models.Model):
         help_text="ID del usuario (Accesos) que realizó el cambio.",
     )
     field_name = models.CharField("campo", max_length=100)
-    old_value = models.TextField("valor anterior", null=True, blank=True)
-    new_value = models.TextField("valor nuevo", null=True, blank=True)
+    old_value = models.TextField("valor anterior", null=True, blank=True)  # noqa: DJ001
+    new_value = models.TextField("valor nuevo", null=True, blank=True)  # noqa: DJ001
     changed_at = models.DateTimeField("cambiado en", auto_now_add=True)
 
     class Meta:

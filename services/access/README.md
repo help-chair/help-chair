@@ -118,7 +118,7 @@ Un usuario tiene uno de cuatro estados: `activo`, `invitado` (creado sin contras
 
 El bloqueo llega a los `INTENTOS_ANTES_DE_BLOQUEAR` fallos y **no expira por tiempo**: lo levanta un administrador con `POST /usuarios/{id}/desbloquear`. Eso convierte un intento de adivinar contraseñas en un incidente que alguien atiende, en vez de una espera de quince minutos. El costo es que **al primer administrador de un stack no lo desbloquea nadie**; si se bloquea, hay que liberarlo desde la base. Para una demostración conviene subir el límite o tener una segunda cuenta de administrador.
 
-Los permisos no se preguntan por rol sino por permiso (`tickets:ver`, `tickets:atender`, `tickets:escalar`, `empresa:configurar`, `usuarios:administrar`), para que un cambio de roles no rompa a los servicios que los consumen.
+Los permisos no se preguntan por rol sino por permiso (`tickets:ver`, `tickets:atender`, `tickets:escalar`, `tickets:resolver`, `empresa:configurar`, `usuarios:administrar`), para que un cambio de roles no rompa a los servicios que los consumen. `tickets:resolver` lo cargan `agente_n2` y `administrador`, y es lo único que separa a N2 de N1; ver la decisión 5 del [ADR](docs/ADR-198-ACCESOS.md).
 
 ### Firma del token
 

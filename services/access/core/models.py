@@ -29,6 +29,11 @@ class Permiso(models.TextChoices):
     TICKETS_VER = "tickets:ver", "Ver tickets"
     TICKETS_ATENDER = "tickets:atender", "Atender tickets"
     TICKETS_ESCALAR = "tickets:escalar", "Escalar tickets"
+    # Segunda línea: tomar y resolver problemas, y publicar conocimiento. Es lo
+    # único que separa a agente_n2 de agente_n1, que por lo demás comparten los
+    # tres permisos de tickets. Sin esto, Problemas y Base de Conocimiento
+    # tienen que mirar el nombre del rol, que es justo lo que el diseño evita.
+    TICKETS_RESOLVER = "tickets:resolver", "Resolver problemas y publicar conocimiento"
     EMPRESA_CONFIGURAR = "empresa:configurar", "Configurar la empresa"
     USUARIOS_ADMINISTRAR = "usuarios:administrar", "Administrar usuarios"
 

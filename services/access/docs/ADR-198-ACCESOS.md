@@ -180,6 +180,62 @@ entre réplicas.
 
 ---
 
+## 5. `tickets:resolver` es lo que separa a N1 de N2
+
+**Cuándo:** Fase 5, al revisar la autorización que publicaron Problemas y Base de
+Conocimiento.
+
+### Contexto
+
+La decisión 2 de este documento dice que los consumidores preguntan por permiso y no por
+rol. Hasta la Fase 5, `agente_n1` y `agente_n2` cargaban exactamente los mismos tres
+permisos: `tickets:ver`, `tickets:atender` y `tickets:escalar`. Por permiso eran
+indistinguibles.
+
+Eso dejó de ser teórico cuando Problemas y Base de Conocimiento publicaron su matriz de
+autorización en [`contracts/knowledge/authorization.md`](../../../contracts/knowledge/authorization.md).
+Esa matriz tiene cinco reglas donde N2 puede y N1 no:
+
+| Operación | Scopes que pedía |
+|---|---|
+| Editar problema, cambiar estado, desvincular incidente | `tickets:atender` |
+| Crear o editar un error conocido | `tickets:atender` |
+| Tomar un problema libre por PATCH | `tickets:atender` |
+| Publicar o archivar un artículo | `tickets:atender` + `tickets:escalar` |
+| Cambiar la audiencia de un artículo | `tickets:atender` + `tickets:escalar` |
+
+N1 cumple esos scopes igual que N2, así que para aplicar las cinco reglas los consumidores
+no tenían más remedio que mirar el nombre del rol firmado. Es exactamente lo que la
+decisión 2 quería evitar, y estaba ocurriendo en producción de su lado.
+
+### Opciones
+
+| Opción | Qué pasa con las cinco reglas | Costo |
+|---|---|---|
+| Quitarle `tickets:escalar` a N1 | No las resuelve: tres de las cinco solo piden `tickets:atender`, que N1 conserva | Además rompe las reglas de crear problema y vincular incidente, que piden `tickets:escalar` para N1 explícitamente |
+| Un sexto permiso que solo tengan N2 y administrador | Las cinco pasan a distinguirse por permiso | El contrato declaraba cinco permisos; pasa a seis |
+| Aceptar que son el mismo rol con distinta etiqueta | No las resuelve | Contradice las cinco reglas ya publicadas y la escalación de ITIL |
+
+### Decisión
+
+Se agrega **`tickets:resolver`**, el sexto permiso, y lo cargan `agente_n2` y
+`administrador`. `agente_n1` no lo tiene.
+
+Se descartó quitarle `tickets:escalar` a N1 porque la propia matriz de Problemas le exige
+ese scope para crear un problema y vincular un incidente: la primera línea escala, y
+quitárselo rompería su trabajo sin resolver el empate.
+
+### Consecuencias
+
+- El cambio es aditivo. Los consumidores leen la lista `permisos` del token, así que un
+  sexto valor no rompe a nadie que ya valide contra la lista.
+- Problemas y Base de Conocimiento pueden cambiar sus cinco reglas de «rol `agente_n2`» a
+  «permiso `tickets:resolver`» y dejar de mirar el nombre del rol.
+- El nombre vive en el espacio `tickets:` porque la matriz ya modela con scopes
+  `tickets:*` tanto las operaciones de problemas como la publicación de conocimiento.
+
+---
+
 ## Lo que se descartó
 
 | Qué | Por qué |

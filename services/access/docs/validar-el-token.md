@@ -17,7 +17,9 @@ Tampoco necesitas una tabla de usuarios ni un `AUTH_USER_MODEL`: todo lo que hac
 | `iss` | Quién lo emitió | `"help-chair-access"` |
 | `iat`, `exp` | Emisión y vencimiento | — |
 
-**Pregunta por permiso, no por rol.** Los cinco permisos son `tickets:ver`, `tickets:atender`, `tickets:escalar`, `empresa:configurar` y `usuarios:administrar`. Si mañana cambian los roles, tu código no se entera.
+**Pregunta por permiso, no por rol.** Los seis permisos son `tickets:ver`, `tickets:atender`, `tickets:escalar`, `tickets:resolver`, `empresa:configurar` y `usuarios:administrar`. Si mañana cambian los roles, tu código no se entera.
+
+`tickets:resolver` es el que distingue a `agente_n2` de `agente_n1`: lo cargan N2 y el administrador, y cubre tomar y resolver problemas y publicar conocimiento. Si hoy estás mirando el nombre del rol para separar N1 de N2, cámbialo por este permiso.
 
 ## Paso 1: la dependencia
 

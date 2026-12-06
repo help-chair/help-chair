@@ -83,6 +83,80 @@ Debe responder `Jenkinsfile successfully validated.`. Lo que sí se comprobó lo
 ### Reglas del monorepo
 Trabaja **solo dentro de esta carpeta**. Si necesitas tocar otra, abre un PR separado o coordínate con sus dueños. Guía: [`CONTRIBUTING.md`](../../CONTRIBUTING.md).
 
+## Apagado, encendido y horario automático (`hc-testing`)
+
+Para conservar créditos de GCP, la VM de testing se apaga fuera del horario laboral. Al usar `gcloud compute instances stop`, `k3s` y PostgreSQL reciben `SIGTERM` para un apagado ordenado y todos los volúmenes persistentes (PVC) se conservan en el disco `pd-balanced`.
+
+### Comandos manuales
+
+```bash
+# Apagar la VM (deja de cobrar CPU/RAM; conserva disco e IP estática)
+make testing-down
+
+# Encender la VM y esperar a que el nodo k3s vuelva a Ready
+KUBECONFIG=platform/deploy/cluster/scripts/kubeconfig-admin.yaml make testing-up
+```
+
+### Horario automático (GCP Instance Schedule)
+
+El ambiente se enciende y apaga automáticamente con el horario acordado con el equipo:
+- Encendido: lunes a viernes, 08:00 (`America/Mexico_City`)
+- Apagado: lunes a viernes, 22:00 (`America/Mexico_City`)
+- Fines de semana: apagado (encender manualmente con `make testing-up` si se requiere)
+```bash
+# Aplicar el horario por defecto
+make testing-schedule
+
+# Quitar el horario automático
+ACTION=remove make testing-schedule
+```
+
+> **Aviso a equipos:** _Si necesitas trabajar fuera de horario, ejecuta_ `make testing-up` y apágalo con `make testing-down` al terminar.
+
+---
+
+### 4. Reporte de costos en `docs/reports/testing-costs.md` (criterio #3)
+
+Crea `docs/reports/testing-costs.md` con las especificaciones reales de tu VM (`e2-standard-4`, disco `pd-balanced` de 60 GB, IP estática `hc-testing-ip` en `us-central1`):
+
+```markdown
+# Reporte de costos — Ambiente de testing (`hc-testing`)
+
+- **Fecha:** 2026-12-06
+- **Proyecto GCP:** `help-chair-testing-3789`
+- **Zona:** `us-central1-a`
+- **Práctica ITIL v4:** Deployment Management / Infrastructure and Platform Management
+
+## 1. Inventario de recursos
+
+| Recurso | Especificación real | Cobro con VM encendida | Cobro con VM apagada |
+|---|---|---|---|
+| Cómputo (`hc-testing`) | `e2-standard-4` (4 vCPU, 16 GB RAM) | $0.1340 / hora | $0.00 |
+| Disco persistente | `pd-balanced`, 60 GB | $0.10 / GB-mes ($6.00/mes) | $6.00 / mes |
+| IP externa estática (`hc-testing-ip`) | `35.184.129.204` (`us-central1`) | $0.005 / hora | $0.010 / hora |
+
+*Tarifas públicas estándar de GCP Compute Engine en `us-central1` (USD).*
+
+## 2. Comparativa de costo mensual estimado
+
+| Escenario | Horas/mes encendida | Cómputo | Disco (60 GB) | IP estática | Total mensual (USD) | Ahorro |
+|---|---:|---:|---:|---:|---:|---:|
+| **24/7 (sin apagado)** | 730 h | $97.83 | $6.00 | $3.65 | **$107.48** | — |
+| **L-V 08:00–22:00 (14 h/día)** | ~308 h | $41.28 | $6.00 | $5.76 | **$53.04** | **50.7%** |
+| **L-V 08:00–20:00 (12 h/día)** | ~264 h | $35.38 | $6.00 | $5.98 | **$47.36** | **55.9%** |
+
+*Nota sobre la IP estática: GCP cobra $0.005/h cuando la IP está asignada a una VM encendida y $0.01/h cuando la VM está apagada (máximo ~$7.30/mes si permanece apagada todo el mes).*
+
+## 3. Verificación de persistencia tras apagado/encendido
+
+- **Procedimiento:** `make testing-down` → `KUBECONFIG=... make testing-up` → verificación de PVCs y bases de datos en `empresa-demo`.
+- **Resultado:** Los volúmenes persistentes permanecieron en estado `Bound` y los datos de PostgreSQL sobrevivieron sin pérdida tras el ciclo de apagado y encendido.
+
+## 4. Horario comunicado a los equipos
+
+- **Horario activo:** lunes a viernes, 08:00–22:00 (`America/Mexico_City`).
+- **Fuera de horario:** cualquier integrante con acceso puede encenderlo con `make testing-up` y apagarlo con `make testing-down`.
+
 ---
 
 <a name="english"></a>

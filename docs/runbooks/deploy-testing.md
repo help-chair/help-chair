@@ -249,3 +249,57 @@ Este documento reúne los procedimientos existentes. Su ejecución completa en e
 URLs (http://empresa-demo.<IP>.sslip.io): /api/access/v1/login, /api/access/v1/.well-known/jwks.json,
 /api/events/v1/events, /api/incidents/v1/incidents/, /api/problems/v1/problemas/, /api/knowledge/v1/soluciones/?q=...
 Administrador de ejemplo: admin@demo.help-chair.test (la contraseña está en el Secret `demo-admin`).
+
+## 13. HTTPS y nombres de subdominio
+
+El ambiente de testing responde por HTTPS en `https://empresa-demo.testing.help-chair.duckdns.org`
+(Service Desk y API) y en `https://testing.help-chair.duckdns.org` (sitio público).
+
+### Cómo está armado
+- **DNS:** DuckDNS apunta `help-chair.duckdns.org` y todos sus subdominios a la IP estática de la VM
+  (wildcard de varios niveles, comprobado con `dig`).
+- **Ingress:** Traefik de k3s (ingress-nginx está retirado; ver D-29), con redirección HTTP→HTTPS
+  y `allowExternalNameServices` para llegar al frontend global (`manifests/traefik-config.yaml`).
+- **Certificados:** cert-manager con tres emisores: `hc-selfsigned` (CA propia), `letsencrypt-staging`
+  y `letsencrypt-prod` (HTTP-01 por host; no hay certificado wildcard, ver D-30).
+  Cada empresa nueva pide el suyo en su primer acceso y tarda de 30 a 60 s.
+
+### Configuración (`platform/deploy/cluster/testing.env`, no versionado)
+| Variable | Valor |
+|---|---|
+| `TESTING_IP` | IP estática de la VM |
+| `BASE_DOMAIN` | `testing.help-chair.duckdns.org` (vacío = `<IP>.sslip.io`) |
+| `TLS_MODE` | `selfsigned`, `letsencrypt-staging` o `letsencrypt-prod` |
+| `ACME_EMAIL` | contacto de Let's Encrypt |
+| `CERT_MANAGER_VERSION` | versión del chart de cert-manager |
+
+### Procedimiento desde cero (administrador, túnel IAP abierto)
+1. VM y clúster: scripts `00` a `20` (sección 4 del README del clúster).
+2. `make testing-tls`: instala cert-manager y configura Traefik y los emisores.
+3. DNS: `DUCKDNS_TOKEN=… make testing-dns`; comprueba `dig +short probe.testing.<dominio>`.
+4. Cuenta de despliegue: `NS=empresa-demo ./32-make-deployer-kubeconfig.sh`.
+5. Imágenes: `make testing-images` (seis servicios y frontend, mismo SHA).
+6. Despliegue: `make testing-deploy` (o el job `deploy-testing` de Jenkins).
+7. Comprobación: `NS=empresa-demo make testing-verify`.
+
+### Pasar de autofirmado a Let's Encrypt
+Empieza con `letsencrypt-staging` y comprueba que emite; después `letsencrypt-prod`.
+Cambia `TLS_MODE`, ejecuta `scripts/22-configure-ingress-tls.sh` y `make testing-deploy`.
+Si el emisor no cambia, borra el Secret (`kubectl -n <ns> delete secret <host>-tls`).
+
+### Certificado autofirmado
+Exporta la CA y valida la cadena:
+```bash
+kubectl -n cert-manager get secret hc-testing-ca -o jsonpath='{.data.tls\.crt}' | base64 -d > hc-testing-ca.crt
+TLS_MODE=selfsigned CA_FILE=hc-testing-ca.crt make testing-verify
+```
+Con staging o autofirmado, los navegadores y `curl` avisarán: solo producción es de confianza.
+
+### Problemas frecuentes
+| Síntoma | Qué hacer |
+|---|---|
+| `Certificate` en `False` | `kubectl describe certificate,challenge -A`; suele ser DNS o el puerto 80 |
+| `challenge` en `pending` | Espera 1 o 2 minutos; el pod `cm-acme-http-solver` debe estar `Running` |
+| HTTP no redirige | Revisa `kubectl -n kube-system get helmchartconfig traefik` y la versión del chart |
+| Error de límite de emisión | Usa `letsencrypt-staging` y espera; son límites de Let's Encrypt |
+| El frontend de otra empresa abre el sitio público | `BASE_DOMAIN` del frontend no coincide con el del stack |

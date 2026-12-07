@@ -59,6 +59,46 @@ Comprobación rápida:
 curl http://localhost:8002/health/ready
 ```
 
+### Integración y smoke
+
+`make test` usa SQLite y el cliente de Django: no pasa por HTTP ni por gunicorn. Para probar
+el servicio de verdad hay dos cosas más:
+
+```bash
+make integracion   # levanta el compose (PostgreSQL + migraciones + seed + gunicorn) y le corre el smoke
+make smoke ACCESS_URL=https://empresa-demo.help-chair.duckdns.org   # smoke contra un despliegue ya hecho
+```
+
+El smoke vive en `scripts/smoke.py` y solo usa la biblioteca estándar. Comprueba
+`/health/ready`, que el JWKS entregue una clave RS256 con `kid`, **que el login responda
+401 `credenciales_invalidas`** ante credenciales que no existen, y que las rutas protegidas
+pidan token. Con `SMOKE_CORREO` y `SMOKE_PASSWORD` además hace un inicio de sesión real y
+pega a `/me`.
+
+Lo del login es el punto: el smoke compartido de la plataforma
+(`platform/deploy/smoke-ready.sh`) solo mira `/health/ready` de cada servicio, así que un
+login roto pasaría desapercibido. Este falla con salida 1 en ese caso.
+
+`scripts/smoke-k8s.sh` es el envoltorio para Kubernetes, con el mismo patrón que el de
+Eventos: espera a los deployments, abre un port-forward y corre el smoke.
+
+### Cobertura
+
+`make test` corre **191 pruebas** y deja la cobertura en **96.5%**. Hay un piso de **95%**
+en `pyproject.toml` (`fail_under`), así que la corrida falla si alguien la baja.
+
+Lo que queda sin cubrir es deliberado y son tres cosas:
+
+| Dónde | Qué | Por qué no se prueba aquí |
+|---|---|---|
+| `publicar_eventos.py` líneas 73-79 | La conexión real con NATS | Necesita un broker levantado; se verifica a mano contra el compose y quedó asentado en el #190 |
+| `config/llaves.py` | Las ramas de llave ausente o mal formada en producción | Dependen de variables de entorno que solo existen en el clúster |
+| `seed.py` | Nada: pasó de 0% a cubierto en la Fase 5 | — |
+
+La integración con Eventos no entra en este número porque cruza dos servicios: se
+verificó corriendo el consumidor de Eventos contra el broker, y está documentada en el
+[#190](https://github.com/help-chair/help-chair/issues/190).
+
 ### API
 
 Las dieciséis operaciones de [`contracts/access/openapi.yaml`](../../contracts/access/openapi.yaml) responden. En la tabla, las rutas que empiezan con `/` van bajo el prefijo público `/api/access/v1/`; las sondas y el endpoint interno quedan fuera de él y se escriben completos.
@@ -118,7 +158,7 @@ Un usuario tiene uno de cuatro estados: `activo`, `invitado` (creado sin contras
 
 El bloqueo llega a los `INTENTOS_ANTES_DE_BLOQUEAR` fallos y **no expira por tiempo**: lo levanta un administrador con `POST /usuarios/{id}/desbloquear`. Eso convierte un intento de adivinar contraseñas en un incidente que alguien atiende, en vez de una espera de quince minutos. El costo es que **al primer administrador de un stack no lo desbloquea nadie**; si se bloquea, hay que liberarlo desde la base. Para una demostración conviene subir el límite o tener una segunda cuenta de administrador.
 
-Los permisos no se preguntan por rol sino por permiso (`tickets:ver`, `tickets:atender`, `tickets:escalar`, `empresa:configurar`, `usuarios:administrar`), para que un cambio de roles no rompa a los servicios que los consumen.
+Los permisos no se preguntan por rol sino por permiso (`tickets:ver`, `tickets:atender`, `tickets:escalar`, `tickets:resolver`, `empresa:configurar`, `usuarios:administrar`), para que un cambio de roles no rompa a los servicios que los consumen. `tickets:resolver` lo cargan `agente_n2` y `administrador`, y es lo único que separa a N2 de N1; ver la decisión 5 del [ADR](docs/ADR-198-ACCESOS.md).
 
 ### Firma del token
 

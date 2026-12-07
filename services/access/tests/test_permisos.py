@@ -13,6 +13,7 @@ from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
 
 from core.auth import LoginView
+from core.auth import permisos_de as permisos_efectivos
 from core.models import Permiso, Rol, Usuario
 from core.permissions import permisos_de, requiere
 
@@ -147,3 +148,61 @@ def test_sin_token_la_vista_protegida_responde_401(client):
 
     assert respuesta.status_code == 401
     assert respuesta.json()["codigo"] == "no_autenticado"
+
+
+# --- La separación entre N1 y N2 --------------------------------------------
+#
+# Problemas y Base de Conocimiento tienen cinco reglas donde N2 puede y N1 no
+# (tomar un problema libre, editar errores conocidos, publicar artículos). Si
+# los dos roles cargan los mismos permisos, esos consumidores no tienen más
+# remedio que mirar el nombre del rol. `tickets:resolver` es lo que los separa.
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+def test_el_n2_trae_tickets_resolver_y_el_n1_no(client):
+    agente_n2 = crear_rol(
+        Rol.AGENTE_N2,
+        [
+            Permiso.TICKETS_VER,
+            Permiso.TICKETS_ATENDER,
+            Permiso.TICKETS_ESCALAR,
+            Permiso.TICKETS_RESOLVER,
+        ],
+    )
+    agente_n1 = crear_rol(
+        Rol.AGENTE_N1,
+        [Permiso.TICKETS_VER, Permiso.TICKETS_ATENDER, Permiso.TICKETS_ESCALAR],
+    )
+    crear_usuario("nora@empresa-demo.mx", agente_n2)
+    crear_usuario("nico@empresa-demo.mx", agente_n1)
+
+    permisos_n2 = permisos_efectivos(Usuario.objects.get(correo="nora@empresa-demo.mx"))
+    permisos_n1 = permisos_efectivos(Usuario.objects.get(correo="nico@empresa-demo.mx"))
+
+    assert Permiso.TICKETS_RESOLVER in permisos_n2
+    assert Permiso.TICKETS_RESOLVER not in permisos_n1
+    assert set(permisos_n2) - set(permisos_n1) == {Permiso.TICKETS_RESOLVER}
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+def test_el_token_del_n2_lleva_tickets_resolver_en_los_permisos(client):
+    rol = crear_rol(
+        Rol.AGENTE_N2,
+        [
+            Permiso.TICKETS_VER,
+            Permiso.TICKETS_ATENDER,
+            Permiso.TICKETS_ESCALAR,
+            Permiso.TICKETS_RESOLVER,
+        ],
+    )
+    crear_usuario("nora@empresa-demo.mx", rol)
+
+    token = token_de(client, "nora@empresa-demo.mx")
+    carga = json.loads(
+        __import__("base64").urlsafe_b64decode(token.split(".")[1] + "==").decode("utf-8")
+    )
+
+    assert "tickets:resolver" in carga["permisos"]
+    assert carga["rol"] == Rol.AGENTE_N2

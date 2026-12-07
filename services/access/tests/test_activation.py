@@ -256,3 +256,18 @@ def test_el_flujo_completo_deja_al_administrador_dentro(client, admin_role, apro
 
     assert sesion.status_code == 200
     assert sesion.json()["usuario"]["rol"] == Rol.ADMINISTRADOR
+
+
+@pytest.mark.django_db
+def test_una_contrasena_corta_no_consume_el_token(client, invitado, settings):
+    """El guion de UAT (UAT-04) se apoya en esto: la longitud se valida antes de
+    buscar el token, así que un intento con contraseña corta no quema el enlace."""
+    _, token = ActivationToken.issue(invitado, settings.ACTIVACION_VIGENCIA_HORAS)
+
+    fallido = activar(client, token, password="corta123")
+    segundo = activar(client, token, password="ClaveDeUat2026!")
+
+    assert fallido.status_code == 400
+    assert segundo.status_code == 204
+    invitado.refresh_from_db()
+    assert invitado.estado == EstadoUsuario.ACTIVO

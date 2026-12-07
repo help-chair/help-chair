@@ -136,6 +136,7 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "IncidentStatusEnum": "incidents.models.Status",
         "SlaStatusEnum": "incidents.sla.SlaState",
+        "SupportLevelEnum": "incidents.models.SupportLevel",
     },
 }
 

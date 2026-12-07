@@ -6,7 +6,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from .authentication import actor_id, can_attend, jwt_enabled
+from .authentication import actor_id, can_attend, current_company, jwt_enabled
 from .models import Escalation, EscalationError, Incident, Status
 from .priority import Priority
 from .serializers import (
@@ -99,7 +99,9 @@ class IncidentViewSet(
         return super().get_serializer_class()
 
     def get_queryset(self):
-        queryset = Incident.objects.select_related("survey")
+        queryset = Incident.objects.select_related("survey").filter(
+            company_id=current_company(self.request)
+        )
         if jwt_enabled() and not can_attend(self.request):
             queryset = queryset.filter(reported_by=actor_id(self.request))
         if self.action != "list":
@@ -125,7 +127,9 @@ class IncidentViewSet(
     def create(self, request, *args, **kwargs):
         source_event_id = str(request.data.get("source_event_id") or "").strip()
         if source_event_id:
-            existing = Incident.objects.filter(source_event_id=source_event_id).first()
+            existing = Incident.objects.filter(
+                source_event_id=source_event_id, company_id=current_company(request)
+            ).first()
             if existing:
                 serializer = IncidentSerializer(existing, context=self.get_serializer_context())
                 return Response(serializer.data, status=status.HTTP_200_OK)
@@ -226,7 +230,9 @@ class EscalationViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = EscalationSerializer
 
     def get_queryset(self):
-        queryset = Escalation.objects.select_related("incident")
+        queryset = Escalation.objects.select_related("incident").filter(
+            incident__company_id=current_company(self.request)
+        )
         if jwt_enabled() and not can_attend(self.request):
             queryset = queryset.filter(incident__reported_by=actor_id(self.request))
         pending = self.request.query_params.get("pending")

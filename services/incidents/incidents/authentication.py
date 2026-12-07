@@ -4,6 +4,8 @@ Incidencias no firma tokens: los verifica con la clave pública de Accesos (`JWT
 `JWT_PUBLIC_KEY`), igual que Eventos. Un token es válido si su firma, emisor y vencimiento son
 correctos y trae los claims de Accesos (`sub`, `empresa`, `rol`, `permisos`). Si `EMPRESA_ID`
 está definido, el claim `empresa` debe coincidir: un stack nunca acepta tokens de otra empresa.
+Además cada incidente guarda su `company_id` y toda consulta se filtra por la empresa del
+token: aunque dos empresas compartieran base de datos, una nunca vería los datos de la otra.
 
 Se pregunta por **permiso**, no por rol (los permisos viajan en el claim `permisos`):
 
@@ -144,6 +146,13 @@ def actor_id(request) -> str:
     if not jwt_enabled():
         return ""
     return str(getattr(request.user, "id", "") or "")
+
+
+def current_company(request) -> str:
+    """Empresa de quien llama: claim `empresa` del JWT o, sin JWT, la del stack (`EMPRESA_ID`)."""
+    if jwt_enabled():
+        return str(getattr(getattr(request, "user", None), "company", "") or "")
+    return getattr(settings, "EMPRESA_ID", "") or ""
 
 
 def can_attend(request) -> bool:

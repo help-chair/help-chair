@@ -7,11 +7,13 @@ foránea: cada servicio tiene su propia base de datos.
 
 import re
 
+from django.conf import settings
 from django.db import models, transaction
 from django.utils import timezone
 
 from .priority import Impact, Priority, Urgency, calculate_priority
-from .sla import SlaSource, local_due_at, sla_state
+from .sla import SlaSource, local_due_at, response_state, sla_state
+from .sla import response_due_at as compute_response_due_at
 
 
 class Status(models.TextChoices):
@@ -73,6 +75,11 @@ class EscalationError(Exception):
     """El incidente no se puede escalar o el escalamiento no se puede marcar."""
 
 
+def stack_company() -> str:
+    """Empresa del stack (`EMPRESA_ID`): valor por omisión de `Incident.company_id`."""
+    return getattr(settings, "EMPRESA_ID", "") or ""
+
+
 class Incident(models.Model):
     title = models.CharField("título", max_length=200)
     description = models.TextField("descripción", blank=True, default="")
@@ -104,6 +111,14 @@ class Incident(models.Model):
         choices=SupportLevel.choices,
         default=SupportLevel.L1,
         help_text="Empieza en 1. Sube al escalar (manual o por SLA vencido).",
+    )
+
+    company_id = models.CharField(
+        "empresa",
+        max_length=64,
+        default=stack_company,
+        editable=False,
+        help_text="Empresa dueña del incidente (claim «empresa» del JWT de Accesos).",
     )
 
     # IDs de otros servicios (texto, sin llave foránea)
@@ -159,6 +174,14 @@ class Incident(models.Model):
         blank=True,
         help_text="Fecha objetivo de resolución (SLA de Eventos o tabla por prioridad).",
     )
+    response_due_at = models.DateTimeField(
+        "vence atención",
+        null=True,
+        blank=True,
+        help_text="Fecha límite de la primera respuesta (asignar o sacar de «nuevo»).",
+    )
+    responded_at = models.DateTimeField("atendido", null=True, blank=True)
+    response_breached_at = models.DateTimeField("atención vencida", null=True, blank=True)
     sla_source = models.CharField(
         "origen del SLA", max_length=10, choices=SlaSource.choices, default=SlaSource.LOCAL
     )
@@ -178,6 +201,7 @@ class Incident(models.Model):
         verbose_name_plural = "incidentes"
         ordering = ["priority", "-created_at"]
         indexes = [
+            models.Index(fields=["company_id", "status", "priority"]),
             models.Index(fields=["status", "priority"]),
             models.Index(fields=["status", "sla_due_at"]),
             models.Index(fields=["reported_by"]),
@@ -221,6 +245,8 @@ class Incident(models.Model):
                 "sla_paused_at",
                 "sla_paused_seconds",
                 "sla_warning_sent_at",
+                "response_due_at",
+                "responded_at",
             }
         super().save(*args, **kwargs)
         self._remember_loaded_state()
@@ -252,15 +278,22 @@ class Incident(models.Model):
             self.sla_paused_at = None
             self.sla_warning_sent_at = None
 
+        # Primera respuesta: el incidente se asigna o sale de «nuevo».
+        if self.responded_at is None and (self.status != Status.NEW or self.assigned_to):
+            self.responded_at = now
+
         if self.sla_source != SlaSource.LOCAL:
             return
         start = self.created_at or now
+        priority_changed = bool(loaded) and loaded["priority"] != self.priority
+        if self.responded_at is None and (self.response_due_at is None or priority_changed):
+            self.response_due_at = compute_response_due_at(start, self.priority)
         if self.sla_due_at is None and (
             previous_status is None or self.status not in NOT_ESCALABLE
         ):
             # Alta nueva, o un incidente anterior al SLA que aún está abierto.
             self.sla_due_at = local_due_at(start, self.priority, self.sla_paused_seconds)
-        elif loaded and loaded["priority"] != self.priority and self.status not in NOT_ESCALABLE:
+        elif priority_changed and self.status not in NOT_ESCALABLE:
             # Cambió el impacto o la urgencia: la fecha objetivo sale de la prioridad nueva.
             self.sla_due_at = local_due_at(start, self.priority, self.sla_paused_seconds)
             self.sla_warning_sent_at = None
@@ -273,6 +306,10 @@ class Incident(models.Model):
     @property
     def sla_status(self) -> str:
         return sla_state(self)
+
+    @property
+    def response_status(self) -> str:
+        return response_state(self)
 
     def can_transition_to(self, new_status: str) -> bool:
         return new_status in TRANSITIONS[self.status]

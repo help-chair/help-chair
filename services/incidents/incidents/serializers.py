@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from incidents.messaging.service import create_incident
 
-from .authentication import actor_id, can_attend
+from .authentication import actor_id, can_attend, current_company
 from .models import (
     LEVEL_GROUP,
     NOT_ESCALABLE,
@@ -13,11 +13,12 @@ from .models import (
     SatisfactionSurvey,
     Status,
 )
-from .sla import SlaState
+from .sla import ResponseState, SlaState
 
 INCIDENT_FIELDS = [
     "id",
     "code",
+    "company_id",
     "title",
     "description",
     "impact",
@@ -34,6 +35,9 @@ INCIDENT_FIELDS = [
     "assignment_group",
     "source_event_id",
     "problem_id",
+    "response_due_at",
+    "responded_at",
+    "response_status",
     "sla_due_at",
     "sla_status",
     "sla_source",
@@ -47,8 +51,11 @@ INCIDENT_FIELDS = [
 ]
 
 READ_ONLY_FIELDS = [
+    "company_id",
     "priority",
     "support_level",
+    "response_due_at",
+    "responded_at",
     "sla_due_at",
     "sla_source",
     "sla_paused_at",
@@ -84,6 +91,11 @@ class _IncidentBaseSerializer(serializers.ModelSerializer):
         choices=SlaState.choices,
         read_only=True,
         help_text="Estado del SLA ahora: en tiempo, por vencer, vencido, pausado, cumplido…",
+    )
+    response_status = serializers.ChoiceField(
+        choices=ResponseState.choices,
+        read_only=True,
+        help_text="SLA de atención: pendiente, vencida, cumplida o incumplida.",
     )
     survey = SatisfactionSurveySerializer(read_only=True, allow_null=True)
 
@@ -130,6 +142,10 @@ class IncidentCreateSerializer(_IncidentBaseSerializer):
         return attrs
 
     def create(self, validated_data):
+        request = self.context.get("request")
+        if request is not None:
+            # La empresa sale del token (o del stack), nunca del cuerpo de la petición.
+            validated_data["company_id"] = current_company(request)
         incident, _duplicate = create_incident(validated_data)
         return incident
 

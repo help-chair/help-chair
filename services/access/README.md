@@ -65,7 +65,7 @@ curl http://localhost:8002/health/ready
 el servicio de verdad hay dos cosas más:
 
 ```bash
-make integracion   # levanta el compose (PostgreSQL + migraciones + seed + gunicorn) y le corre el smoke
+make integracion   # levanta el compose (PostgreSQL + migraciones + seed + gunicorn) en el 8012 y le corre el smoke
 make smoke ACCESS_URL=https://empresa-demo.help-chair.duckdns.org   # smoke contra un despliegue ya hecho
 ```
 

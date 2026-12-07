@@ -64,7 +64,7 @@ integracion: ## Levanta el compose, corre el smoke contra el servicio real y lo 
 	@test -f .env || { echo "Falta .env: cp .env.example .env"; exit 1; }
 	$(CONTAINER)-compose --env-file .env up -d --build access
 	@trap '$(CONTAINER)-compose --env-file .env down -v' EXIT; \
-	 ACCESS_URL=http://127.0.0.1:$${ACCESS_API_PORT:-8002} SMOKE_TIMEOUT=90 \
+	 ACCESS_URL=http://127.0.0.1:$${ACCESS_API_PORT:-8012} SMOKE_TIMEOUT=90 \
 	   python3 scripts/smoke.py
 
 smoke: ## Corre el smoke contra una URL ya levantada (ACCESS_URL=...)

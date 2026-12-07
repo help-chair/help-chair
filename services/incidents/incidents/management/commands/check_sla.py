@@ -2,6 +2,8 @@
 
 Cada pasada revisa los incidentes abiertos con fecha objetivo y el reloj corriendo:
 
+- **Atención vencida** (#507): nadie asignó el incidente ni lo sacó de «nuevo» antes de
+  `response_due_at`; marca `response_breached_at` y avisa una sola vez.
 - **Por vencer** (queda menos de `INCIDENT_SLA_WARNING_PERCENT` del SLA): avisa una sola vez a
   `INCIDENT_ALERT_EMAILS` y lo anota en el historial.
 - **Vencido**: marca `sla_breached_at`, avisa y, con `INCIDENT_SLA_AUTO_ESCALATE`, sube un nivel
@@ -34,7 +36,8 @@ SLA_ACTOR = "sistema-sla"
 def check_sla(now=None) -> dict[str, int]:
     """Una pasada del monitor. Devuelve cuántos avisos y escalamientos hizo."""
     now = now or timezone.now()
-    result = {"warned": 0, "breached": 0, "escalated": 0}
+    result = {"warned": 0, "breached": 0, "escalated": 0, "response_overdue": 0}
+    _check_response(now, result)
     candidates = (
         Incident.objects.filter(sla_due_at__isnull=False, sla_paused_at__isnull=True)
         .exclude(status__in=NOT_ESCALABLE)
@@ -56,6 +59,25 @@ def check_sla(now=None) -> dict[str, int]:
     if any(result.values()):
         logger.info("incident_sla_check", extra=result)
     return result
+
+
+def _check_response(now, result) -> None:
+    """SLA de atención: un solo aviso cuando vence sin que nadie haya atendido el incidente."""
+    overdue = Incident.objects.filter(
+        responded_at__isnull=True,
+        response_breached_at__isnull=True,
+        response_due_at__lte=now,
+    ).exclude(status__in=NOT_ESCALABLE)
+    for incident_id in overdue.values_list("pk", flat=True):
+        with transaction.atomic():
+            incident = Incident.objects.select_for_update().filter(pk=incident_id).first()
+            if incident is None or incident.responded_at or incident.response_breached_at:
+                continue
+            incident.response_breached_at = now
+            Incident.objects.filter(pk=incident.pk).update(response_breached_at=now)
+            _record(incident, "response_breached_at", None, now.isoformat())
+            transaction.on_commit(lambda i=incident: notifications.notify_response_overdue(i))
+            result["response_overdue"] += 1
 
 
 def _record(incident, field, old, new) -> None:

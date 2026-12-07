@@ -82,6 +82,8 @@ def process_event_message(message):
         # SLA calculado por Eventos con la política del servicio (D-11).
         incident_data["sla_due_at"] = due
         incident_data["sla_source"] = SlaSource.EVENTS
+        if response := _parse_datetime(payload.get("response_due_at")):
+            incident_data["response_due_at"] = response
     try:
         uuid.UUID(str(message["id"]))
     except (ValueError, AttributeError, TypeError):

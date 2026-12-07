@@ -1,6 +1,13 @@
-"""SLA de resolución de incidentes (D-11).
+"""SLA de atención y de resolución de incidentes (D-11).
 
-La fecha objetivo (`sla_due_at`) sale de una de dos fuentes:
+Hay dos fechas límite:
+
+- **Atención** (`response_due_at`): primera respuesta de la mesa de servicio, que se cumple al
+  asignar el incidente o sacarlo de «nuevo». Por omisión: P1 = 15 min, P2 = 1 h, P3 = 4 h y
+  P4 = 8 h (`INCIDENT_SLA_RESPONSE_MINUTES`).
+- **Resolución** (`sla_due_at`): servicio restablecido.
+
+Cada fecha sale de una de dos fuentes:
 
 - **Eventos**: si el evento que originó el incidente ya trae `resolution_due_at` (política de SLA
   del catálogo de Eventos), se respeta tal cual.
@@ -20,11 +27,22 @@ from django.db import models
 from django.utils import timezone
 
 DEFAULT_SLA_HOURS: dict[str, float] = {"P1": 4, "P2": 8, "P3": 24, "P4": 72}
+DEFAULT_RESPONSE_MINUTES: dict[str, float] = {"P1": 15, "P2": 60, "P3": 240, "P4": 480}
 
 
 class SlaSource(models.TextChoices):
     LOCAL = "local", "Calculado por Incidencias"
     EVENTS = "events", "Recibido de Eventos"
+
+
+class ResponseState(models.TextChoices):
+    """Estado del SLA de atención (campo `response_status` de la API)."""
+
+    NONE = "sin_sla", "Sin SLA"
+    PENDING = "pendiente", "Pendiente"
+    OVERDUE = "vencida", "Vencida"
+    MET = "cumplida", "Cumplida"
+    MISSED = "incumplida", "Incumplida"
 
 
 class SlaState(models.TextChoices):
@@ -41,7 +59,15 @@ class SlaState(models.TextChoices):
 
 def parse_sla_hours(raw: str | dict | None) -> dict[str, float]:
     """Lee `P1=4,P2=8,...`. Lo que falte o sea inválido usa el valor por omisión."""
-    hours = dict(DEFAULT_SLA_HOURS)
+    return _parse_table(raw, DEFAULT_SLA_HOURS)
+
+
+def parse_response_minutes(raw: str | dict | None) -> dict[str, float]:
+    return _parse_table(raw, DEFAULT_RESPONSE_MINUTES)
+
+
+def _parse_table(raw, defaults: dict[str, float]) -> dict[str, float]:
+    hours = dict(defaults)
     if isinstance(raw, dict):
         items = raw.items()
     else:
@@ -70,6 +96,23 @@ def sla_window(priority: str) -> timedelta:
 def local_due_at(start: datetime, priority: str, paused_seconds: int = 0) -> datetime:
     """Inicio + horas de la prioridad + lo que el reloj estuvo en pausa."""
     return start + sla_window(priority) + timedelta(seconds=paused_seconds)
+
+
+def response_due_at(start: datetime, priority: str) -> datetime:
+    minutes = parse_response_minutes(getattr(settings, "INCIDENT_SLA_RESPONSE_MINUTES", None))
+    return start + timedelta(minutes=minutes[priority])
+
+
+def response_state(incident, now: datetime | None = None) -> str:
+    """Estado del SLA de atención: se cumple con la primera respuesta (`responded_at`)."""
+    if incident.response_due_at is None:
+        return ResponseState.NONE
+    if incident.responded_at is not None:
+        if incident.responded_at <= incident.response_due_at:
+            return ResponseState.MET
+        return ResponseState.MISSED
+    now = now or timezone.now()
+    return ResponseState.OVERDUE if now >= incident.response_due_at else ResponseState.PENDING
 
 
 def warning_threshold(priority: str) -> timedelta:

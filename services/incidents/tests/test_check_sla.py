@@ -32,7 +32,7 @@ def incidente(due_in, **extra):
 
 def test_en_tiempo_no_hace_nada():
     incidente(timedelta(hours=20))
-    assert check_sla() == {"warned": 0, "breached": 0, "escalated": 0}
+    assert check_sla() == {"warned": 0, "breached": 0, "escalated": 0, "response_overdue": 0}
 
 
 def test_por_vencer_avisa_una_vez(django_capture_on_commit_callbacks):
@@ -53,7 +53,7 @@ def test_vencido_marca_avisa_y_escala(django_capture_on_commit_callbacks):
     incident = incidente(timedelta(minutes=-1))
     with django_capture_on_commit_callbacks(execute=True):
         result = check_sla()
-    assert result == {"warned": 0, "breached": 1, "escalated": 1}
+    assert result == {"warned": 0, "breached": 1, "escalated": 1, "response_overdue": 0}
     incident.refresh_from_db()
     assert incident.sla_breached_at is not None
     assert incident.sla_warning_sent_at is not None
@@ -66,12 +66,12 @@ def test_vencido_marca_avisa_y_escala(django_capture_on_commit_callbacks):
     assert any("SLA vencido" in asunto for asunto in asuntos)
     assert any("Nivel 2" in asunto for asunto in asuntos)
     # Una segunda pasada no vuelve a escalar.
-    assert check_sla() == {"warned": 0, "breached": 0, "escalated": 0}
+    assert check_sla() == {"warned": 0, "breached": 0, "escalated": 0, "response_overdue": 0}
 
 
 def test_vencido_en_nivel_3_solo_alerta():
     incident = incidente(timedelta(minutes=-1), assignment_group="nivel-3")
-    assert check_sla() == {"warned": 0, "breached": 1, "escalated": 0}
+    assert check_sla() == {"warned": 0, "breached": 1, "escalated": 0, "response_overdue": 0}
     incident.refresh_from_db()
     assert incident.support_level == 3
 
@@ -79,7 +79,7 @@ def test_vencido_en_nivel_3_solo_alerta():
 def test_sin_escalamiento_automatico(settings):
     settings.INCIDENT_SLA_AUTO_ESCALATE = False
     incidente(timedelta(minutes=-1))
-    assert check_sla() == {"warned": 0, "breached": 1, "escalated": 0}
+    assert check_sla() == {"warned": 0, "breached": 1, "escalated": 0, "response_overdue": 0}
     assert Escalation.objects.count() == 0
 
 
@@ -90,7 +90,7 @@ def test_pausados_y_cerrados_no_cuentan():
     )
     cerrado = incidente(timedelta(minutes=-1))
     Incident.objects.filter(pk=cerrado.pk).update(status=Status.RESOLVED)
-    assert check_sla() == {"warned": 0, "breached": 0, "escalated": 0}
+    assert check_sla() == {"warned": 0, "breached": 0, "escalated": 0, "response_overdue": 0}
 
 
 def test_comando_una_pasada():

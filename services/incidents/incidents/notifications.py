@@ -118,6 +118,16 @@ def notify_sla_warning(incident) -> bool:
     )
 
 
+def notify_response_overdue(incident) -> bool:
+    return _deliver(
+        f"[{incident.code}] Atención vencida",
+        "Nadie ha atendido el incidente dentro del SLA de atención.\n\n" + _summary(incident),
+        alert_recipients(),
+        kind="response_overdue",
+        incident_id=incident.pk,
+    )
+
+
 def notify_sla_breached(incident) -> bool:
     return _deliver(
         f"[{incident.code}] SLA vencido",

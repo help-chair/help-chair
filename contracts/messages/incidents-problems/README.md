@@ -33,7 +33,7 @@ REST queda para consultas puntuales por contrato, sin nueva ruta de ingesta.
 | `timestamp` | Sobre: publicación | Primera publicación, UTC con `Z`, igual o posterior al alta; permanece al reintentar |
 | `payload.affected_service` | Incident.affected_service, referencia de Eventos de hasta 100 caracteres, permite vacío | Exigir no vacío y sin espacios exteriores; conservar identidad exacta y mayúsculas. Retener para enriquecimiento si falta, sin inventar un servicio |
 | `payload.source_event_id` | Incident.source_event_id, texto hasta 64, permite vacío | Opcional: omitir vacío, no asumir UUID ni usarlo para contar incidentes |
-| `payload.company_ref` | Contexto confiable del stack: `EMPRESA_ID`, suministrado por el aprovisionamiento | El publicador copia la referencia opaca de 1–64 caracteres sin espacios. Debe coincidir con la empresa del receptor; no procede del reportante. No requiere columna en Incident mientras haya un stack por empresa. Confirmación final del productor pendiente |
+| `payload.company_ref` | Contexto confiable del stack: mismo identificador de `EMPRESA_ID`, inyectado al publicador como `COMPANY_REF` (PR504) | El publicador copia la referencia opaca de 1–64 caracteres sin espacios. Debe coincidir con la empresa del receptor; no procede del reportante. No requiere columna en Incident mientras haya un stack por empresa. Confirmación final del productor pendiente |
 | `correlation_id` | Sobre común | UUID canónico opcional o null; trazabilidad, sin usarlo como identidad |
 
 [Contrato de Incidencias](../../incidents/openapi.yaml) y modelo actuales no
@@ -50,15 +50,19 @@ nunca reentregas, `source_event_id` u `occurrence_count`. Una entrega tardía co
 su fecha original. El subject no cambia por empresa: el aislamiento requiere
 cuentas/identidades y ACL del broker verificadas, además de comparar la empresa.
 
-El publicador debe obtener `company_ref` de `EMPRESA_ID`, cuyo valor Helm deriva
-de `global.tenantId`; en local se suministra desde configuración privada del stack.
-No lo toma del cuerpo de una petición. Un valor ausente/inválido impide emitir una
-observación válida. Si falta `affected_service`, Incidencias debe conservar el
+El publicador de Incidencias en [PR504](https://github.com/help-chair/help-chair/pull/504)
+ya lee `COMPANY_REF`. Se adapta este perfil a su interfaz: el aprovisionamiento
+debe suministrar a esa variable el MISMO identificador confiable de `EMPRESA_ID`,
+que Helm deriva de `global.tenantId`. En local procede de configuración privada
+del stack. No se pide renombrar su variable ni modificar su implementación.
+No se toma del cuerpo de una petición. Un valor ausente/inválido impide emitir
+una observación válida. Si falta `affected_service`, Incidencias debe conservar el
 registro para completarlo, sin inventar un identificador ni emitir el mensaje
 inválido. Las referencias opcionales vacías se omiten.
 
 La implementación del publicador corresponde a Incidencias en
-[#444](https://github.com/help-chair/help-chair/issues/444). Problems conserva
+[#444](https://github.com/help-chair/help-chair/issues/444), con PR504 abierto.
+Su existencia no acredita integración ni ejecución del recorrido completo. Problems conserva
 validación, ingesta y registro propios; no modifica el servicio ni la BD ajenos.
 Una evolución futura con categoría/código requerirá sus fuentes y revisión; si
 se hacen obligatorios, será una versión incompatible nueva. No derivarlos del

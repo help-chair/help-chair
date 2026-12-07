@@ -117,6 +117,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["incidents.authentication.AccessJWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["incidents.authentication.IncidentsPermission"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "EXCEPTION_HANDLER": "incidents.errors.exception_handler",
     "UNAUTHENTICATED_USER": None,
     # Listados paginados desde v0 para no romper el contrato después
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
@@ -137,6 +138,10 @@ SPECTACULAR_SETTINGS = {
     "SCHEMA_PATH_PREFIX": "/api/incidents/v1",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "incidents.schema.add_error_responses",
+    ],
     "ENUM_NAME_OVERRIDES": {
         "IncidentStatusEnum": "incidents.models.Status",
         "SlaStatusEnum": "incidents.sla.SlaState",
@@ -146,6 +151,10 @@ SPECTACULAR_SETTINGS = {
 
 # SLA de resolución (incidents/sla.py): horas por prioridad, 24×7.
 INCIDENT_SLA_HOURS = env("INCIDENT_SLA_HOURS", default="P1=4,P2=8,P3=24,P4=72")
+# SLA de atención (primera respuesta) en minutos por prioridad.
+INCIDENT_SLA_RESPONSE_MINUTES = env(
+    "INCIDENT_SLA_RESPONSE_MINUTES", default="P1=15,P2=60,P3=240,P4=480"
+)
 # Con menos de este porcentaje del SLA restante, el incidente pasa a «por vencer» y se avisa.
 INCIDENT_SLA_WARNING_PERCENT = env.int("INCIDENT_SLA_WARNING_PERCENT", default=25)
 # Escalar un nivel automáticamente cuando el SLA vence (Fase 4).

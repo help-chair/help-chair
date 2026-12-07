@@ -145,7 +145,7 @@ def test_cancelar_o_rechazar_exige_motivo(api, estado):
     data = crear(api)
     response = editar(api, data["id"], status=estado)
     assert response.status_code == 400
-    assert "status_reason" in response.json()
+    assert "status_reason" in response.json()["campos"]
 
     response = editar(api, data["id"], status=estado, status_reason="Era una petición")
     assert response.status_code == 200
@@ -217,7 +217,7 @@ def test_escalar_exige_motivo_y_tope_nivel_3(api):
         )
     response = api.post(f"{URL}{data['id']}/escalate/", {"reason": "x"}, format="json")
     assert response.status_code == 400
-    assert "nivel 3" in response.json()["detail"]
+    assert "nivel 3" in response.json()["detalle"]
 
 
 def test_incidente_resuelto_no_se_escala(api):

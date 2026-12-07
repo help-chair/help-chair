@@ -36,7 +36,7 @@ def test_crear_calcula_prioridad_y_empieza_en_nuevo(api):
 def test_no_se_puede_crear_en_otro_estado(api):
     response = nuevo(api, status="cerrado")
     assert response.status_code == 400
-    assert "status" in response.json()
+    assert "status" in response.json()["campos"]
 
 
 def test_la_prioridad_no_se_puede_mandar_a_mano(api):
@@ -47,7 +47,7 @@ def test_la_prioridad_no_se_puede_mandar_a_mano(api):
 def test_impacto_invalido_da_400(api):
     response = nuevo(api, impact="enorme")
     assert response.status_code == 400
-    assert "impact" in response.json()
+    assert "impact" in response.json()["campos"]
 
 
 def test_listar_paginado_y_filtrar(api):
@@ -69,7 +69,7 @@ def test_asignar_requiere_agente(api):
     pk = nuevo(api).json()["id"]
     response = api.patch(f"{URL}{pk}/", {"status": "asignado"}, format="json")
     assert response.status_code == 400
-    assert "assigned_to" in response.json()
+    assert "assigned_to" in response.json()["campos"]
 
 
 def test_flujo_feliz_hasta_cerrado(api):
@@ -90,7 +90,7 @@ def test_transicion_invalida_da_400(api):
     pk = nuevo(api).json()["id"]
     response = api.patch(f"{URL}{pk}/", {"status": "cerrado"}, format="json")
     assert response.status_code == 400
-    assert "status" in response.json()
+    assert "status" in response.json()["campos"]
 
 
 def test_cambiar_urgencia_recalcula_prioridad(api):

@@ -93,7 +93,8 @@ def test_token_invalido_401(kwargs):
 def test_rol_sin_permiso_de_ver_403():
     response = client(permisos=["empresa:configurar"]).get(URL)
     assert response.status_code == 403
-    assert "tickets:ver" in response.json()["detail"]
+    assert response.json()["codigo"] == "permiso_denegado"
+    assert "tickets:ver" in response.json()["detalle"]
 
 
 def test_usuario_final_solo_ve_lo_suyo():
@@ -143,7 +144,7 @@ def test_sin_jwt_reported_by_es_obligatorio(settings):
         URL, {"title": "x", "impact": "bajo", "urgency": "alta"}, format="json"
     )
     assert response.status_code == 400
-    assert "reported_by" in response.json()
+    assert "reported_by" in response.json()["campos"]
 
 
 def test_actualizar_exige_atender_y_el_historial_usa_el_token():

@@ -293,7 +293,7 @@ funcione desde el primer evento.
 | Matriz impacto × urgencia (`priority_matrix`) | 9 | La tabla de [Prioridad de eventos](docs/README.md#prioridad-de-eventos) |
 | Modificadores de prioridad (`priority_modifier`) | 3 | `servicio-critico` (+1), `servicio-baja-importancia` (−1) y `recurrencia-10` (+1) |
 | SLA globales (`sla_policy`, sin servicio) | 4 | Respuesta / resolución, 24×7: P1 15 min / 4 h · P2 30 min / 8 h · P3 2 h / 24 h · P4 8 h / 72 h |
-| Umbral de recurrencia (`recurrence_policy`) | 1 | `WARNING` sin categoría ni servicio: `EVENT_THRESHOLD_DEFAULT` veces en `EVENT_WINDOW_DAYS_DEFAULT` días (3 en 7), acción `WATCH_ALERT` |
+| Umbral de recurrencia (`recurrence_policy`) | 1 | `WARNING` sin categoría ni servicio: `EVENT_THRESHOLD_DEFAULT` veces en `EVENT_WINDOW_DAYS_DEFAULT` días (3 en 7), acción `CREATE_PROBLEM` (la regla 7 envía el patrón a Problemas) |
 
 La matriz y los modificadores los siembra el `seed_priority` existente, que `seed_defaults`
 ejecuta primero; `seed_priority` sigue disponible por separado. Los valores viven en
@@ -301,6 +301,13 @@ ejecuta primero; `seed_priority` sigue disponible por separado. Los valores vive
 `seed_priority.py` (`DEFAULT_MODIFIERS`). El umbral toma las mismas variables que usa la regla 3
 cuando no hay política, así que sembrarlo no cambia el comportamiento: deja una fila que la
 empresa puede editar desde `/admin/`.
+
+Antes el umbral se sembraba con `WATCH_ALERT`, que solo vigila y alerta, así que en un stack
+sembrado la regla 7 nunca enviaba a Problemas. La migración
+`0015_recurrence_seed_create_problem` pasa esa fila a `CREATE_PROBLEM` al desplegar, solo si
+nadie la editó: la creó el sistema y su última escritura también es del sistema (`--reset`), o
+no tiene editor y no cambió desde que se creó. Lo que la empresa configuró, por la API o en
+`/admin/`, se respeta.
 
 **Idempotencia y `--reset`.**
 
@@ -327,6 +334,7 @@ uv run python manage.py seed_defaults --reset   # vuelve a los valores iniciales
 | Local | `make seed`, que corre `migrate` y después `seed_defaults` |
 | Helm (cada stack) | El initContainer `migrate` corre `migrate --noinput && seed_defaults` cada vez que arranca un pod (`initCommand` en `platform/deploy/helm/stack/services/events.yaml`) |
 | Compose local | Pendiente de Plataforma: agregar `seed_defaults` al comando del servicio `events` en `platform/deploy/local/compose.yaml`. Mientras tanto, corre `make seed` o el comando a mano |
+| Integración y E2E | `scripts/ci-integration.sh` lo corre en el contenedor `events` después de levantar el stack |
 
 El comando informa cuántas filas creó. En un stack vacío y en las ejecuciones siguientes:
 
@@ -343,8 +351,12 @@ SLA: 0 políticas nuevas de 4. Umbral: 0 política nueva de 1.
 - `tests/test_seed_defaults.py`: siembra completa en un stack vacío, varias ejecuciones sin
   duplicar, respeto de lo que la empresa editó, recreación de lo que falta, política de
   `WARNING` previa, umbral tomado de la configuración, `--reset` (restablece lo sembrado y
-  conserva lo agregado), un evento nuevo que ya recibe prioridad y vencimientos, y que
-  `make seed` llama al comando.
+  conserva lo agregado), un evento nuevo que ya recibe prioridad y vencimientos, tres
+  advertencias repetidas que llegan a Problemas después de sembrar, y que `make seed` llama al
+  comando.
+- `tests/test_recurrence_seed_migration.py`: la migración `0015` cambia solo la política
+  sembrada sin editar o restablecida con `--reset`; conserva la editada por la API o en
+  `/admin/`, la creada por la empresa y las de categoría o servicio.
 - `tests/test_priority.py` sigue cubriendo `seed_priority`.
 
 **Dependencias y límites.**
@@ -411,6 +423,47 @@ psql $env:DATABASE_URL -v "run_id=$env:RUN_ID" -v "accepted_posts=$accepted" `
 El escenario mantiene 50 VUs durante 2 minutos y distribuye las iteraciones en 80 % de
 registros repetidos y 20 % de listados. El reporte, la consulta de reconciliación y los límites
 de seguridad están en [`docs/reports/load-events.md`](../../docs/reports/load-events.md).
+
+### Integración y E2E (`scripts/ci-integration.sh`)
+
+`make test` (unitarias, API y contrato) corre en la etapa **Test** de Jenkins. Las pruebas que
+necesitan los servicios reales corren en la etapa **Integración y E2E** con
+`scripts/ci-integration.sh`, que:
+
+1. Levanta un compose efímero con `platform/deploy/local/compose.yaml`: Eventos (API, workers y
+   publicador), Accesos, Peticiones, Incidencias, Problemas, Base de Conocimiento, sus bases,
+   NATS y Mailpit. Usa un nombre de proyecto único y claves aleatorias que no se guardan.
+2. Espera `/health/ready` de los seis servicios y corre `seed_defaults`, como Helm.
+3. Corre las pruebas marcadas `integration` (`tests/test_rules_e2e.py`, una por regla, y
+   `tests/test_kb_real.py`), `scripts/smoke.py` y `tests/test_outbox_jetstream.py`. Esta última
+   usa un NATS desechable aparte para no chocar con el stream `EVENTS` del stack.
+4. Deja los reportes JUnit y los logs, incluido el del compose, en
+   `.ci-reports/events/integration/`, y siempre borra el stack con sus volúmenes.
+
+| Aspecto | Valor |
+|---|---|
+| Cuándo corre en Jenkins | En `develop`, en las etiquetas y con el parámetro `RUN_INTEGRATION`; no en los PR. Va después de Test, así que si falla no se publica la imagen |
+| Requisitos del agente | `uv` y Compose (`podman compose` o `docker compose`). Si falta Compose, la etapa falla con un mensaje claro |
+| Puertos libres | 8001–8006, 5441–5446, 4222, 8222, 8025 y 1025, porque el compose los publica fijos |
+| Variables opcionales | `CI_CONTAINER` (`podman` o `docker`), `CI_COMPOSE` (comando de Compose), `CI_READY_TIMEOUT` (segundos; 600 por defecto) y `CI_REPORTS_DIR` |
+| Duración | Unos 2 minutos con las imágenes en caché |
+
+En este stack se saltan dos pruebas, cada una con su motivo: el E2E de la regla 2 y la de la
+solución publicada de `test_kb_real.py`. El compose no activa la regla 2 y la Base de
+Conocimiento arranca sin artículos. Para correrlas, levanta Eventos con `USE_REAL_KB=true` y
+`KNOWLEDGE_URL`, publica un artículo visible para usuarios finales y pasa a las pruebas
+`USE_REAL_KB=true`, `KB_USER_JWT` (token de un usuario final) y `KB_QUERY` (título del
+artículo).
+
+En local, con el stack de desarrollo detenido porque comparte los puertos:
+
+```bash
+bash services/events/scripts/ci-integration.sh            # Linux y macOS
+bash -o igncr services/events/scripts/ci-integration.sh   # Git Bash (copia de trabajo con CRLF)
+```
+
+Contra un stack ya levantado con `make up`, desde `services/events`: `make test-e2e` corre solo
+las reglas y `make test-integration`, todas las pruebas `integration`.
 
 ### Publicación al broker (outbox)
 

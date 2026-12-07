@@ -1,6 +1,10 @@
 """Una prueba de integración por regla (1 a 9) contra `podman compose` (make up).
 
 Uso: make test-e2e   (EVENTS_URL por defecto http://127.0.0.1:8001)
+
+La regla 2 solo se prueba si el stack la tiene activa (Eventos con USE_REAL_KB y KNOWLEDGE_URL)
+y la prueba recibe USE_REAL_KB=true, KB_USER_JWT (token de un usuario final de Accesos) y
+KB_QUERY (título que coincide con un artículo publicado y visible para ese usuario).
 """
 
 import os
@@ -14,6 +18,9 @@ BASE = os.environ.get("EVENTS_URL", "http://127.0.0.1:8001").rstrip("/")
 TOKEN = os.environ.get("SMOKE_TOKEN", "")
 STRICT = os.environ.get("STRICT_DELIVERY") == "1"
 WAIT = float(os.environ.get("E2E_WAIT", "40"))  # el worker entrega cada ~5 s
+KB_ACTIVE = os.environ.get("USE_REAL_KB", "").strip().lower() in {"1", "true", "yes"}
+KB_USER_JWT = os.environ.get("KB_USER_JWT", "")
+KB_QUERY = os.environ.get("KB_QUERY", "")
 _HEX_TO_LETTERS = str.maketrans("0123456789abcdef", "ghijklmnopqrstuv")
 
 pytestmark = [
@@ -86,13 +93,30 @@ def test_r1_system_info_auto_closes(api):
     assert data["routing"] == []
 
 
-@pytest.mark.xfail(
-    reason="Regla 2 pendiente: falta integrar la KB (kb_solution_author)", strict=False
+@pytest.mark.skipif(
+    not (KB_ACTIVE and KB_USER_JWT and KB_QUERY),
+    reason=(
+        "Regla 2 apagada en este stack: requiere Eventos con USE_REAL_KB y KNOWLEDGE_URL, y "
+        "USE_REAL_KB=true, KB_USER_JWT y KB_QUERY en la prueba"
+    ),
 )
 def test_r2_user_with_kb_solution(api):
-    event = post(api, origin="USER", event_type="EXCEPTION", title="Error de impresora")
-    entry = wait_routing(api, event["id"], "SOLUTION_AUTHOR")
-    assert entry["rule_code"] == "R2"
+    resp = api.post(
+        "/api/v1/events",
+        json={
+            "origin": "USER",
+            "event_type": "EXCEPTION",
+            "category": "FAILURE",
+            "title": KB_QUERY,
+            "message": f"prueba e2e {uid()}",
+        },
+        headers={"Authorization": f"Bearer {KB_USER_JWT}"},
+    )
+    assert resp.status_code == 201, resp.text
+    kb_response = resp.json().get("kb_response")
+    assert kb_response and kb_response["solution"]["title"], resp.json()
+    page = api.get(f"/api/v1/events/{resp.json()['id']}/history").json()
+    assert any(e["rule_code"] == "R2" for e in page["results"]), page["results"]
 
 
 def test_r3_warning_below_threshold_monitored_only(api):

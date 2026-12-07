@@ -35,7 +35,6 @@ env:
   ROUTING_DISPATCH_MODE: deferred
   ROUTING_RETRY_DELAY: "5"
   OUTBOX_TRANSPORT: jetstream
-  ALLOW_ACTOR_HEADER: "false"
   EVENT_FUZZY_ENABLED: "false"
   JWT_JWKS_URL: http://access:8002/api/access/v1/.well-known/jwks.json
   SERVICE_ACCOUNT_EMAIL: events-service@local.test

@@ -283,4 +283,67 @@ describe('EventsConfigPage', () => {
       ),
     ).toBe(true)
   })
+
+  it('crea una fuente Webhook, muestra su api_key única y permite rotarla (v1.3)', async () => {
+    const fuenteInicial = {
+      id: 1,
+      name: 'Formulario Web',
+      kind: 'USER_FORM',
+      is_active: true,
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
+    }
+    const fuenteWebhook = {
+      id: 2,
+      name: 'Prometheus',
+      kind: 'WEBHOOK',
+      is_active: true,
+      created_at: '2026-12-06T00:00:00Z',
+      updated_at: '2026-12-06T00:00:00Z',
+      api_key: 'hcev_clave_inicial_demo',
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url.includes('/services')) {
+        return Promise.resolve(
+          json({ count: 1, next: null, previous: null, results: [SERVICIO_BASE] }),
+        )
+      }
+      if (url.includes('/priority-matrix')) {
+        return Promise.resolve(json({ items: MATRIZ_BASE }))
+      }
+      if (url.includes('/sources/2/rotate-key') && method === 'POST') {
+        return Promise.resolve(json({ ...fuenteWebhook, api_key: 'hcev_clave_rotada_demo' }))
+      }
+      if (url.includes('/sources') && method === 'POST') {
+        return Promise.resolve(json(fuenteWebhook, 201))
+      }
+      if (url.includes('/sources')) {
+        return Promise.resolve(json([fuenteInicial]))
+      }
+      return Promise.resolve(json([]))
+    })
+
+    render(<EventsConfigPage />)
+
+    await screen.findByText('Formulario Web')
+    expect(
+      screen.queryByRole('button', { name: 'Rotar clave de Formulario Web' }),
+    ).not.toBeInTheDocument()
+
+    // Crear nueva fuente Webhook y verificar banner con clave única
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva fuente' }))
+    fireEvent.change(screen.getByLabelText(/Nombre de la fuente/i), {
+      target: { value: 'Prometheus' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Crear Fuente' }))
+
+    await screen.findByText('hcev_clave_inicial_demo')
+
+    // Rotar clave de Prometheus y verificar nueva clave
+    fireEvent.click(screen.getByRole('button', { name: 'Rotar clave de Prometheus' }))
+    await screen.findByText('hcev_clave_rotada_demo')
+  })
 })

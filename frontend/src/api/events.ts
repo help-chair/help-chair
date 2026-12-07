@@ -1,4 +1,4 @@
-// API de Eventos. Contrato: contracts/events/openapi.yaml (v1.1, Equipo 1 — PR #362).
+// API de Eventos. Contrato: contracts/events/openapi.yaml (v1.3, Equipo 1 — PR #525).
 // Las rutas completas viven en `/api/events/v1` (el gateway resuelve la empresa por el `Host`).
 // Endpoints autenticados (PATCH /events/{id}, /events/notifications) exigen Bearer JWT RS256
 // con permiso `tickets:atender`; el cliente los añade automáticamente desde la sesión de Accesos.
@@ -489,4 +489,54 @@ export function actualizarPoliticaRecurrencia(id: number, cambios: RecurrencePol
 
 export function eliminarPoliticaRecurrencia(id: number) {
   return apiDelete<void>(`${BASE}/recurrence-policies/${id}`)
+}
+
+// ─── Fuentes de Eventos y Claves de API (Contrato v1.3, #525) ────────────────
+
+export type EventSourceKind = 'SERVICE' | 'WEBHOOK' | 'USER_FORM' | 'INTERNAL'
+
+/** Fuente registrada (`GET /sources`, `PATCH /sources/{id}`). Nunca devuelve `api_key`. */
+export interface EventSource {
+  id: number
+  name: string
+  kind: EventSourceKind
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+/** Respuesta única con clave en claro (`POST /sources`, `POST /sources/{id}/rotate-key`). */
+export interface EventSourceWithKey extends EventSource {
+  api_key: string | null
+}
+
+export interface EventSourceCreate {
+  name: string
+  kind: EventSourceKind
+  is_active?: boolean
+}
+
+export interface EventSourceUpdate {
+  name?: string
+  is_active?: boolean
+}
+
+export function listarFuentesEventos() {
+  return apiGet<EventSource[]>(`${BASE}/sources`)
+}
+
+export function crearFuenteEvento(datos: EventSourceCreate) {
+  return apiPost<EventSourceWithKey>(`${BASE}/sources`, datos)
+}
+
+export function actualizarFuenteEvento(id: number, cambios: EventSourceUpdate) {
+  return apiPatch<EventSource>(`${BASE}/sources/${id}`, cambios)
+}
+
+export function eliminarFuenteEvento(id: number) {
+  return apiDelete<void>(`${BASE}/sources/${id}`)
+}
+
+export function rotarClaveFuenteEvento(id: number) {
+  return apiPost<EventSourceWithKey>(`${BASE}/sources/${id}/rotate-key`, {})
 }

@@ -2,16 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   actualizarCeldaMatriz,
   actualizarEvento,
+  actualizarFuenteEvento,
   actualizarPoliticaRecurrencia,
   actualizarPoliticaSla,
   actualizarServicio,
+  crearFuenteEvento,
   crearPoliticaRecurrencia,
   crearPoliticaSla,
   crearServicio,
+  eliminarFuenteEvento,
   eliminarPoliticaRecurrencia,
   eliminarPoliticaSla,
   eliminarServicio,
   listarEventos,
+  listarFuentesEventos,
   listarHistorialEvento,
   listarNotificaciones,
   listarPoliticasRecurrencia,
@@ -22,6 +26,7 @@ import {
   obtenerMatrizPrioridad,
   obtenerTransicionesPermitidas,
   responderEncuestaKb,
+  rotarClaveFuenteEvento,
   transicionarEvento,
 } from './events'
 
@@ -237,5 +242,40 @@ describe('api events', () => {
     await eliminarPoliticaRecurrencia(20)
     expect(spy.mock.calls[3][0]).toBe('/api/events/v1/recurrence-policies/20')
     expect((spy.mock.calls[3][1] as RequestInit).method).toBe('DELETE')
+  })
+
+  it('administra fuentes de eventos y rotación de claves (v1.3)', async () => {
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json([]))
+      .mockResolvedValueOnce(
+        json({ id: 30, name: 'Monitoreo', kind: 'WEBHOOK', is_active: true, api_key: 'hcev_123' }),
+      )
+      .mockResolvedValueOnce(json({ id: 30, name: 'Monitoreo v2', is_active: false }))
+      .mockResolvedValueOnce(
+        json({ id: 30, name: 'Monitoreo v2', kind: 'WEBHOOK', api_key: 'hcev_456' }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await listarFuentesEventos()
+    expect(spy.mock.calls[0][0]).toBe('/api/events/v1/sources')
+
+    const creada = await crearFuenteEvento({ name: 'Monitoreo', kind: 'WEBHOOK' })
+    expect(creada.api_key).toBe('hcev_123')
+    expect(spy.mock.calls[1][0]).toBe('/api/events/v1/sources')
+    expect((spy.mock.calls[1][1] as RequestInit).method).toBe('POST')
+
+    await actualizarFuenteEvento(30, { name: 'Monitoreo v2', is_active: false })
+    expect(spy.mock.calls[2][0]).toBe('/api/events/v1/sources/30')
+    expect((spy.mock.calls[2][1] as RequestInit).method).toBe('PATCH')
+
+    const rotada = await rotarClaveFuenteEvento(30)
+    expect(rotada.api_key).toBe('hcev_456')
+    expect(spy.mock.calls[3][0]).toBe('/api/events/v1/sources/30/rotate-key')
+    expect((spy.mock.calls[3][1] as RequestInit).method).toBe('POST')
+
+    await eliminarFuenteEvento(30)
+    expect(spy.mock.calls[4][0]).toBe('/api/events/v1/sources/30')
+    expect((spy.mock.calls[4][1] as RequestInit).method).toBe('DELETE')
   })
 })

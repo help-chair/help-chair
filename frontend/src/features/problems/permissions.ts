@@ -1,28 +1,26 @@
 import type { UsuarioActual } from '@/features/access/types'
 import type { Problema } from './types'
 
-export type SesionProblemas = Pick<UsuarioActual, 'id' | 'rol' | 'permisos'>
+// Adaptador propio: conserva los tipos globales de Accesos y admite su catálogo vigente.
+export type SesionProblemas = Pick<UsuarioActual, 'id' | 'rol'> & {
+  permisos: readonly string[]
+}
 
-/** Ayuda visual; el servicio verifica la autorización en cada solicitud. */
+/** Ayuda visual; el servicio verifica permisos y responsabilidad en cada solicitud. */
 export function permisosProblemas(usuario: SesionProblemas, problema?: Problema) {
-  const escalar = usuario.permisos.includes('tickets:escalar')
-  const atender = usuario.permisos.includes('tickets:atender')
-  const agente = ['administrador', 'agente_n2', 'agente_n1'].includes(usuario.rol)
+  const permisos = new Set(usuario.permisos)
+  const escalar = permisos.has('tickets:escalar')
+  const resolver = permisos.has('tickets:resolver')
+  const tecnico = permisos.has('tickets:atender') && resolver
+  const configurar = permisos.has('empresa:configurar')
   const gestionar =
-    atender &&
-    (usuario.rol === 'administrador' ||
-      (usuario.rol === 'agente_n2' &&
-        Boolean(usuario.id) &&
-        problema?.asignado_a_id === usuario.id))
+    tecnico && (configurar || (Boolean(usuario.id) && problema?.asignado_a_id === usuario.id))
   return {
-    crear: escalar && agente,
+    crear: escalar,
     gestionar,
-    vincular: escalar && agente,
-    tomar:
-      atender &&
-      usuario.rol === 'agente_n2' &&
-      Boolean(usuario.id) &&
-      problema?.asignado_a_id === '',
-    asignar: usuario.rol === 'administrador' && usuario.permisos.includes('empresa:configurar'),
+    vincular: escalar,
+    tomar: tecnico && Boolean(usuario.id) && problema?.asignado_a_id === '',
+    asignar: configurar,
+    autoasignar: resolver && Boolean(usuario.id),
   }
 }

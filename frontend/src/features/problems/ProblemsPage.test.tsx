@@ -19,6 +19,7 @@ const ADMIN: SesionProblemas = {
     'tickets:ver',
     'tickets:atender',
     'tickets:escalar',
+    'tickets:resolver',
     'empresa:configurar',
     'usuarios:administrar',
   ],
@@ -611,7 +612,13 @@ const SCOPES_AGENTE: SesionProblemas['permisos'] = [
   'tickets:atender',
   'tickets:escalar',
 ]
-async function renderRol(rol: SesionProblemas['rol'], id = 'usr-002', permisos = SCOPES_AGENTE) {
+async function renderRol(
+  rol: SesionProblemas['rol'],
+  id = 'usr-002',
+  permisos: SesionProblemas['permisos'] = rol === 'agente_n2' || rol === 'administrador'
+    ? [...SCOPES_AGENTE, 'tickets:resolver']
+    : SCOPES_AGENTE,
+) {
   const usuario = { id, rol, permisos }
   const user = userEvent.setup()
   const vista = render(<ProblemsPage usuario={usuario} cargarDatos={cargarAlInstante} />)
@@ -648,7 +655,7 @@ describe('autorización de Problemas #255', () => {
         vista.rerender(
           <ProblemsPage
             key="autorizacion-nueva"
-            usuario={{ ...usuario, rol: 'agente_n1' }}
+            usuario={{ ...usuario, rol: 'agente_n1', permisos: SCOPES_AGENTE }}
             cargarDatos={cargarAlInstante}
           />,
         )
@@ -763,8 +770,8 @@ describe('autorización de Problemas #255', () => {
     },
   )
 
-  it('usuario final con scopes de agente no obtiene acciones de agente', async () => {
-    const { user } = await renderRol('usuario_final')
+  it('usuario final con solo lectura no obtiene acciones de agente', async () => {
+    const { user } = await renderRol('usuario_final', 'usr-final', ['tickets:ver'])
     expect(screen.queryByRole('button', { name: 'Registrar problema' })).not.toBeInTheDocument()
     await abrirDetalle(user, 'PRB-016')
     expect(screen.queryByRole('button', { name: 'Registrar causa raíz' })).not.toBeInTheDocument()

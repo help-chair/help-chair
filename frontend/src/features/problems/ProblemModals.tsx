@@ -159,7 +159,7 @@ function NuevoProblemaForm({
         descripcion: descripcion.trim(),
         prioridad,
         origen: 'manual',
-        ...(permisosProblemas(usuario).asignar || usuario.rol === 'agente_n2'
+        ...(permisosProblemas(usuario).asignar || permisosProblemas(usuario).autoasignar
           ? { asignado_a_id: analista.trim() }
           : {}),
       }),
@@ -219,7 +219,7 @@ function NuevoProblemaForm({
                 onChange={(event) => setAnalista(event.target.value)}
               />
             </Field>
-          ) : usuario.rol === 'agente_n2' ? (
+          ) : permisosProblemas(usuario).autoasignar ? (
             <Field label="Asignar a" htmlFor={analistaId}>
               <Select
                 id={analistaId}

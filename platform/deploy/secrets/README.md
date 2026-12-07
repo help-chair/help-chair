@@ -100,11 +100,13 @@ serviceOverrides:
       - {name: EMAIL_HOST_PASSWORD, secret: access-smtp, key: EMAIL_HOST_PASSWORD}
 ```
 
-Este ejemplo NO activa SMTP: actualmente no se encontró configuración Django de
-correo en los backends revisados. El consumidor debe implementar su configuración
-y acordar TLS/remitente antes de habilitar correo real; no confundir con #350.
-Mailpit local/testing no requiere inventar credenciales. El chart rechaza claves
-sensibles conocidas en `env`; esto no sustituye la revisión de valores arbitrarios.
+Las referencias `secretEnv` no activan SMTP por sí solas. Accesos ya consume
+`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`,
+`EMAIL_USE_SSL` y `DEFAULT_FROM_EMAIL`; su responsable acuerda TLS/remitente y
+configura únicamente las variables públicas necesarias. Mailpit sin autenticación
+no requiere credenciales ficticias. El envío local comprobado en #350/#349 no
+acredita credenciales ni rotación de un proveedor autenticado. El chart rechaza
+claves sensibles conocidas en `env`; esto no sustituye revisar valores arbitrarios.
 Las identidades broker mTLS existentes continúan en sus Secrets externos propios.
 
 `service-account:PASSWORD` y `demo-admin:PASSWORD` son referencias legadas del
@@ -146,10 +148,14 @@ Casos obligatorios:
   ni argv; actualizar conjuntamente POSTGRES_PASSWORD y DATABASE_URL, reiniciar
   consumidores y comprobar datos persistidos. Un rollback restaura ambos lados.
   No ejecutar comandos SQL improvisados desde el script genérico.
-- **JWT:** Accesos publica actualmente una sola clave JWKS. Cambiarla requiere
-  reiniciar Accesos, verificar JWKS y coordinar cachés de verificadores; tokens
-  anteriores pueden dejar de validarse, incluidos refresh. Prever nuevo login.
-  No se promete solapamiento de claves sin soporte adicional de Accesos.
+- **JWT:** Accesos publica una sola clave JWKS y verifica los refresh con la clave
+  actual. No existe solapamiento demostrado: una rotación puede invalidar sesiones
+  y requerir nuevo login. Problems y Knowledge conservan caché por proceso de
+  300 segundos y limitan renovaciones a intervalos de 10 segundos. Comprobar
+  verificadores con caché previa y procesos nuevos, tokens anteriores/nuevos,
+  refresh y caducidad de caché. Registrar solo resultados, sin claves/tokens/cookies.
+  Continuidad sin nuevo login requiere soporte del propietario de Accesos; esta
+  contribución no modifica su servicio ni rota sus credenciales.
 - **Django SECRET_KEY:** revisar sesiones/firmas y prever invalidación; no asumir
   soporte de claves anteriores ni rotarla a la vez que JWT sin necesidad.
 - **SMTP:** crear credencial nueva en proveedor, cambiar Secret/reiniciar y enviar
@@ -176,10 +182,28 @@ de cuatro claves sensibles en ConfigMap. Material y namespaces efímeros retirad
 
 Para aceptación operativa faltan arranque y rotación de consumidores Django/JWT
 reales y SMTP del proveedor, y verificar el alcance de credenciales Jenkins/GHCR
-en el entorno compartido. No se probó correo ni invalidación/cachés de JWT.
+en el entorno compartido. Ensayos posteriores de #350/#349 comprobaron correo
+local con Mailpit, activación y login; no SMTP autenticado ni su rotación.
+La rotación real de JWT/refresh sigue pendiente del propietario de Accesos.
 Registrar contexto/namespace, nombres,
 claves presentes y resultado, nunca datos/base64 ni exportaciones de Secrets.
 Las pruebas locales no sustituyen esas comprobaciones del entorno compartido.
+
+## Comprobaciones locales propias — 6 de diciembre de 2026
+
+Sobre instancias exclusivas de Problems/PR536 y Knowledge/PR537, con Accesos
+sin modificar y PostgreSQL independiente, se comprobaron cuatro operaciones:
+rotación individual de SECRET_KEY y de contraseña del rol/DSN PostgreSQL en cada
+servicio. Tras cada reinicio, readiness y consulta autenticada devolvieron200 y
+conservaron el problema/artículo de ensayo. Los secretos se administraron desde
+archivos privados0600; ningún valor se pasó como argumento ni se registró.
+
+El recorrido reutilizó el laboratorio de identidad #255 y evitó duplicar sus
+18 comprobaciones. Contenedores y material privado fueron retirados. Son pruebas
+del consumo runtime propio, no una ejecución del gestor Kubernetes contra la VM,
+ni evidencia de rotación JWT/SMTP ajenos, segregación efectiva de credenciales CI
+o rollback ante fallos. Esas comprobaciones del destino siguen pendientes y #99
+permanece abierta. No se modifica casc.yaml ni configuración de otros equipos.
 
 Referencias: [Secrets Kubernetes](https://kubernetes.io/docs/concepts/configuration/secret/)
 y [buenas prácticas](https://kubernetes.io/docs/concepts/security/secrets-good-practices/).

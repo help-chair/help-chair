@@ -1,4 +1,4 @@
-"""Política #255: rol firmado, permiso existente y responsabilidad del problema."""
+"""Política #255: permisos firmados y responsabilidad del problema."""
 
 from django.conf import settings
 from rest_framework.exceptions import PermissionDenied
@@ -6,8 +6,10 @@ from rest_framework.permissions import BasePermission
 
 from core.identity import Identity
 
-SUPPORT = frozenset({"agente_n1", "agente_n2", "administrador"})
-EDITORS = frozenset({"agente_n2", "administrador"})
+SUPPORT = frozenset(
+    {"tickets:atender", "tickets:escalar", "tickets:resolver", "empresa:configurar"}
+)
+TECHNICAL = frozenset({"tickets:atender", "tickets:resolver"})
 READ = frozenset(
     {
         "problems.list",
@@ -30,7 +32,7 @@ WRITE = frozenset(
 OPERATION_PERMISSIONS = {
     **dict.fromkeys(READ, frozenset({"tickets:ver"})),
     **dict.fromkeys(REGISTER, frozenset({"tickets:escalar"})),
-    **dict.fromkeys(WRITE, frozenset({"tickets:atender"})),
+    **dict.fromkeys(WRITE, TECHNICAL),
 }
 
 
@@ -61,24 +63,22 @@ class OperationPermission(BasePermission):
         required = OPERATION_PERMISSIONS.get(operation)
         if (
             operation == "problems.partial_update"
-            and user.role == "administrador"
             and assignment_only(request)
             and "empresa:configurar" in user.permissions
         ):
             return True
-        roles = SUPPORT if operation in READ | REGISTER else EDITORS
         return bool(
             isinstance(required, frozenset)
             and required
             and required <= user.permissions
-            and user.role in roles
+            and (operation not in READ or bool(user.permissions & SUPPORT))
         )
 
     def has_object_permission(self, request, view, obj):
         if not self.has_permission(request, view):
             return False
         operation = operation_for(view)
-        if operation in READ | REGISTER or request.user.role == "administrador":
+        if operation in READ | REGISTER or "empresa:configurar" in request.user.permissions:
             return True
         problem = getattr(view, "authorization_problem", None)
         if problem is None:
@@ -94,33 +94,31 @@ class OperationPermission(BasePermission):
 
 
 def check_create(user, data):
+    if "empresa:configurar" in user.permissions:
+        return
+    if "tickets:resolver" in user.permissions:
+        if data.get("assignee_id", "") not in {"", user.id}:
+            raise PermissionDenied("Asignar a otra persona requiere empresa:configurar.")
+        return
     if (
-        user.role == "administrador"
-        and data.get("assignee_id", "")
-        and "empresa:configurar" not in user.permissions
-    ):
-        raise PermissionDenied("Asignar un responsable requiere empresa:configurar.")
-    if user.role == "agente_n1" and (
         data.get("root_cause", "")
         or data.get("assignee_id", "")
         or data.get("origin", "manual") != "manual"
     ):
         raise PermissionDenied(
-            "N1 registra problemas manuales sin causa confirmada ni responsable."
+            "El alta sin capacidad técnica debe ser manual y sin responsable ni causa."
         )
-    if user.role == "agente_n2" and data.get("assignee_id", "") not in {"", user.id}:
-        raise PermissionDenied("N2 solo puede asignarse el problema a sí mismo.")
 
 
 def check_update(user, problem, data):
     if "assignee_id" in data and data["assignee_id"] != problem.assignee_id:
-        admin = user.role == "administrador" and "empresa:configurar" in user.permissions
+        admin = "empresa:configurar" in user.permissions
         take = (
-            user.role == "agente_n2"
+            TECHNICAL <= user.permissions
             and not problem.assignee_id
             and data == {"assignee_id": user.id}
         )
         if not (admin or take):
             raise PermissionDenied("La reasignación requiere autorización administrativa.")
-    if set(data) - {"assignee_id"} and "tickets:atender" not in user.permissions:
+    if set(data) - {"assignee_id"} and not TECHNICAL <= user.permissions:
         raise PermissionDenied()

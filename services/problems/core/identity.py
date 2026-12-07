@@ -16,6 +16,7 @@ PERMISSIONS = frozenset(
         "tickets:ver",
         "tickets:atender",
         "tickets:escalar",
+        "tickets:resolver",
         "empresa:configurar",
         "usuarios:administrar",
     }

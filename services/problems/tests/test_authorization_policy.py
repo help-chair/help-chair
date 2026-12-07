@@ -144,3 +144,79 @@ def test_audit_after_commit_omits_body_and_credentials(
     assert response.status_code == 201
     assert "authorized_write" in caplog.text and client.identity_subject in caplog.text
     assert "private-domain-content" not in caplog.text and "Bearer" not in caplog.text
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", ["usuario_final", "agente_n1", "agente_n2", "administrador"])
+def test_capabilities_not_role_control_technical_write(signed_client, role):
+    subject = str(uuid4())
+    problem = ProblemFactory(assignee_id=subject)
+    url = f"{BASE}{problem.pk}/"
+    for permissions in (["tickets:atender"], ["tickets:resolver"]):
+        denied = signed_client(role, subject, permissions=permissions)
+        assert denied.patch(url, {"titulo": "Denegado"}, format="json").status_code == 403
+    problem.refresh_from_db()
+    assert problem.title != "Denegado"
+    allowed = signed_client(role, subject, permissions=["tickets:atender", "tickets:resolver"])
+    assert allowed.patch(url, {"titulo": "Por capacidad"}, format="json").status_code == 200
+    foreign = ProblemFactory()
+    assert allowed.patch(f"{BASE}{foreign.pk}/", {"titulo": "Ajeno"}).status_code == 403
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "permissions,expected",
+    [
+        (["tickets:ver"], 403),
+        (["tickets:ver", "usuarios:administrar"], 403),
+        (["tickets:ver", "tickets:atender"], 200),
+        (["tickets:ver", "tickets:escalar"], 200),
+        (["tickets:ver", "tickets:resolver"], 200),
+        (["tickets:ver", "empresa:configurar"], 200),
+    ],
+)
+def test_read_requires_support_capability(signed_client, permissions, expected):
+    assert signed_client("usuario_final", permissions=permissions).get(BASE).status_code == expected
+
+
+@pytest.mark.django_db
+def test_assignment_and_technical_privileges_remain_separate(signed_client):
+    problem = ProblemFactory(assignee_id=str(uuid4()))
+    url = f"{BASE}{problem.pk}/"
+    actor = signed_client("agente_n1", permissions=["empresa:configurar"])
+    assert actor.patch(url, {"asignado_a_id": ""}, format="json").status_code == 200
+    assert actor.patch(url, {"titulo": "Solo configuración"}).status_code == 403
+    for technical in (["tickets:atender"], ["tickets:resolver"]):
+        incomplete = signed_client("administrador", permissions=["empresa:configurar", *technical])
+        assert incomplete.patch(url, {"titulo": "Incompleto"}).status_code == 403
+    actor = signed_client(
+        "usuario_final", permissions=["empresa:configurar", "tickets:atender", "tickets:resolver"]
+    )
+    assert actor.patch(url, {"titulo": "Capacidades completas"}).status_code == 200
+
+
+@pytest.mark.django_db
+def test_create_permissions_preserve_initial_and_assignment_boundaries(signed_client):
+    basic = {"titulo": "T", "descripcion": "D"}
+    limited = signed_client("administrador", permissions=["tickets:escalar"])
+    for extra in ({"causa_raiz": "C"}, {"asignado_a_id": str(uuid4())}, {"origen": "patron"}):
+        assert limited.post(BASE, {**basic, **extra}, format="json").status_code == 403
+    assert limited.post(BASE, basic, format="json").status_code == 201
+    subject = str(uuid4())
+    technical = signed_client(
+        "agente_n1", subject, permissions=["tickets:escalar", "tickets:resolver"]
+    )
+    assert (
+        technical.post(BASE, {**basic, "asignado_a_id": subject}, format="json").status_code == 201
+    )
+    assert (
+        technical.post(BASE, {**basic, "asignado_a_id": str(uuid4())}, format="json").status_code
+        == 403
+    )
+    configure = signed_client(
+        "usuario_final", permissions=["tickets:escalar", "empresa:configurar"]
+    )
+    assert (
+        configure.post(BASE, {**basic, "asignado_a_id": str(uuid4())}, format="json").status_code
+        == 201
+    )

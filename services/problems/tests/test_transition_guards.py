@@ -19,7 +19,7 @@ URL = "/api/problems/v1/problemas/"
 @pytest.fixture
 def allowed(signed_client):
     """Escrituras con JWT firmado y permisos productivos, sin sustituir guardas."""
-    return signed_client("administrador", permissions=["tickets:ver", "tickets:atender"])
+    return signed_client("administrador")
 
 
 @pytest.mark.parametrize("method,suffix", [("patch", ""), ("post", "estado/")])

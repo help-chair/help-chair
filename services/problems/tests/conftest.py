@@ -12,11 +12,12 @@ from core.knowledge import ArticleCheck, ArticleStatus
 ROLE_PERMISSIONS = {
     "usuario_final": ["tickets:ver"],
     "agente_n1": ["tickets:ver", "tickets:atender", "tickets:escalar"],
-    "agente_n2": ["tickets:ver", "tickets:atender", "tickets:escalar"],
+    "agente_n2": ["tickets:ver", "tickets:atender", "tickets:escalar", "tickets:resolver"],
     "administrador": [
         "tickets:ver",
         "tickets:atender",
         "tickets:escalar",
+        "tickets:resolver",
         "empresa:configurar",
         "usuarios:administrar",
     ],

@@ -133,7 +133,7 @@ paths:
       description: |-
         Registra un evento nuevo o deduplica si ya existe uno abierto con la misma huella (`fingerprint`) o `ingestion_key`. Si aplica la regla 1 (evento de sistema, informativo y sin acción requerida), el evento se cierra automáticamente pasando a estado `CLOSED`.
 
-        Ingesta por webhook: un sistema registrado en `/sources` (tipo `WEBHOOK` o `SERVICE`) envía su clave en la cabecera `X-API-Key`. El evento queda con esa fuente, debe tener `origin=SYSTEM` y, si trae `source_name`, debe coincidir. Una fuente con clave no se acepta por `source_name` sin su clave. No se combinan JWT y clave en la misma petición. Sin la cabecera, el registro funciona como antes.
+        Ingesta por webhook: un sistema registrado en `/sources` (tipo `WEBHOOK` o `SERVICE`) envía su clave en la cabecera `X-API-Key`. El evento queda con esa fuente, debe tener `origin=SYSTEM` y, si trae `source_name`, debe coincidir. Una fuente con clave no se acepta por `source_name` sin su clave. No se combinan JWT y clave en la misma petición (si se envían ambos, responde `400`). Sin la cabecera, el registro funciona como antes.
       tags:
       - events
       requestBody:
@@ -167,13 +167,14 @@ paths:
                 $ref: '#/components/schemas/EventRead'
           description: 'Evento deduplicado: se devuelve el evento abierto con la misma
             huella o `ingestion_key`, con su contador de ocurrencias actualizado'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-          description: JWT inválido, clave de API inválida o de una fuente inactiva,
-            o JWT y clave en la misma petición
+          description: JWT inválido, o clave de API inválida o de una fuente inactiva
         '422':
           content:
             application/json:
@@ -182,8 +183,6 @@ paths:
           description: Datos inválidos
         '405':
           $ref: '#/components/responses/MethodNotAllowed'
-        '400':
-          $ref: '#/components/responses/BadRequest'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':

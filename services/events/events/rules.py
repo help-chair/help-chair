@@ -1,7 +1,7 @@
 """Motor de reglas de destino de Eventos.
 
 Decide el destino de un evento y la regla aplicada, sin llamadas de red ni acceso a BD.
-Las reglas se evalúan en RULE_ORDER y gana la primera que coincide (ver docs/reglas.md).
+Las reglas se evalúan en RULE_ORDER y gana la primera que coincide (ver docs/rules.md).
 """
 
 from collections.abc import Callable

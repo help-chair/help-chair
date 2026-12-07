@@ -2,6 +2,8 @@
 siembra por defecto (``make seed``) e integración con el registro y el detalle del evento.
 """
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
@@ -16,8 +18,15 @@ from events.models import (
     Priority,
     PriorityMatrix,
     PriorityModifier,
+    SlaPolicy,
 )
-from events.services.priority import PriorityContext, apply_levels, compute_priority
+from events.services.priority import (
+    BusinessHoursNotConfiguredError,
+    PriorityContext,
+    apply_levels,
+    compute_priority,
+    resolve_sla,
+)
 
 IMPORTANCE = ModifierField.SERVICE_IMPORTANCE
 CATEGORY = ModifierField.EVENT_CATEGORY
@@ -300,3 +309,44 @@ def test_recurrencia_recalcula_la_prioridad_y_lo_registra(api_client, seeded):
 
     register(api_client, impact="MEDIUM", urgency="MEDIUM")
     assert event.history.filter(change_type=ChangeType.PRIORITY_CHANGE).count() == 1
+
+
+@pytest.mark.django_db
+def test_resolve_sla_prefers_service_policy_over_default():
+    base_dt = datetime(2026, 12, 7, 14, 0, 0, tzinfo=UTC)
+    service = BusinessService.objects.create(code="pagos", name="Pagos", importance="HIGH")
+    SlaPolicy.objects.create(
+        service=None,
+        priority="P2",
+        response_minutes=30,
+        resolution_minutes=240,
+        uses_business_hours=False,
+    )
+    specific = SlaPolicy.objects.create(
+        service=service,
+        priority="P2",
+        response_minutes=10,
+        resolution_minutes=120,
+        uses_business_hours=False,
+    )
+
+    policy, resp_due, res_due = resolve_sla(service, "P2", base_dt)
+
+    assert policy.id == specific.id
+    assert resp_due == base_dt + timedelta(minutes=10)
+    assert res_due == base_dt + timedelta(minutes=120)
+
+
+@pytest.mark.django_db
+def test_resolve_sla_raises_when_business_hours_not_configured():
+    base_dt = datetime(2026, 12, 7, 14, 0, 0, tzinfo=UTC)
+    SlaPolicy.objects.create(
+        service=None,
+        priority="P1",
+        response_minutes=15,
+        resolution_minutes=60,
+        uses_business_hours=True,
+    )
+
+    with pytest.raises(BusinessHoursNotConfiguredError):
+        resolve_sla(None, "P1", base_dt)

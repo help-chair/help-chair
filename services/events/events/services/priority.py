@@ -20,6 +20,25 @@ PRIORITY_LEVELS: tuple[Priority, ...] = (
 )
 
 
+class BusinessHoursNotConfiguredError(Exception):
+    """La política requiere horario laboral y aún no hay calendario configurado."""
+
+
+def compute_sla_due_dates(policy: SlaPolicy, base_dt):
+    """Calcula (response_due_at, resolution_due_at) desde `base_dt` para una política."""
+    if policy.uses_business_hours:
+        # Pendiente de calendario laboral por empresa: evita calcular como 24x7
+        # y ocultar que la política pedía horario hábil.
+        raise BusinessHoursNotConfiguredError(
+            "La política SLA tiene uses_business_hours=True "
+            "pero no hay horario laboral configurado."
+        )
+    return (
+        base_dt + timedelta(minutes=policy.response_minutes),
+        base_dt + timedelta(minutes=policy.resolution_minutes),
+    )
+
+
 @dataclass(frozen=True)
 class PriorityContext:
     service_importance: str | None = None
@@ -109,7 +128,7 @@ def priority_context(event) -> PriorityContext:
 
 def resolve_sla(service, priority, base_dt):
     """(política, vence respuesta, vence resolución). La del servicio gana a la general."""
-    if not priority:
+    if not priority or base_dt is None:
         return None, None, None
     policy = None
     if service:
@@ -118,8 +137,5 @@ def resolve_sla(service, priority, base_dt):
         policy = SlaPolicy.objects.filter(service__isnull=True, priority=priority).first()
     if not policy:
         return None, None, None
-    return (
-        policy,
-        base_dt + timedelta(minutes=policy.response_minutes),
-        base_dt + timedelta(minutes=policy.resolution_minutes),
-    )
+    response_due_at, resolution_due_at = compute_sla_due_dates(policy, base_dt)
+    return policy, response_due_at, resolution_due_at

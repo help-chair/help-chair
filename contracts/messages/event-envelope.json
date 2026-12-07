@@ -118,6 +118,12 @@
         "first_seen_at": { "type": "string", "format": "date-time" },
         "last_seen_at": { "type": "string", "format": "date-time" },
         "reporter_ref": { "type": ["string", "null"], "description": "Usuario a notificar (referencia a Accesos)." },
+        "sla_policy_id": { "type": ["integer", "null"], "description": "ID de la política SLA aplicada en Eventos (si existe)." },
+        "response_minutes": { "type": ["integer", "null"], "minimum": 1, "description": "Minutos objetivo de atención/respuesta según la política SLA." },
+        "resolution_minutes": { "type": ["integer", "null"], "minimum": 1, "description": "Minutos objetivo de resolución según la política SLA." },
+        "uses_business_hours": { "type": ["boolean", "null"], "description": "Indica si la política SLA usa horario laboral configurado por la empresa." },
+        "response_due_at": { "type": ["string", "null"], "format": "date-time", "description": "Fecha/hora límite calculada para la primera atención." },
+        "resolution_due_at": { "type": ["string", "null"], "format": "date-time", "description": "Fecha/hora límite calculada para la resolución." },
         "payload": { "type": "object", "description": "Datos crudos del evento tal como llegaron." }
       }
     },
@@ -187,6 +193,12 @@
         "first_seen_at": "2026-11-20T10:00:00Z",
         "last_seen_at": "2026-11-20T10:00:00Z",
         "reporter_ref": null,
+        "sla_policy_id": null,
+        "response_minutes": null,
+        "resolution_minutes": null,
+        "uses_business_hours": null,
+        "response_due_at": null,
+        "resolution_due_at": null,
         "payload": { "host": "pagos-01", "latency_ms": 5000 }
       }
     },

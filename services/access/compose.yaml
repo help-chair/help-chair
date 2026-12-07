@@ -41,8 +41,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-access}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-access}
       POSTGRES_DB: ${POSTGRES_DB:-access}
-    ports:
-      - "127.0.0.1:${ACCESS_DB_PORT:-5442}:5432"
+    # Sin puerto publicado a propósito: la app le habla por la red interna del
+    # compose, así que publicarlo solo sirve para conectarse a mano, y chocaba
+    # con el PostgreSQL del compose de la plataforma, que ya usa el 5442. Para
+    # mirar la base: docker compose exec access-db psql -U access access
     volumes:
       - access-data:/var/lib/postgresql/data
     healthcheck:
@@ -72,7 +74,8 @@ services:
   access:
     <<: *runtime
     ports:
-      - "127.0.0.1:${ACCESS_API_PORT:-8002}:8002"
+      # 8012 y no 8002: así `make integracion` no pelea con `make run`.
+      - "127.0.0.1:${ACCESS_API_PORT:-8012}:8002"
     depends_on:
       access-seed:
         condition: service_completed_successfully

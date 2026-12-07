@@ -8,7 +8,7 @@ cd "$ROOT"
 REPORTS=".security-reports"
 IGNOREFILE="platform/deploy/security/.trivyignore"
 SERVICES=(events access requests incidents problems knowledge)
-TRIVY_IMAGE="${TRIVY_IMAGE:-docker.io/aquasec/trivy:0.58.1}"
+TRIVY_IMAGE="${TRIVY_IMAGE:-docker.io/aquasec/trivy:0.76.2}"  # misma versión que la imagen de Jenkins
 ZAP_IMAGE="${ZAP_IMAGE:-ghcr.io/zaproxy/zaproxy:stable}"
 mkdir -p "$REPORTS"
 
@@ -66,8 +66,8 @@ zap() {
   local url="${TARGET_URL:-}"
   [[ "$url" =~ ^https?://([a-z0-9.-]+)(:[0-9]+)?(/.*)?$ ]] || { echo "TARGET_URL debe ser una URL http(s)." >&2; exit 1; }
   # Solo ambientes de testing o locales; nunca producción.
-  [[ "${BASH_REMATCH[1]}" =~ (\.sslip\.io|\.testing\.help-chair\.com|^localhost)$ ]] \
-    || { echo "ZAP solo se ejecuta contra testing (*.sslip.io, *.testing.help-chair.com o localhost)." >&2; exit 1; }
+  [[ "${BASH_REMATCH[1]}" =~ (\.sslip\.io|\.testing\.help-chair\.com|(^|\.)testing\.help-chair\.duckdns\.org|^localhost)$ ]] \
+    || { echo "ZAP solo se ejecuta contra testing (*.sslip.io, *.testing.help-chair.com, testing.help-chair.duckdns.org o localhost)." >&2; exit 1; }
   chmod 0777 "$REPORTS"
   local code=0
   "$(engine)" run --rm -v "$ROOT/$REPORTS:/zap/wrk:rw" "$ZAP_IMAGE" \

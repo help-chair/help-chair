@@ -1,6 +1,11 @@
 # Escaneos de seguridad — #355
 
-Se ejecutan con `make` desde la raíz (o con el job `platform/deploy/Jenkinsfile.security`). Los reportes quedan en `.security-reports/`.
+Se ejecutan con `make` desde la raíz, con el job **`hc-security`** de Jenkins (`platform/deploy/Jenkinsfile.security`, registrado en `casc.yaml`) o con el workflow **Seguridad** de GitHub Actions (`.github/workflows/security.yml`). Los reportes quedan en `.security-reports/` (artefacto del build o del run).
+
+| Dónde | Cuándo | Qué corre |
+|---|---|---|
+| GitHub Actions `Seguridad` | Después de cada despliegue exitoso a testing; lunes 06:00 UTC; a mano | Dependencias, Trivy del SHA desplegado y ZAP contra `https://empresa-demo.testing.help-chair.duckdns.org` (ZAP solo tras desplegar o si se da `target_url`) |
+| Jenkins `hc-security` | Lunes (solo dependencias); a mano con `IMAGE_TAG` y `TARGET_URL` | Dependencias y Trivy. ZAP necesita un agente con podman/docker |
 
 | Comando | Qué revisa | Falla cuando |
 |---|---|---|
@@ -8,7 +13,7 @@ Se ejecutan con `make` desde la raíz (o con el job `platform/deploy/Jenkinsfile
 | `make security-images IMAGE_TAG=<sha>` | Trivy sobre las 7 imágenes de GHCR | Hay una vulnerabilidad CRITICAL sin justificar en `.trivyignore` |
 | `make security-zap TARGET_URL=http://<ns>.<ip>.sslip.io` | OWASP ZAP baseline (escaneo pasivo) | ZAP reporta un fallo; las advertencias solo se archivan |
 
-ZAP solo corre contra `*.sslip.io`, `*.testing.help-chair.com` o `localhost`, nunca contra producción.
+ZAP solo corre contra `*.sslip.io`, `*.testing.help-chair.com`, `testing.help-chair.duckdns.org` (y sus subdominios) o `localhost`, nunca contra producción.
 
 ## Excepciones
 
@@ -16,7 +21,7 @@ Si un hallazgo crítico no se puede corregir todavía, se agrega a `.trivyignore
 
 ## Requisitos del agente
 
-`uv`, `node`/`npm` y `trivy` (o `podman`/`docker`, con el que se usa la imagen de Trivy y la de ZAP). La imagen actual de Jenkins trae `uv`, pero **no** `node`, `trivy` ni motor de contenedores: hay que agregarlos o usar un agente que los tenga antes de ejecutar el job.
+`uv`, `node`/`npm` y `trivy` (o `podman`/`docker`, con el que se usa la imagen de Trivy y la de ZAP). La imagen de Jenkins (`platform/deploy/jenkins/Dockerfile`) trae `uv`, **Trivy 0.76.2** y **Node 22** con checksums fijados; no trae motor de contenedores, por eso ZAP corre en GitHub Actions. Trivy 0.58.1 (la versión anterior) ya no está publicada en GitHub.
 
 ## Ejemplo con datos de prueba
 

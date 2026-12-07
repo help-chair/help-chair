@@ -137,6 +137,7 @@ class EventSource(AuditModel):
     name = models.CharField(max_length=100, unique=True)
     kind = models.CharField(max_length=12, choices=SourceKind.choices)
     api_key_hash = models.CharField(max_length=128, blank=True, default="")
+    last_used_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
 
     class Meta:

@@ -9,6 +9,8 @@ acepta su clave; al reactivarla vuelve a servir la misma.
 import hashlib
 import secrets
 
+from django.utils import timezone
+
 from ..models import EventSource
 from ..models.choices import SourceKind
 
@@ -37,6 +39,11 @@ def source_for_api_key(api_key: str) -> EventSource | None:
     """Fuente activa dueña de la clave, o None si la clave no es válida."""
     if not api_key or not api_key.startswith(API_KEY_PREFIX):
         return None
-    return EventSource.objects.filter(
+    source = EventSource.objects.filter(
         api_key_hash=hash_api_key(api_key), is_active=True, kind__in=KEYED_KINDS
     ).first()
+    if source is not None:
+        now = timezone.now()
+        EventSource.objects.filter(pk=source.pk).update(last_used_at=now)
+        source.last_used_at = now
+    return source

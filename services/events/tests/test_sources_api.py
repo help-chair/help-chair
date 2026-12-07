@@ -5,7 +5,7 @@ import hashlib
 import pytest
 from rest_framework.test import APIClient
 
-from events.models import Event, EventSource
+from events.models import Event, EventHistory, EventSource
 from events.services.sources import source_for_api_key
 from tests.factories import make_event
 
@@ -232,7 +232,7 @@ def test_jwt_and_api_key_together_are_rejected(webhook, jwt_tokens):
         EVENTS, _system_event(), format="json", HTTP_X_API_KEY=webhook["api_key"]
     )
 
-    assert response.status_code == 401
+    assert response.status_code == 400
     assert response.json()["code"] == "ambiguous_credentials"
 
 
@@ -260,3 +260,39 @@ def test_without_header_registration_is_unchanged():
 
     assert response.status_code == 201
     assert response.json()["source_name"] is None
+
+
+def test_api_key_records_source_actor_in_history(webhook):
+    response = _ingest(webhook["api_key"])
+
+    assert response.status_code == 201
+    event_id = response.json()["id"]
+    actors = set(EventHistory.objects.filter(event_id=event_id).values_list("actor_ref", flat=True))
+    assert f"source:{webhook['id']}" in actors
+
+
+def test_valid_api_key_updates_last_used_at(webhook):
+    source = EventSource.objects.get(pk=webhook["id"])
+    assert source.last_used_at is None
+
+    response = _ingest(webhook["api_key"])
+
+    assert response.status_code == 201
+    source.refresh_from_db()
+    assert source.last_used_at is not None
+
+
+def test_inactive_source_with_events_blocks_key_and_still_rejects_delete(admin, webhook):
+    used_source = EventSource.objects.get(pk=webhook["id"])
+    make_event(source=used_source)
+
+    patch_resp = admin.patch(f"{SOURCES}/{webhook['id']}", {"is_active": False}, format="json")
+    assert patch_resp.status_code == 200
+
+    ingest_resp = _ingest(webhook["api_key"])
+    delete_resp = admin.delete(f"{SOURCES}/{webhook['id']}")
+
+    assert ingest_resp.status_code == 401
+    assert ingest_resp.json()["code"] == "invalid_api_key"
+    assert delete_resp.status_code == 409
+    assert delete_resp.json()["code"] == "source_in_use"

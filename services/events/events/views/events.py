@@ -3,7 +3,7 @@ from django.db.models import Q
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import serializers, status
-from rest_framework.exceptions import AuthenticationFailed, ValidationError
+from rest_framework.exceptions import APIException, AuthenticationFailed, ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -49,15 +49,19 @@ ALLOWED_ORDERING = (
 )
 
 
+class AmbiguousCredentials(APIException):
+    status_code = status.HTTP_400_BAD_REQUEST
+    default_detail = "Usa el JWT o la clave de API, no ambos."
+    default_code = "ambiguous_credentials"
+
+
 def _api_key_source(request):
     """Fuente dueña de la cabecera X-API-Key, o None si la petición no la trae."""
     api_key = request.headers.get(API_KEY_HEADER)
     if api_key is None:
         return None
     if request.auth is not None:
-        raise AuthenticationFailed(
-            "Usa el JWT o la clave de API, no ambos.", code="ambiguous_credentials"
-        )
+        raise AmbiguousCredentials()
     source = source_for_api_key(api_key.strip())
     if source is None:
         raise AuthenticationFailed(
@@ -235,9 +239,10 @@ class EventListCreateView(APIView):
         if token is not None and "tickets:atender" not in token.get("permisos", []):
             reporter_ref = token["sub"]
             kb_token = raw_bearer_token(request)
+        actor_ref = f"source:{key_source.pk}" if key_source is not None else get_actor_ref(request)
         event, created = register_event(
             serializer.validated_data,
-            actor_ref=get_actor_ref(request),
+            actor_ref=actor_ref,
             reporter_ref=reporter_ref,
             kb_token=kb_token,
         )

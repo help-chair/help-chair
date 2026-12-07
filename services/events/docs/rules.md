@@ -14,7 +14,7 @@
 - Práctica ITIL v4: **Monitoring and Event Management** (Gestión de Eventos).
 - Estas reglas son la **especificación** del servicio (issue #67).
 - Se verifican con pruebas **pytest parametrizadas** en `services/events/tests/test_rules.py` antes de implementar el motor (**TDD**).
-- Las pruebas de comportamiento aún no implementado quedan marcadas como `xfail`.
+- Las 9 reglas ya están implementadas y ninguna prueba queda marcada como `xfail`.
 - Servicios existentes: Accesos, Eventos, Peticiones, Incidencias, Problemas y Base de Conocimiento (KB).
 
 ### 2. Reglas de destino
@@ -137,14 +137,15 @@ cd services/events
 make test
 ```
 
-- Las pruebas pendientes aparecen como `xfail` con su motivo.
-- Dos pruebas guardia (sin `xfail`) verifican que las 9 reglas tengan al menos un caso y que el tipo asignado de cada una coincida con la tabla de la sección 2.
+- Dos pruebas guardia verifican que las 9 reglas tengan al menos un caso y que el tipo asignado de cada una coincida con la tabla de la sección 2.
+- `tests/test_rules_e2e.py` prueba cada regla contra los servicios reales: `make test-e2e` con el stack levantado o la etapa «Integración y E2E» de Jenkins (ver el README del servicio). La prueba de la regla 2 solo corre si el stack tiene la regla activa (`USE_REAL_KB` y `KNOWLEDGE_URL` en Eventos) y recibe `USE_REAL_KB=true`, `KB_USER_JWT` y `KB_QUERY`; si no, se salta con su motivo.
 
 ### 7. Supuestos y decisiones abiertas
 
 - El orden de evaluación (sección 3) está por confirmar con el equipo.
 - La regla 7 se evalúa solo por `repeticiones >= umbral`, no por "causa raíz desconocida", para no mandar toda falla nueva a Problemas.
 - La regla 7 no distingue el `tipo` de entrada: un informativo repetido también llegaría a Problemas y se reclasificaría como Excepción. Por confirmar si se excluye.
+- La política de recurrencia que siembra `seed_defaults` usa la acción `CREATE_PROBLEM`, así que en un stack recién sembrado la regla 7 envía el patrón a Problemas. `WATCH_ALERT` solo vigila y alerta, y queda para las políticas que configure la empresa. La migración `0015` cambió a `CREATE_PROBLEM` la política que antes se sembraba con `WATCH_ALERT`, solo si nadie la había editado.
 - El `tipo` de salida lo asigna la regla; el `tipo` de entrada solo se usa en las reglas 1 y 3.
 - La encuesta de la regla 2 no se modela en el motor: el destino es `autor_solucion` tanto al entregar la solución como al responder "no resolvió".
 - La alerta de regla 3 se publica como `event.threshold_reached`; los consumidores deduplican por el `id` del sobre.
@@ -167,7 +168,7 @@ make test
 - ITIL v4 practice: **Monitoring and Event Management**.
 - These rules are the service **specification** (issue #67).
 - They are verified with **parametrized pytest** tests in `services/events/tests/test_rules.py` before the engine is implemented (**TDD**).
-- Tests for behavior not yet implemented are marked `xfail`.
+- All 9 rules are implemented and no test is marked `xfail`.
 - Existing services: Access, Events, Requests, Incidents, Problems and Knowledge Base (KB).
 
 ### 2. Routing rules
@@ -290,14 +291,15 @@ cd services/events
 make test
 ```
 
-- Pending tests show up as `xfail` with their reason.
-- Two guard tests (not `xfail`) check that all 9 rules have at least one case and that each rule's assigned type matches the table in section 2.
+- Two guard tests check that all 9 rules have at least one case and that each rule's assigned type matches the table in section 2.
+- `tests/test_rules_e2e.py` tests each rule against the real services: `make test-e2e` with the stack up, or the Jenkins «Integración y E2E» stage (see the service README). The rule 2 test only runs if the stack has the rule enabled (`USE_REAL_KB` and `KNOWLEDGE_URL` in Events) and it gets `USE_REAL_KB=true`, `KB_USER_JWT` and `KB_QUERY`; otherwise it is skipped with its reason.
 
 ### 7. Assumptions and open decisions
 
 - The evaluation order (section 3) is still to be confirmed with the team.
 - Rule 7 is evaluated only by `repeticiones >= umbral`, not by "unknown root cause", so that not every new failure goes to Problems.
 - Rule 7 ignores the input `tipo`: a repeated informational event would also reach Problems and be reclassified as Exception. To be confirmed whether it should be excluded.
+- The recurrence policy seeded by `seed_defaults` uses the `CREATE_PROBLEM` action, so on a freshly seeded stack rule 7 sends the pattern to Problems. `WATCH_ALERT` only watches and alerts, and is left for policies the company configures. Migration `0015` switched the policy previously seeded with `WATCH_ALERT` to `CREATE_PROBLEM`, only if nobody had edited it.
 - The output `tipo` is assigned by the rule; the input `tipo` is only used by rules 1 and 3.
 - The rule 2 survey is not modeled in the engine: the destination is `autor_solucion` both when delivering the solution and when the answer is "not resolved".
 - The rule 3 alert is published as `event.threshold_reached`; consumers deduplicate by the envelope `id`.

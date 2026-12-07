@@ -7,7 +7,7 @@
 | Recurso | Qué es | Comando |
 |---|---|---|
 | `events` (Deployment) | La API (gunicorn), con las sondas `/health/live` y `/health/ready` | imagen `hc-events` |
-| initContainer `migrate` | Migraciones antes de arrancar la app (crea la extensión `timescaledb`) | `manage.py migrate --noinput` |
+| initContainer `migrate` | Migraciones y valores por defecto antes de arrancar la app (crea la extensión `timescaledb`; `seed_defaults` solo crea lo que falta) | `manage.py migrate --noinput && manage.py seed_defaults` |
 | `events-routing` (Deployment) | Entrega las salidas pendientes a Accesos, Peticiones, Incidencias y Problemas | `manage.py retry_routing --loop --interval 5` |
 | `events-outbox` (Deployment) | Publica en JetStream lo que quedó en `outbox_message` | `manage.py publish_outbox --loop` |
 | `events-seed-priority` (Job, hook de Helm) | Siembra la matriz de prioridad y los modificadores; idempotente | `manage.py seed_priority` |
@@ -17,6 +17,7 @@
 - Los workers y el Job usan la **misma imagen** y las mismas variables que la app. Los workers esperan (`wait-migrations`) a que las migraciones estén aplicadas antes de arrancar.
 - `events-access-consumer` queda apagado porque, si el stream `ACCESS` aún no existe, el pod se reinicia en bucle. Se enciende para testing cuando Accesos publique: `--set serviceOverrides.events.backgroundWorkers.access-consumer.enabled=true`.
 - Las migraciones corren como **initContainer** (la tarea acepta Job o initContainer): así cada despliegue migra antes de recibir tráfico y no hay carreras con un Job aparte.
+- Al desplegar la versión con la migración `0015`, la política de recurrencia sembrada que nadie editó pasa de `WATCH_ALERT` a `CREATE_PROBLEM`. Desde ese despliegue, tres advertencias repetidas en 7 días (regla 7) crean un envío a Problemas.
 
 ## 2. Variables
 
@@ -27,7 +28,6 @@ El chart pone `SERVICE_NAME`, `PORT`, `DEBUG=false`, `LOG_LEVEL`, `ALLOWED_HOSTS
 | `ACCESS_URL`, `REQUESTS_URL`, `INCIDENTS_URL`, `PROBLEMS_URL` | `http://<servicio>:<puerto>` | Destinos de las reglas 4 a 9 (nombres de Service del mismo namespace) |
 | `ROUTING_DISPATCH_MODE` | `deferred` | La app solo registra; el worker `routing` entrega |
 | `OUTBOX_TRANSPORT` | `jetstream` | Publicación en el NATS del stack |
-| `ALLOW_ACTOR_HEADER` | `"false"` | La cabecera `X-Actor-Ref` es falsificable: **nunca** `true` fuera de local |
 
 **Si cambias un puerto en `services/<otro>.yaml`, actualiza aquí la URL correspondiente.** El resto de variables de `.env.example` conservan sus valores por defecto de `config/settings.py`.
 

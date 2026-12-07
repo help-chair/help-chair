@@ -69,7 +69,7 @@ def test_a_new_stack_gets_every_default_value():
     assert not SlaPolicy.objects.filter(uses_business_hours=True).exists()
     threshold = warning_threshold()
     assert (threshold.threshold_count, threshold.window_days) == (3, 7)
-    assert (threshold.action, threshold.is_active) == (RecurrenceAction.WATCH_ALERT, True)
+    assert (threshold.action, threshold.is_active) == (RecurrenceAction.CREATE_PROBLEM, True)
     assert {row.created_by_ref for row in SlaPolicy.objects.all()} == {"system"}
     assert "SLA: 4 políticas nuevas de 4" in output
     assert "Umbral: 1 política nueva de 1" in output
@@ -161,7 +161,7 @@ def test_reset_restores_the_seeded_rows_and_keeps_what_the_company_added():
         response_minutes=1, resolution_minutes=2, uses_business_hours=True
     )
     RecurrencePolicy.objects.filter(event_type=EventType.WARNING).update(
-        threshold_count=10, window_days=30, action=RecurrenceAction.CREATE_PROBLEM, is_active=False
+        threshold_count=10, window_days=30, action=RecurrenceAction.WATCH_ALERT, is_active=False
     )
     before = snapshot()
 
@@ -180,7 +180,7 @@ def test_reset_restores_the_seeded_rows_and_keeps_what_the_company_added():
         threshold.action,
         threshold.is_active,
         threshold.updated_by_ref,
-    ) == (3, 7, RecurrenceAction.WATCH_ALERT, True, "system")
+    ) == (3, 7, RecurrenceAction.CREATE_PROBLEM, True, "system")
     assert SlaPolicy.objects.get(service=service).response_minutes == 5
     assert PriorityModifier.objects.filter(code="seguridad").exists()
     assert RecurrencePolicy.objects.filter(event_type=EventType.EXCEPTION).exists()
@@ -212,6 +212,19 @@ def test_after_seeding_new_events_get_priority_and_due_dates():
     assert event.priority == "P1"
     assert event.response_due_at - event.first_seen_at == timedelta(minutes=15)
     assert event.resolution_due_at - event.first_seen_at == timedelta(minutes=240)
+
+
+def test_after_seeding_a_repeated_warning_reaches_problems():
+    seed()
+    body = {"origin": "SYSTEM", "event_type": "WARNING", "title": "Disco", "message": "85 %"}
+
+    for _ in range(3):
+        response = APIClient().post("/api/v1/events", body, format="json")
+
+    event = Event.objects.get(pk=response.json()["id"])
+    assert event.occurrence_count == 3
+    assert event.recurrence_action == RecurrenceAction.CREATE_PROBLEM
+    assert list(event.routings.values_list("destination", "rule_code")) == [("PROBLEMS", "R7")]
 
 
 def test_make_seed_runs_seed_defaults():

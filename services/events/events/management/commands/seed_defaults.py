@@ -28,7 +28,7 @@ def default_recurrence() -> dict:
     return {
         "threshold_count": values["threshold_count"],
         "window_days": values["window_days"],
-        "action": RecurrenceAction.WATCH_ALERT,
+        "action": RecurrenceAction.CREATE_PROBLEM,
         "is_active": True,
     }
 

@@ -86,8 +86,34 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
 
+# Autenticación con el JWT de Accesos (incidents/authentication.py). Incidencias solo verifica:
+# clave pública fija (JWT_PUBLIC_KEY) o el JWKS que publica Accesos (JWT_JWKS_URL).
+EMPRESA_ID = env("EMPRESA_ID", default="empresa-demo").strip()
+JWT_PUBLIC_KEY = env("JWT_PUBLIC_KEY", default="").replace("\\n", "\n")
+JWT_JWKS_URL = env("JWT_JWKS_URL", default="").strip()
+if JWT_PUBLIC_KEY and JWT_JWKS_URL:
+    raise ImproperlyConfigured("Configura JWT_PUBLIC_KEY o JWT_JWKS_URL, no ambos.")
+JWT_ALGORITHM = env("JWT_ALGORITHM", default="RS256").strip().upper()
+# Por omisión el JWT se exige en cuanto hay una clave con la que verificarlo.
+JWT_AUTH_ENABLED = env.bool("JWT_AUTH_ENABLED", default=bool(JWT_PUBLIC_KEY or JWT_JWKS_URL))
+if JWT_AUTH_ENABLED and not (JWT_PUBLIC_KEY or JWT_JWKS_URL):
+    raise ImproperlyConfigured("JWT_AUTH_ENABLED requiere JWT_JWKS_URL o JWT_PUBLIC_KEY.")
+SIMPLE_JWT = {
+    "ALGORITHM": JWT_ALGORITHM,
+    "VERIFYING_KEY": JWT_PUBLIC_KEY or None,
+    "JWK_URL": JWT_JWKS_URL or None,
+    "ISSUER": env("JWT_ISSUER", default="help-chair-access"),
+    "USER_ID_CLAIM": "sub",
+    "TOKEN_TYPE_CLAIM": None,
+    "LEEWAY": 30,
+}
+
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_AUTHENTICATION_CLASSES": ["incidents.authentication.AccessJWTAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["incidents.authentication.IncidentsPermission"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "UNAUTHENTICATED_USER": None,
     # Listados paginados desde v0 para no romper el contrato después
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
@@ -97,15 +123,48 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Help Chair - incidents",
     "DESCRIPTION": (
         "Gestión de Incidencias (ITIL v4 · Incident Management) de Help Chair. "
-        "Contrato v1 (Fase 2 — Núcleo de servicios), congelado como versión estable. "
-        "Pendiente para Fase 3: autenticación con JWT de Accesos, cálculo del SLA, "
-        "historial de cambios y mensajes por el broker."
+        "Registra incidentes, calcula su prioridad (impacto × urgencia) y su SLA, los asigna, "
+        "escala (manual o por SLA vencido) y lleva su ciclo de vida hasta el cierre con "
+        "encuesta de satisfacción. Todas las rutas exigen el JWT de Accesos (Bearer) con los "
+        "permisos `tickets:ver`, `tickets:atender` o `tickets:escalar` según la operación."
     ),
     "VERSION": "1.0.0",
     "SERVERS": [{"url": "http://localhost:8004", "description": "Local"}],
     "SCHEMA_PATH_PREFIX": "/api/incidents/v1",
     "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": True,
+    "ENUM_NAME_OVERRIDES": {
+        "IncidentStatusEnum": "incidents.models.Status",
+        "SlaStatusEnum": "incidents.sla.SlaState",
+    },
 }
+
+# SLA de resolución (incidents/sla.py): horas por prioridad, 24×7.
+INCIDENT_SLA_HOURS = env("INCIDENT_SLA_HOURS", default="P1=4,P2=8,P3=24,P4=72")
+# Con menos de este porcentaje del SLA restante, el incidente pasa a «por vencer» y se avisa.
+INCIDENT_SLA_WARNING_PERCENT = env.int("INCIDENT_SLA_WARNING_PERCENT", default=25)
+# Escalar un nivel automáticamente cuando el SLA vence (Fase 4).
+INCIDENT_SLA_AUTO_ESCALATE = env.bool("INCIDENT_SLA_AUTO_ESCALATE", default=True)
+
+# Notificaciones por correo (incidents/notifications.py). Mailpit en local y testing.
+INCIDENT_NOTIFICATIONS_ENABLED = env.bool("INCIDENT_NOTIFICATIONS_ENABLED", default=True)
+INCIDENT_ALERT_EMAILS = env.list("INCIDENT_ALERT_EMAILS", default=[])
+EMAIL_HOST = env("EMAIL_HOST", default="")
+EMAIL_PORT = env.int("EMAIL_PORT", default=1025)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=10)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Help Chair <no-reply@help-chair.com>")
+# Sin servidor SMTP los correos se escriben en el log (nunca se pierden en silencio).
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND",
+    default=(
+        "django.core.mail.backends.smtp.EmailBackend"
+        if EMAIL_HOST
+        else "django.core.mail.backends.console.EmailBackend"
+    ),
+)
 
 LOGGING = {
     "version": 1,
@@ -118,8 +177,7 @@ LOGGING = {
     },
 }
 
-# Micro-mensajería Incidents <-> Problems (Issue #506).
-EMPRESA_ID = env("EMPRESA_ID", default="empresa-demo").strip()
+# Micro-mensajería Incidents <-> Problems (Issue #506). La empresa (EMPRESA_ID) va arriba.
 BROKER_URL = env("BROKER_URL", default="")
 INCIDENT_OUTBOX_SUBJECT = env("INCIDENT_OUTBOX_SUBJECT", default="incidents.incident.observed")
 INCIDENT_OUTBOX_STREAM = env("INCIDENT_OUTBOX_STREAM", default="INCIDENTS")

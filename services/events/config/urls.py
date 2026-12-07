@@ -7,6 +7,12 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
+    path("api/events/v1/schema/", SpectacularAPIView.as_view(), name="events-schema"),
+    path(
+        "api/events/v1/docs/",
+        SpectacularSwaggerView.as_view(url_name="events-schema"),
+        name="events-docs",
+    ),
     path("api/events/v1/", include("events.urls")),
     path("api/v1/", include(("events.urls", "events"), namespace="events-direct")),
 ]

@@ -71,8 +71,8 @@ manage.py publish_outbox ─► lee PENDING vencidos ─► sobre común ─► 
 - Registro de errores: logs JSON (`outbox_broker_unavailable`, `outbox_publish_retry`,
   `outbox_message_failed`, `outbox_published`) con `message_id`, `subject`, `attempts` y `error`,
   y `last_error` en la fila.
-- Los `FAILED` se revisan en `/admin/` (*Mensajes de salida*) y se reintentan con la acción
-  **Reintentar (volver a PENDING)**.
+- Los `FAILED` se revisan en `/admin/` (*Outbox messages*) y se reintentan con la acción
+  **Reintentar (volver a PENDING)**, o con el shell: ver el [runbook](runbook-events.md#2-reintentar-el-outbox).
 
 ## 5. Ejecutar el publicador
 

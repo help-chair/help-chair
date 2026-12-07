@@ -11,24 +11,23 @@ from tests.factories import ArticleFactory
 
 pytestmark = pytest.mark.django_db
 SCOPES = ["tickets:ver", "tickets:atender", "tickets:escalar"]
+SENIOR_SCOPES = [*SCOPES, "tickets:resolver"]
 
 
 @pytest.mark.parametrize("role", ["usuario_final", "agente_n1", "agente_n2", "administrador"])
-@pytest.mark.parametrize("support", [False, True])
-def test_role_visibility_before_count_and_pagination(signed_client, role, support):
+@pytest.mark.parametrize("permissions", [["tickets:ver"], SCOPES, SENIOR_SCOPES])
+def test_capability_visibility_before_count_and_pagination(signed_client, role, permissions):
     actor = str(uuid4())
-    client = signed_client(
-        {"sub": actor, "rol": role, "permisos": SCOPES if support else ["tickets:ver"]}
-    )
+    client = signed_client({"sub": actor, "rol": role, "permisos": permissions})
     rows = {}
     for state in Article.Status.values:
         for audience in Article.Visibility.values:
             rows[state, audience] = ArticleFactory(status=state, visibility=audience)
     own = ArticleFactory(author_id=actor)
     permitted = {str(rows["publicado", "empresa"].pk)}
-    if support and role != "usuario_final":
+    if "tickets:atender" in permissions:
         permitted.add(str(rows["publicado", "soporte"].pk))
-        if role == "agente_n1":
+        if "tickets:resolver" not in permissions:
             permitted.add(str(own.pk))
         else:
             permitted = {str(row.pk) for row in rows.values()} | {str(own.pk)}
@@ -44,7 +43,13 @@ def test_role_visibility_before_count_and_pagination(signed_client, role, suppor
 @pytest.mark.parametrize("role", ["usuario_final", "agente_n1", "agente_n2", "administrador"])
 @pytest.mark.parametrize(
     "permissions",
-    [[], ["tickets:ver"], ["tickets:atender"], ["tickets:atender", "tickets:escalar"]],
+    [
+        [],
+        ["tickets:ver"],
+        ["tickets:atender"],
+        ["tickets:atender", "tickets:escalar"],
+        SENIOR_SCOPES,
+    ],
 )
 def test_operation_role_and_scope_conjunction(signed_client, role, permissions):
     client = signed_client({"rol": role, "permisos": permissions})
@@ -52,11 +57,11 @@ def test_operation_role_and_scope_conjunction(signed_client, role, permissions):
     draft = ArticleFactory(author_id=actor)
     published = ArticleFactory(status="publicado", visibility="empresa")
     base = article_url(draft.pk)
-    support = role != "usuario_final"
-    editing = support and "tickets:atender" in permissions
-    editorial = role in {"agente_n2", "administrador"} and {
+    editing = "tickets:atender" in permissions
+    editorial = {
         "tickets:atender",
         "tickets:escalar",
+        "tickets:resolver",
     } <= set(permissions)
     assert client.get(ARTICLES_URL).status_code == (200 if "tickets:ver" in permissions else 403)
     assert client.post(ARTICLES_URL, {}, format="json").status_code == (201 if editing else 403)
@@ -83,8 +88,9 @@ def test_operation_role_and_scope_conjunction(signed_client, role, permissions):
     assert response.status_code == (201 if "tickets:ver" in permissions else 403)
 
 
-def test_n1_edits_only_own_draft_and_cannot_change_audience(signed_client):
-    client = signed_client({"rol": "agente_n1", "permisos": SCOPES})
+@pytest.mark.parametrize("role", ["usuario_final", "agente_n1", "agente_n2", "administrador"])
+def test_without_resolver_edits_only_own_draft_and_cannot_change_audience(signed_client, role):
+    client = signed_client({"rol": role, "permisos": SCOPES})
     own = ArticleFactory(author_id=client.identity_subject)
     foreign = ArticleFactory()
     before = Article.objects.values().get(pk=foreign.pk)
@@ -106,7 +112,9 @@ def test_n1_edits_only_own_draft_and_cannot_change_audience(signed_client):
 
 @pytest.mark.parametrize("role", ["agente_n2", "administrador"])
 def test_senior_edit_draft_only_and_audience_requires_both_scopes(signed_client, role):
-    editor = signed_client({"rol": role, "permisos": ["tickets:ver", "tickets:atender"]})
+    editor = signed_client(
+        {"rol": role, "permisos": ["tickets:ver", "tickets:atender", "tickets:resolver"]}
+    )
     draft = ArticleFactory()
     before_author = draft.author_id
     assert (
@@ -117,7 +125,7 @@ def test_senior_edit_draft_only_and_audience_requires_both_scopes(signed_client,
         editor.patch(article_url(draft.pk), {"visibilidad": "empresa"}, format="json").status_code
         == 403
     )
-    senior = signed_client({"rol": role, "permisos": SCOPES})
+    senior = signed_client({"rol": role, "permisos": SENIOR_SCOPES})
     assert (
         senior.patch(article_url(draft.pk), {"visibilidad": "empresa"}, format="json").status_code
         == 200

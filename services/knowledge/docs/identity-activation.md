@@ -2,24 +2,27 @@
 
 ## Política implementada en esta contribución
 
-La fuente normativa única es la [matriz adoptada por Pablo](https://github.com/help-chair/help-chair/blob/e004bfc/contracts/knowledge/authorization.md)
-(PR477). Este servicio implementa sus nueve operaciones: listar, consultar,
+La [matriz inicial adoptada por Pablo](https://github.com/help-chair/help-chair/blob/e004bfc/contracts/knowledge/authorization.md)
+(PR477) registra el incremento anterior a `tickets:resolver`. Este servicio implementa
+diez operaciones de política: listar, consultar,
 crear y editar artículos; publicar y archivar; consultar soluciones; registrar
-usos y valoraciones. La publicación de esta contribución no acredita integración,
+usos y valoraciones; consultar métricas agregadas mediante sus dos GET (#266/PR528). La publicación de esta contribución no acredita integración,
 despliegue, aceptación de todos los consumidores ni UAT.
 
-`core.permissions` exige conjuntamente rol firmado, scopes existentes y empresa
+`core.permissions` exige permisos firmados y empresa
 del stack. `articles.access` filtra antes de buscar, contar y paginar. Un lector
 con `tickets:ver` consulta publicados empresa; soporte requiere además
-`tickets:atender`. N1 añade sus propios borradores; N2/admin con ambos scopes ven
-todos los estados. No se crean scopes KB. `articles.metrics` continúa sin entrada
-productiva y sus pruebas de helper sintéticas no habilitan una API de métricas.
+`tickets:atender`. Sin `tickets:resolver`, soporte añade solo sus propios borradores; con este
+permiso ve todos los estados. No se crean scopes KB. `articles.metrics` exige
+`tickets:ver` + `tickets:atender` + `tickets:resolver`; conserva filtros, agregados
+y privacidad de PR528, sin exigir `tickets:escalar`.
 
-Crear/editar exige soporte con `tickets:atender`; N1 solo crea soporte y edita sus
-borradores. N2/admin pueden editar borradores de cualquier autor. El autor siempre
+Crear/editar exige `tickets:atender`; sin `tickets:resolver` solo se crea soporte
+y se editan borradores propios. Con `tickets:resolver` se pueden editar borradores
+de cualquier autor. El autor siempre
 procede del `sub` verificado en el alta y no cambia en PATCH. Publicados y archivados
 conservan 409 al intentar editar. Publicar, archivar o cambiar audiencia requieren
-N2/admin y `tickets:atender` más `tickets:escalar`. La audiencia se comprueba sobre
+`tickets:atender` + `tickets:escalar` + `tickets:resolver`. La audiencia se comprueba sobre
 los datos validados; PATCH conserva el bloqueo de fila y la transacción.
 
 Soluciones, usos y votos exigen artículos publicados accesibles en cada llamada;
@@ -31,7 +34,8 @@ BD de Accesos ni se validan IDs externos remotamente.
 ## Firma, errores y configuración
 
 `AccessAuthentication` valida RS256/JWKS, kid, firma, emisor, tiempos, token access,
-empresa, UUID sub y catálogos de rol/permisos de Accesos. La sesión del admin no
+empresa, UUID sub y catálogos de rol/permisos de Accesos. El catálogo admite los
+seis permisos actuales; `rol` se valida y audita, pero no decide autorización. La sesión del admin no
 autentica la API. HS256 corresponde al contrato histórico v0 de Accesos.
 401 identifica token inválido, ausente, expirado o empresa ajena; conserva el
 challenge Bearer. 403 deniega operación; 404 oculta recursos no visibles; las
@@ -57,8 +61,8 @@ creen otra fila. Las denegaciones no generan un evento de escritura autorizada.
 
 Los positivos HTTP usan JWT RSA firmados con clave efímera y JWKS público
 controlado, política productiva y PostgreSQL aislado. Los negativos de tablas
-malformadas verifican denegación; no son bypass positivos. Las pruebas sintéticas
-del helper de métricas permanecen separadas de esta evidencia. No se atribuye a
+malformadas verifican denegación; no son bypass positivos. Las pruebas del helper de métricas y las de su API HTTP se distinguen de la
+evidencia de autorización. No se atribuye a
 estos ensayos autenticación remota con Accesos, UI, Jenkins ni despliegue.
 
 Las health públicas no validan JWT ni consultan JWKS; readiness comprueba BD.

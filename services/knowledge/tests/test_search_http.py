@@ -153,7 +153,9 @@ def test_database_error(reader, url):
 
 
 def test_editorial_scope_still_excludes_unpublished_solutions(signed):
-    reader = signed(rol="agente_n2", permisos=["tickets:ver", "tickets:atender"])
+    reader = signed(
+        rol="agente_n2", permisos=["tickets:ver", "tickets:atender", "tickets:resolver"]
+    )
     draft = ArticleFactory(title="Conexiones")
     item = published(title="Conexiones")
     params = {"q": "conexión", "categoria": item.category_id}

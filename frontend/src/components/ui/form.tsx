@@ -98,7 +98,7 @@ export function Field({ label, htmlFor, required, hint, error, className, childr
       {message && (
         <p
           id={`${htmlFor}-description`}
-          className={cn('text-xs', error ? 'font-medium text-red-700' : 'text-slate-500')}
+          className={cn('text-xs', error ? 'font-medium text-red-700' : 'text-slate-600')}
         >
           {message}
         </p>

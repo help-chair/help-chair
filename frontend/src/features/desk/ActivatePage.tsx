@@ -4,7 +4,7 @@ import { CheckCircle2, Circle, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { activateAccount } from '@/api/access'
 import { ApiError, mensajeDeError } from '@/api/client'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Field, Input } from '@/components/ui/form'
 import { clearQuery, navigate, queryParam } from '@/lib/routing'
 import { cn } from '@/lib/utils'
@@ -84,12 +84,10 @@ export default function ActivatePage() {
     <main className="mx-auto max-w-md px-4 py-16">
       <Card>
         <CardHeader>
-          <CardTitle>
-            <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900">
-              <KeyRound size={20} aria-hidden="true" className="text-primary" />
-              Activa tu cuenta
-            </h1>
-          </CardTitle>
+          <h1 className="flex items-center gap-2 text-xl font-bold leading-none tracking-tight text-slate-900">
+            <KeyRound size={20} aria-hidden="true" className="text-primary" />
+            Activa tu cuenta
+          </h1>
           <CardDescription>
             Define tu contraseña para entrar al help desk de{' '}
             <strong className="text-slate-700">{window.location.host}</strong>.

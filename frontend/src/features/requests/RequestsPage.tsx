@@ -164,7 +164,7 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
             </p>
           </div>
         </div>
-        <dl aria-live="polite" className="grid grid-cols-3 gap-3 lg:w-96">
+        <dl aria-live="polite" className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:w-96">
           {[
             { label: 'En trámite', value: inProgress, tone: 'text-purple-700' },
             { label: 'Por aprobar', value: awaitingApproval, tone: 'text-amber-800' },

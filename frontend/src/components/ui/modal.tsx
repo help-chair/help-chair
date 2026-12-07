@@ -120,7 +120,7 @@ export function Modal({
               {title}
             </h2>
             {description && (
-              <p id={descriptionId} className="text-sm text-slate-500">
+              <p id={descriptionId} className="text-sm text-slate-600">
                 {description}
               </p>
             )}
@@ -129,7 +129,7 @@ export function Modal({
             type="button"
             aria-label="Cerrar"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-surface-muted hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-lg p-1.5 text-slate-600 transition-colors hover:bg-surface-muted hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X size={16} aria-hidden="true" />
           </button>

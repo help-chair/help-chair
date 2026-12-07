@@ -1,10 +1,16 @@
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import mixins, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
 
 from .models import Incident, Status
 from .priority import Priority
-from .serializers import IncidentSerializer
+from .serializers import (
+    IncidentCreateSerializer,
+    IncidentHistorySerializer,
+    IncidentSerializer,
+)
 
 FILTERS = [
     OpenApiParameter(
@@ -36,6 +42,11 @@ FILTERS = [
         description="Sirve para asignar, cambiar impacto o urgencia (la prioridad se recalcula) "
         "o cambiar de estado siguiendo las transiciones permitidas.",
     ),
+    history=extend_schema(
+        summary="Ver historial de cambios de un incidente",
+        description="Lista cronológica de todos los cambios realizados en el incidente: "
+        "quién, qué campo, valor antes y valor nuevo.",
+    ),
 )
 class IncidentViewSet(
     mixins.ListModelMixin,
@@ -49,6 +60,11 @@ class IncidentViewSet(
     serializer_class = IncidentSerializer
     http_method_names = ["get", "post", "patch", "head", "options"]
 
+    def get_serializer_class(self):
+        if self.action == "create":
+            return IncidentCreateSerializer
+        return super().get_serializer_class()
+
     def get_queryset(self):
         queryset = Incident.objects.all()
         for field in ("status", "priority", "assigned_to"):
@@ -56,3 +72,11 @@ class IncidentViewSet(
             if value:
                 queryset = queryset.filter(**{field: value})
         return queryset
+
+    @action(detail=True, methods=["get"], url_path="history", url_name="history")
+    def history(self, request, pk=None):
+        """Devuelve la bitácora de cambios de un incidente."""
+        incident = self.get_object()
+        entries = incident.history_entries.all()
+        serializer = IncidentHistorySerializer(entries, many=True)
+        return Response(serializer.data)

@@ -97,11 +97,11 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Help Chair - incidents",
     "DESCRIPTION": (
         "Gestión de Incidencias (ITIL v4 · Incident Management) de Help Chair. "
-        "**Borrador v0**: puede cambiar durante la Fase 2 y se congela como v1 al cerrarla. "
-        "Pendiente para la Fase 2: autenticación con JWT de Accesos, cálculo del SLA, "
+        "Contrato v1 (Fase 2 — Núcleo de servicios), congelado como versión estable. "
+        "Pendiente para Fase 3: autenticación con JWT de Accesos, cálculo del SLA, "
         "historial de cambios y mensajes por el broker."
     ),
-    "VERSION": "0.1.0",
+    "VERSION": "1.0.0",
     "SERVERS": [{"url": "http://localhost:8004", "description": "Local"}],
     "SCHEMA_PATH_PREFIX": "/api/incidents/v1",
     "SERVE_INCLUDE_SCHEMA": False,

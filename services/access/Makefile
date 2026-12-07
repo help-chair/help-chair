@@ -55,6 +55,21 @@ build: ## Construye la imagen OCI (Podman o Docker)
 seed: ## Carga el catálogo de roles (idempotente)
 	$(RUN) python manage.py seed
 
+# --- Integración y smoke (#192) ---------------------------------------------
+# `integracion` levanta el servicio de verdad con su PostgreSQL y le corre el
+# smoke encima. Es lo que distingue estas pruebas de `make test`, que usa SQLite
+# y el cliente de Django sin pasar por HTTP ni por gunicorn.
+
+integracion: ## Levanta el compose, corre el smoke contra el servicio real y lo baja
+	@test -f .env || { echo "Falta .env: cp .env.example .env"; exit 1; }
+	$(CONTAINER)-compose --env-file .env up -d --build access
+	@trap '$(CONTAINER)-compose --env-file .env down -v' EXIT; \
+	 ACCESS_URL=http://127.0.0.1:$${ACCESS_API_PORT:-8002} SMOKE_TIMEOUT=90 \
+	   python3 scripts/smoke.py
+
+smoke: ## Corre el smoke contra una URL ya levantada (ACCESS_URL=...)
+	ACCESS_URL=$${ACCESS_URL:-http://127.0.0.1:8002} python3 scripts/smoke.py
+
 llaves: ## Genera una llave RSA para JWT_PRIVATE_KEY y la imprime en una linea
 	@$(RUN) python -c "from config.llaves import generar_llave_privada as g; print(g().replace(chr(10), chr(92)+'n'))"
 

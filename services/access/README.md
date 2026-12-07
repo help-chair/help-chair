@@ -59,6 +59,29 @@ Comprobación rápida:
 curl http://localhost:8002/health/ready
 ```
 
+### Integración y smoke
+
+`make test` usa SQLite y el cliente de Django: no pasa por HTTP ni por gunicorn. Para probar
+el servicio de verdad hay dos cosas más:
+
+```bash
+make integracion   # levanta el compose (PostgreSQL + migraciones + seed + gunicorn) y le corre el smoke
+make smoke ACCESS_URL=https://empresa-demo.help-chair.duckdns.org   # smoke contra un despliegue ya hecho
+```
+
+El smoke vive en `scripts/smoke.py` y solo usa la biblioteca estándar. Comprueba
+`/health/ready`, que el JWKS entregue una clave RS256 con `kid`, **que el login responda
+401 `credenciales_invalidas`** ante credenciales que no existen, y que las rutas protegidas
+pidan token. Con `SMOKE_CORREO` y `SMOKE_PASSWORD` además hace un inicio de sesión real y
+pega a `/me`.
+
+Lo del login es el punto: el smoke compartido de la plataforma
+(`platform/deploy/smoke-ready.sh`) solo mira `/health/ready` de cada servicio, así que un
+login roto pasaría desapercibido. Este falla con salida 1 en ese caso.
+
+`scripts/smoke-k8s.sh` es el envoltorio para Kubernetes, con el mismo patrón que el de
+Eventos: espera a los deployments, abre un port-forward y corre el smoke.
+
 ### Cobertura
 
 `make test` corre **191 pruebas** y deja la cobertura en **96.5%**. Hay un piso de **95%**

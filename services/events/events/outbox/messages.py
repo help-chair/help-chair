@@ -110,6 +110,7 @@ def enqueue_state_changed(
 def routed_payload(event, *, destination, rule_code: str) -> dict:
     if destination not in ROUTABLE_DESTINATIONS:
         raise ValueError(f"event.routed no aplica al destino {destination}")
+    policy = getattr(event, "sla_policy", None)
     return {
         "event_id": str(event.id),
         "destination": destination,
@@ -129,7 +130,12 @@ def routed_payload(event, *, destination, rule_code: str) -> dict:
         "first_seen_at": _iso(event.first_seen_at),
         "last_seen_at": _iso(event.last_seen_at),
         "reporter_ref": event.reporter_ref or None,
-        # Datos crudos tal como llegaron (sin las claves internas, p. ej. `_ingestion_key`).
+        "sla_policy_id": event.sla_policy_id,
+        "response_minutes": policy.response_minutes if policy else None,
+        "resolution_minutes": policy.resolution_minutes if policy else None,
+        "uses_business_hours": policy.uses_business_hours if policy else None,
+        "response_due_at": _iso(event.response_due_at),
+        "resolution_due_at": _iso(event.resolution_due_at),
         "payload": {k: v for k, v in (event.payload or {}).items() if not k.startswith("_")},
     }
 

@@ -84,7 +84,7 @@ Eventos: espera a los deployments, abre un port-forward y corre el smoke.
 
 ### Cobertura
 
-`make test` corre **191 pruebas** y deja la cobertura en **96.5%**. Hay un piso de **95%**
+`make test` corre **201 pruebas** y deja la cobertura en **96.47%**. Hay un piso de **95%**
 en `pyproject.toml` (`fail_under`), así que la corrida falla si alguien la baja.
 
 Lo que queda sin cubrir es deliberado y son tres cosas:
@@ -93,6 +93,7 @@ Lo que queda sin cubrir es deliberado y son tres cosas:
 |---|---|---|
 | `publicar_eventos.py` líneas 73-79 | La conexión real con NATS | Necesita un broker levantado; se verifica a mano contra el compose y quedó asentado en el #190 |
 | `config/llaves.py` | Las ramas de llave ausente o mal formada en producción | Dependen de variables de entorno que solo existen en el clúster |
+| `core/auth.py` líneas 114-120 | Los caminos de error del gateway al resolver la empresa por dominio | Necesitan un gateway que responda 404 o que se caiga; el gateway todavía no existe |
 | `seed.py` | Nada: pasó de 0% a cubierto en la Fase 5 | — |
 
 La integración con Eventos no entra en este número porque cruza dos servicios: se

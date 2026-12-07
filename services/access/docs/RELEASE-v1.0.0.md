@@ -43,7 +43,7 @@ el contrato no declara.
 
 ## Calidad
 
-- **192 pruebas**, cobertura **96.5%**, con un piso de 95% que revienta la corrida si baja.
+- **201 pruebas**, cobertura **96.47%**, con un piso de 95% que revienta la corrida si baja.
 - `ruff check` y `ruff format` limpios.
 - Auditoría de seguridad con ZAP, Trivy y pip-audit.
 - Guion de aceptación con diez casos en

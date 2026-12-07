@@ -134,6 +134,15 @@ ingress:
   annotations: {}
   tls: {enabled: false, secretName: "", clusterIssuer: ""}
 
+suspension:                       # página "empresa suspendida" (#352); vive con 0 réplicas
+  page:
+    # nginx 1.31.7 / Alpine 3.24 (la 1.27-alpine usa Alpine 3.21, sin soporte). Trivy 07/12/2026: 1 critica,
+    # CVE-2026-111497 en brotli-libs (decodificador); la pagina no descomprime brotli. Revisar al actualizar.
+    image: docker.io/nginxinc/nginx-unprivileged:mainline-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+    resources:
+      requests: {cpu: 5m, memory: 8Mi}
+      limits: {cpu: 50m, memory: 32Mi}
+
 frontend:                         # el frontend es global y se despliega aparte; aquí solo se enruta "/"
   externalName: ""                # p. ej. frontend.frontend.svc.cluster.local
 

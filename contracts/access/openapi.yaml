@@ -86,6 +86,15 @@ paths:
       description: |
         Tras `MAX_INTENTOS` fallos consecutivos (3 por omisión) la cuenta se bloquea y responde 423
         hasta que un administrador la desbloquea. Cada intento publica un evento de seguridad.
+
+        Si `GATEWAY_URL` está configurado, la empresa se resuelve por el dominio del correo
+        contra el directorio del gateway. Sin esa variable se usa `EMPRESA_DOMINIOS` y, si
+        tampoco está, el `EMPRESA_ID` del stack. De ahí salen los 403 `dominio_no_registrado`
+        y `empresa_no_corresponde`, y el 503 `gateway_no_disponible`.
+
+        La respuesta también deja la cookie httpOnly `hc_refresh` con el token de refresco y
+        la cookie legible `hc_csrf`. El campo `refresco` del cuerpo se sigue entregando: las
+        dos formas conviven en la v1.
       security: []
       requestBody:
         required: true
@@ -109,7 +118,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '403':
-          description: La cuenta existe pero aún no se activa (invitación pendiente)
+          description: >-
+            La cuenta existe pero aún no se activa (`cuenta_no_activada`), el dominio del correo
+            no pertenece a ninguna empresa registrada (`dominio_no_registrado`), o el correo es
+            de otra empresa y no de este stack (`empresa_no_corresponde`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -124,25 +136,53 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '429': { $ref: '#/components/responses/DemasiadasSolicitudes' }
+        '503':
+          description: >-
+            No se pudo consultar el directorio de empresas del gateway (`gateway_no_disponible`).
+            Es un fallo temporal de una dependencia, no de las credenciales: reintentar.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/access/v1/refresh:
     post:
       tags: [autenticacion]
       operationId: refreshToken
       summary: Renueva el token de acceso
-      description: >-
-        El token de refresco viaja en el cuerpo de la petición, en el campo `refresco`.
-        La migración a cookie httpOnly está planificada para la fase 4 (issue #195);
-        en la v1 este contrato se mantiene con `refresco` en el cuerpo.
+      description: |
+        El token de refresco se acepta de dos formas, y el cliente elige:
+
+        1. En el cuerpo, en el campo `refresco`. Es lo que había en la v0 y **sigue
+           soportado**: un cliente que no cambie nada sigue funcionando.
+        2. En la cookie httpOnly `hc_refresh`, que el servicio deja al iniciar sesión.
+           Por eso el campo del cuerpo ya no es obligatorio.
+
+        Cuando el token llega por cookie se exige defensa CSRF de doble envío: la cookie
+        legible `hc_csrf` y la cabecera `X-CSRF-Token` tienen que coincidir. Si falta
+        alguna o no coinciden, responde 401 `csrf_invalido`. Cuando el token llega en el
+        cuerpo no se exige, porque un sitio de terceros no puede leerlo.
+
+        La empresa del token renovado se toma de la configuración del stack y **no** se
+        vuelve a resolver por dominio: el refresco es ruta caliente y el dominio ya se
+        validó al iniciar sesión.
       security: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: false
+          description: Obligatoria solo cuando el refresco viaja en la cookie `hc_refresh`.
+          schema: { type: string }
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              required: [refresco]
               properties:
-                refresco: { type: string, description: Token de refresco entregado al iniciar sesión }
+                refresco:
+                  type: string
+                  description: >-
+                    Token de refresco entregado al iniciar sesión. Si se omite, se toma de la
+                    cookie httpOnly `hc_refresh`.
       responses:
         '200':
           description: Sesión renovada
@@ -150,12 +190,14 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Sesion' }
         '400':
-          description: Falta el campo `refresco` en el cuerpo
+          description: No vino el token ni en el cuerpo ni en la cookie `hc_refresh`
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401':
-          description: Token de refresco inválido, revocado o expirado
+          description: >-
+            Token de refresco inválido, revocado o expirado (`token_invalido`), o el token vino
+            por cookie sin una cabecera `X-CSRF-Token` que coincida (`csrf_invalido`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -169,19 +211,36 @@ paths:
       tags: [autenticacion]
       operationId: logout
       summary: Cierra la sesión y revoca el token de refresco
+      description: >-
+        Acepta el token igual que `refresh`: en el cuerpo o en la cookie httpOnly
+        `hc_refresh`, con la misma exigencia de CSRF cuando viaja por cookie. Además de
+        revocar el token, borra las cookies `hc_refresh` y `hc_csrf`.
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: false
+          description: Obligatoria solo cuando el refresco viaja en la cookie `hc_refresh`.
+          schema: { type: string }
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              required: [refresco]
               properties:
-                refresco: { type: string }
+                refresco:
+                  type: string
+                  description: Si se omite, se toma de la cookie httpOnly `hc_refresh`.
       responses:
         '204':
           description: Sesión cerrada (respuesta idéntica si el token ya no era válido)
-        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '401':
+          description: >-
+            Sin token válido (`no_autenticado`), o el token vino por cookie sin una cabecera
+            `X-CSRF-Token` que coincida (`csrf_invalido`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/access/v1/activate:
     post:
       tags: [cuenta]
@@ -676,7 +735,9 @@ components:
           description: |
             Valores previstos: `credenciales_invalidas`, `cuenta_bloqueada`, `cuenta_no_activada`,
             `token_invalido`, `no_autenticado`, `permiso_denegado`, `correo_duplicado`,
-            `administrador_existente`, `ultimo_administrador`, `departamento_duplicado`.
+            `administrador_existente`, `ultimo_administrador`, `departamento_duplicado`,
+            `dominio_no_registrado`, `empresa_no_corresponde`, `gateway_no_disponible`,
+            `csrf_invalido`.
           example: credenciales_invalidas
         detalle: { type: string, description: Mensaje para mostrar al usuario }
         campos:

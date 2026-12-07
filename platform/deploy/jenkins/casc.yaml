@@ -219,3 +219,28 @@ jobs:
         }
         logRotator { numToKeep(15) }
       }
+  - script: |
+      // Escaneos de seguridad (#355): pip-audit, npm audit, Trivy (IMAGE_TAG) y ZAP (TARGET_URL).
+      // Los lunes corre solo con dependencias; Trivy y ZAP se lanzan a mano con sus parámetros.
+      pipelineJob('security') {
+        displayName('hc-security')
+        description('Escaneos de seguridad: dependencias, imágenes (Trivy) y ZAP baseline contra testing')
+        parameters {
+          stringParam('IMAGE_TAG', '', 'SHA completo publicado en GHCR. Vacío = omite Trivy')
+          stringParam('TARGET_URL', '', 'URL de testing para ZAP. Vacío = omite ZAP')
+        }
+        triggers { cron('H 6 * * 1') }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('https://github.com/help-chair/help-chair'); credentials('github-readonly') }
+                branches('*/develop')
+              }
+            }
+            scriptPath('platform/deploy/Jenkinsfile.security')
+            lightweight(true)
+          }
+        }
+        logRotator { numToKeep(15) }
+      }

@@ -13,7 +13,7 @@ import { getCompanyStatus, type Estado, type EstadoEmpresa } from '@/api/public'
 import { Link } from '@/components/Link'
 import { Badge, type BadgeProps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { getRuntimeConfig, isTenantUrl } from '@/config/runtime'
 import { navegador } from '@/lib/routing'
 import { cn } from '@/lib/utils'
@@ -226,9 +226,9 @@ export default function StatusPage({ id }: { id: string }) {
     <div className="mx-auto max-w-xl">
       <Card>
         <CardHeader>
-          <CardTitle>
-            <h1 className="text-xl font-bold text-slate-900">Estado de tu registro</h1>
-          </CardTitle>
+          <h1 className="text-xl font-bold leading-none tracking-tight text-slate-900">
+            Estado de tu registro
+          </h1>
         </CardHeader>
         <CardContent className="space-y-5">
           {!token ? (

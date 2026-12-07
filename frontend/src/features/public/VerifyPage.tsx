@@ -3,7 +3,7 @@ import { CheckCircle2, Loader2, MailWarning } from 'lucide-react'
 import { ApiError, mensajeDeError } from '@/api/client'
 import { verifyCompany } from '@/api/public'
 import { Link } from '@/components/Link'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { getRuntimeConfig } from '@/config/runtime'
 import { clearQuery, navigate, queryParam } from '@/lib/routing'
 import { ctaClass } from './PublicLayout'
@@ -57,9 +57,9 @@ export default function VerifyPage() {
     <div className="mx-auto max-w-xl">
       <Card>
         <CardHeader>
-          <CardTitle>
-            <h1 className="text-xl font-bold text-slate-900">Verificación de correo</h1>
-          </CardTitle>
+          <h1 className="text-xl font-bold leading-none tracking-tight text-slate-900">
+            Verificación de correo
+          </h1>
         </CardHeader>
         <CardContent>
           <div role="status" aria-live="polite" className="space-y-4">

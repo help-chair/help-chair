@@ -17,7 +17,7 @@ Incidents acepta exclusivamente:
 - `version: 1`
 - `origin: events`
 - `payload.destination: INCIDENTS`
-- `payload.rule_code: R6`
+- `payload.rule_code: R6` (incidente) o `R9` (triage manual; la descripción lleva el aviso)
 
 ## 2. Envelope y payload
 
@@ -49,7 +49,9 @@ Campos opcionales utilizados:
 - `reporter_ref`
 - `payload`
 
-No se crea una incidencia si falta `service_code`, `title` o `message`.
+No se crea una incidencia si falta `title` o `message`. Si falta `service_code` la incidencia
+se crea igual, pero no se emite `incident.observed` (el contrato hacia Problemas exige el
+servicio y prohíbe inventarlo). Si llega `resolution_due_at`, se usa como SLA (`sla_source=events`).
 
 ## 3. Idempotencia de entrada
 
@@ -121,7 +123,8 @@ deduplicar persistentemente por el UUID del envelope.
 - Confirmar que usa `events.routed.incidents`.
 - Confirmar que el stream `EVENTS` acepta ese subject.
 - Confirmar que el envelope cumple `event-envelope.json`.
-- Confirmar qué reglas además de `R6` pueden determinar la creación de una incidencia.
+- ~~Confirmar qué reglas además de `R6` pueden determinar la creación de una incidencia.~~
+  Resuelto en v1.0.0: R6 y R9, igual que la entrega por HTTP de Eventos.
 
 ## 8. Confirmaciones pendientes de Problems
 

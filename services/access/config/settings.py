@@ -105,6 +105,14 @@ REST_FRAMEWORK = {
 # tabla que haya que arrastrar en cada modelo.
 EMPRESA_ID = env("EMPRESA_ID", default="empresa-demo")
 
+# Resolución de empresa por dominio de correo (#193).
+# Se empareja con `POST /api/public/v1/lookup` del gateway de Plataforma.
+# Si GATEWAY_URL está vacío, usa EMPRESA_DOMINIOS (si se define) o EMPRESA_ID
+# como respaldo para desarrollo local y pruebas aisladas.
+GATEWAY_URL = env("GATEWAY_URL", default="")
+GATEWAY_TIMEOUT_SEGUNDOS = env.float("GATEWAY_TIMEOUT_SEGUNDOS", default=3.0)
+EMPRESA_DOMINIOS = env.list("EMPRESA_DOMINIOS", default=[])
+
 # El token se firma con RS256 para que los demás servicios validen con la llave
 # pública y nadie más pueda fabricar tokens. Ver config/llaves.py.
 JWT_LLAVE_PRIVADA = llaves.cargar_llave_privada(

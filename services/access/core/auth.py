@@ -9,6 +9,11 @@ La **respuesta** usa los nombres del contrato (``acceso``, ``refresco``,
 en inglés por su cuenta, así que las dos vistas traducen antes de responder.
 """
 
+import json
+import urllib.error
+import urllib.request
+from contextvars import ContextVar
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from drf_spectacular.utils import extend_schema
@@ -50,6 +55,101 @@ class CuentaBloqueada(APIException):
         "La cuenta está bloqueada por intentos fallidos. Pídele a un administrador "
         "que la desbloquee."
     )
+
+
+_empresa_en_curso: ContextVar[str | None] = ContextVar("_empresa_en_curso", default=None)
+
+
+class DominioNoRegistrado(APIException):
+    """403 del contrato: el dominio del correo no pertenece a una empresa registrada."""
+
+    status_code = status.HTTP_403_FORBIDDEN
+    default_code = "dominio_no_registrado"
+    default_detail = "El dominio del correo no está registrado en ninguna empresa."
+
+
+class EmpresaNoCorresponde(APIException):
+    """403 del contrato: el correo pertenece a otra empresa distinta a este stack."""
+
+    status_code = status.HTTP_403_FORBIDDEN
+    default_code = "empresa_no_corresponde"
+    default_detail = "Este correo pertenece a otra empresa y no corresponde a este stack."
+
+
+class GatewayNoDisponible(APIException):
+    """503: no se pudo consultar el directorio de empresas del gateway."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_code = "gateway_no_disponible"
+    default_detail = "No fue posible verificar la empresa por dominio en este momento."
+
+
+def _dominio_de(correo: str) -> str:
+    texto = (correo or "").strip().lower()
+    if "@" not in texto:
+        return ""
+    return texto.rsplit("@", 1)[1].strip()
+
+
+def _consultar_gateway_lookup(correo: str) -> str:
+    base = settings.GATEWAY_URL.strip().rstrip("/")
+    endpoint = (
+        f"{base}/lookup" if base.endswith("/api/public/v1") else f"{base}/api/public/v1/lookup"
+    )
+    peticion = urllib.request.Request(
+        endpoint,
+        data=json.dumps({"email": correo}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(
+            peticion, timeout=settings.GATEWAY_TIMEOUT_SEGUNDOS
+        ) as respuesta:
+            cuerpo = json.loads(respuesta.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        if error.code == status.HTTP_404_NOT_FOUND:
+            raise DominioNoRegistrado() from error
+        raise GatewayNoDisponible() from error
+    except (urllib.error.URLError, TimeoutError, ValueError) as error:
+        raise GatewayNoDisponible() from error
+
+    subdominio = str(cuerpo.get("subdomain") or "").strip()
+    if not subdominio:
+        raise DominioNoRegistrado()
+    return subdominio
+
+
+def resolver_empresa_por_correo(correo: str) -> str:
+    """Resuelve el identificador de empresa (`subdomain`) a partir del correo.
+
+    - Con `GATEWAY_URL`: consulta `POST /api/public/v1/lookup` y verifica que
+      coincida con `EMPRESA_ID` cuando el stack tiene empresa asignada.
+    - Sin `GATEWAY_URL`, con `EMPRESA_DOMINIOS`: valida que el dominio esté en
+      la lista permitida del stack.
+    - Sin ninguno (modo aislado): devuelve `settings.EMPRESA_ID`.
+    """
+    dominio = _dominio_de(correo)
+    if not dominio:
+        raise DominioNoRegistrado()
+
+    gateway_url = (getattr(settings, "GATEWAY_URL", "") or "").strip()
+    if gateway_url:
+        subdominio = _consultar_gateway_lookup(correo)
+        empresa_stack = (getattr(settings, "EMPRESA_ID", "") or "").strip()
+        if empresa_stack and subdominio != empresa_stack:
+            raise EmpresaNoCorresponde()
+        return subdominio
+
+    dominios_permitidos = [
+        d.strip().lower() for d in getattr(settings, "EMPRESA_DOMINIOS", []) if d.strip()
+    ]
+    if dominios_permitidos:
+        if dominio not in dominios_permitidos:
+            raise DominioNoRegistrado()
+        return settings.EMPRESA_ID
+
+    return settings.EMPRESA_ID
 
 
 def rol_de(usuario) -> str:
@@ -142,19 +242,25 @@ class LoginSerializer(TokenObtainPairSerializer):
     @classmethod
     def get_token(cls, user):
         token = super().get_token(user)
-        token["empresa"] = settings.EMPRESA_ID
+        empresa = _empresa_en_curso.get() or resolver_empresa_por_correo(user.correo)
+        token["empresa"] = empresa
         token["rol"] = rol_de(user)
         token["permisos"] = permisos_de(user)
         return token
 
     def validate(self, attrs):
         correo = attrs.get(self.username_field, "")
-        self._revisar_estado(correo)
+        empresa = resolver_empresa_por_correo(correo)
+        marca = _empresa_en_curso.set(empresa)
         try:
-            datos = super().validate(attrs)
-        except AuthenticationFailed:
-            self._contar_intento_fallido(correo)
-            raise
+            self._revisar_estado(correo)
+            try:
+                datos = super().validate(attrs)
+            except AuthenticationFailed:
+                self._contar_intento_fallido(correo)
+                raise
+        finally:
+            _empresa_en_curso.reset(marca)
         self.user.registrar_acceso()
         events.login_exitoso(self.user, rol_de(self.user), self.context.get("request"))
         return construir_sesion(self.user, datos["access"], datos["refresh"])
@@ -219,7 +325,7 @@ class RefrescoSerializer(serializers.Serializer):
         usuario = self._usuario_de(refresco)
         acceso = refresco.access_token
         # Se recalculan por si el rol o los permisos cambiaron desde el login.
-        acceso["empresa"] = settings.EMPRESA_ID
+        acceso["empresa"] = resolver_empresa_por_correo(usuario.correo)
         acceso["rol"] = rol_de(usuario)
         acceso["permisos"] = permisos_de(usuario)
 

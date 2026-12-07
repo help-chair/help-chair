@@ -345,7 +345,7 @@ def test_support_scope_sees_every_article(articles_by_audience, monkeypatch, set
     monkeypatch.setitem(OPERATION_PERMISSIONS, "articles.metrics", frozenset({"tickets:ver"}))
     monkeypatch.setitem(ARTICLE_SCOPES, "articles.metrics", frozenset({"soporte"}))
     settings.ACCESS_IDENTITY = {"company": COMPANY}
-    request = metrics_request(identity(("tickets:ver", "tickets:atender")))
+    request = metrics_request(identity(("tickets:ver", "tickets:atender", "tickets:resolver")))
     assert set(metric_articles(request)) == set(articles_by_audience.values())
     assert request_company(request) == COMPANY
 

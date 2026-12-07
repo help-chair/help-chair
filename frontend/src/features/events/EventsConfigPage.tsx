@@ -23,6 +23,7 @@ import type {
   ServiceImportance,
   Urgency,
 } from './types'
+import { EventSourcesSection } from './EventSourcesSection'
 import { RecurrencePoliciesSection } from './RecurrencePoliciesSection'
 import { SlaPoliciesSection } from './SlaPoliciesSection'
 import { useEsEscritorio } from './useEsEscritorio'
@@ -504,6 +505,9 @@ export function EventsConfigPage() {
           {/* Políticas de SLA y Umbrales de Recurrencia (#333 / #156) */}
           <SlaPoliciesSection servicios={servicios} />
           <RecurrencePoliciesSection servicios={servicios} />
+
+          {/* Fuentes de Eventos y Claves de API (Contrato v1.3, #525) */}
+          <EventSourcesSection />
         </>
       )}
 

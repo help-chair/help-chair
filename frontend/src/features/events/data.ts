@@ -7,6 +7,7 @@ import type {
   EventActorType,
   EventCategory,
   EventHistoryChangeType,
+  EventSourceKind,
   EventState,
   EventType,
   Impact,
@@ -103,6 +104,13 @@ export const KB_RESPUESTA_LABEL: Record<KbResponseStatus, string> = {
 export const ACCION_RECURRENCIA_LABEL: Record<RecurrenceAction, string> = {
   WATCH_ALERT: 'Vigilar y alertar',
   CREATE_PROBLEM: 'Crear problema',
+}
+
+export const TIPO_FUENTE_LABEL: Record<EventSourceKind, string> = {
+  SERVICE: 'Servicio',
+  WEBHOOK: 'Webhook',
+  USER_FORM: 'Formulario de usuario',
+  INTERNAL: 'Interno',
 }
 
 /** «15 min», «4 h», «1 h 30 min» */

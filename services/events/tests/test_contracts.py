@@ -1,4 +1,4 @@
-"""Valida los contratos v1.1 de Eventos y el sobre común de mensajes (JSON Schema)."""
+"""Valida el contrato v1.3 de Eventos y el sobre común de mensajes (JSON Schema)."""
 
 import copy
 import json
@@ -62,10 +62,10 @@ def test_operation_ids_are_unique(openapi):
     assert len(ids) == len(set(ids))
 
 
-def test_openapi_declares_events_v1_1(openapi):
-    assert openapi["info"]["version"] == "1.1.0"
-    assert openapi["info"]["title"] == "Help-Chair Events Service API (Contrato v1.1)"
-    assert "API de Eventos v1.1" in openapi["info"]["description"]
+def test_openapi_declares_events_v1_3(openapi):
+    assert openapi["info"]["version"] == "1.3.0"
+    assert openapi["info"]["title"] == "Help-Chair Events Service API (Contrato v1.3)"
+    assert "v1.3" in openapi["info"]["description"]
     assert openapi["servers"] == [
         {"url": "/api/events/v1", "description": "API Gateway (externo)"},
         {"url": "/api/v1", "description": "Servicio directo (interno)"},
@@ -84,6 +84,13 @@ def test_openapi_declares_events_v1_1(openapi):
         "/services/{id}",
         "/priority-matrix",
         "/priority-matrix/{impact}/{urgency}",
+        "/sla-policies",
+        "/sla-policies/{id}",
+        "/recurrence-policies",
+        "/recurrence-policies/{id}",
+        "/sources",
+        "/sources/{id}",
+        "/sources/{id}/rotate-key",
     }
     assert {"get", "post"} <= set(paths["/events"])
     assert {"get", "patch"} == set(paths["/events/{id}"])
@@ -91,6 +98,13 @@ def test_openapi_declares_events_v1_1(openapi):
     assert {"get", "put", "patch", "delete"} == set(paths["/services/{id}"])
     assert {"get"} == set(paths["/priority-matrix"])
     assert {"put"} == set(paths["/priority-matrix/{impact}/{urgency}"])
+    assert {"get", "post"} == set(paths["/sla-policies"])
+    assert {"get", "patch", "delete"} == set(paths["/sla-policies/{id}"])
+    assert {"get", "post"} == set(paths["/recurrence-policies"])
+    assert {"get", "patch", "delete"} == set(paths["/recurrence-policies/{id}"])
+    assert {"get", "post"} == set(paths["/sources"])
+    assert {"get", "patch", "delete"} == set(paths["/sources/{id}"])
+    assert {"post"} == set(paths["/sources/{id}/rotate-key"])
 
 
 def test_openapi_declares_gateway_security(openapi):
@@ -108,7 +122,7 @@ def test_openapi_declares_gateway_security(openapi):
 
     expected_security = {
         ("/events", "get"): [],
-        ("/events", "post"): [{"bearerAuth": []}, {}],
+        ("/events", "post"): [{"bearerAuth": []}, {"apiKeyAuth": []}, {}],
         ("/events/{id}", "get"): [],
         ("/events/{id}", "patch"): [{"bearerAuth": []}],
         ("/events/{id}/history", "get"): [],
@@ -125,6 +139,22 @@ def test_openapi_declares_gateway_security(openapi):
         ("/services/{id}", "delete"): [{"bearerAuth": []}],
         ("/priority-matrix", "get"): [{"bearerAuth": []}],
         ("/priority-matrix/{impact}/{urgency}", "put"): [{"bearerAuth": []}],
+        ("/sla-policies", "get"): [{"bearerAuth": []}],
+        ("/sla-policies", "post"): [{"bearerAuth": []}],
+        ("/sla-policies/{id}", "get"): [{"bearerAuth": []}],
+        ("/sla-policies/{id}", "patch"): [{"bearerAuth": []}],
+        ("/sla-policies/{id}", "delete"): [{"bearerAuth": []}],
+        ("/recurrence-policies", "get"): [{"bearerAuth": []}],
+        ("/recurrence-policies", "post"): [{"bearerAuth": []}],
+        ("/recurrence-policies/{id}", "get"): [{"bearerAuth": []}],
+        ("/recurrence-policies/{id}", "patch"): [{"bearerAuth": []}],
+        ("/recurrence-policies/{id}", "delete"): [{"bearerAuth": []}],
+        ("/sources", "get"): [{"bearerAuth": []}],
+        ("/sources", "post"): [{"bearerAuth": []}],
+        ("/sources/{id}", "get"): [{"bearerAuth": []}],
+        ("/sources/{id}", "patch"): [{"bearerAuth": []}],
+        ("/sources/{id}", "delete"): [{"bearerAuth": []}],
+        ("/sources/{id}/rotate-key", "post"): [{"bearerAuth": []}],
     }
     for (path, method), security in expected_security.items():
         assert openapi["paths"][path][method]["security"] == security

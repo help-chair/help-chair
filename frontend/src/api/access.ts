@@ -21,12 +21,35 @@ const BASE = '/api/access/v1'
  */
 let accessToken: string | null = null
 let refreshToken: string | null = null
+let sessionVersion = 0
+
+/** Cambia al entrar/salir; una renovación conserva la identidad de la sesión. */
+export function getSessionVersion(): number {
+  return sessionVersion
+}
+const sessionListeners = new Set<(sesion: Sesion | null) => void>()
+
+/** La sesión renovada se propaga a React sin persistir credenciales. */
+export function subscribeSession(listener: (sesion: Sesion | null) => void): () => void {
+  sessionListeners.add(listener)
+  return () => {
+    sessionListeners.delete(listener)
+  }
+}
+
+export function applyRefreshedSession(sesion: Sesion | null): void {
+  accessToken = sesion?.acceso ?? null
+  refreshToken = sesion?.refresco ?? null
+  if (!sesion) sessionVersion++
+  sessionListeners.forEach((listener) => listener(sesion))
+}
 
 export function setAccessToken(token: string | null): void {
   accessToken = token
 }
 
 export function setRefreshToken(token: string | null): void {
+  sessionVersion++
   refreshToken = token
 }
 

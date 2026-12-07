@@ -35,6 +35,11 @@ export interface ProblemaCrear {
   asignado_a_id?: string
 }
 
+/** PATCH estricto del contrato; el estado tiene su propio endpoint. */
+export type ProblemaActualizar = Partial<
+  Pick<Problema, 'titulo' | 'descripcion' | 'prioridad' | 'causa_raiz' | 'asignado_a_id'>
+>
+
 export interface CambioEstado {
   estado: EstadoProblema
   /** Se guarda en el problema junto con el cambio. */

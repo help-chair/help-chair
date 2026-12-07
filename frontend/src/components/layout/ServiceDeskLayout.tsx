@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity,
-  Bell,
   BookOpen,
   Flame,
   Inbox,
@@ -16,6 +15,7 @@ import {
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { EventNotificationsBell } from '@/features/events/EventNotificationsBell'
 import { ESCRITORIO, useMediaQuery } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
 import type { RolId } from '@/features/access/types'
@@ -358,17 +358,9 @@ export function ServiceDeskLayout({
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-            <button
-              type="button"
-              aria-label="Notificaciones"
-              className="relative p-2 text-slate-600 hover:text-slate-800 hover:bg-surface-muted rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Bell size={18} aria-hidden="true" />
-              <span
-                aria-hidden="true"
-                className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"
-              ></span>
-            </button>
+            <EventNotificationsBell
+              onIrAEventos={puedeVer('events') ? () => seleccionar('events') : undefined}
+            />
             <div className="flex items-center gap-2 pl-2 sm:pl-4 border-l border-border">
               <div
                 aria-hidden="true"

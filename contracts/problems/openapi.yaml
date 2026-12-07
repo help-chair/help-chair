@@ -1,19 +1,31 @@
 openapi: 3.0.3
 info:
   title: Help Chair - Problemas (Gestión de Problemas y Errores Conocidos)
-  version: 1.0.0
+  version: 1.1.0
   description: |
-    Contrato v1 (1.0.0). Dueño: Equipo 5 (Problemas + KB). Consumidores: Incidencias, Eventos, Frontend y Knowledge.
+    Contrato v1 (1.1.0). Dueño: Equipo 5 (Problemas + KB). Consumidores: Incidencias, Eventos, Frontend y Knowledge.
 
     Práctica ITIL v4 de Gestión de Problemas: causa raíz, incidentes vinculados y errores conocidos.
 
     - Todas las rutas de negocio requieren un token JWT emitido por el servicio de Accesos (`Authorization: Bearer ...`);
       `/health/live` y `/health/ready` son públicas, con la misma definición que en el contrato de Knowledge.
-    - Los IDs de otros servicios (`asignado_a_id`, `incidente_id`, `articulo_kb_id`) son texto y no
-      se validan contra su servicio dueño: cada servicio tiene su propia base de datos (sin llaves foráneas).
+    - Los IDs de otros servicios (`asignado_a_id`, `incidente_id`) son texto y no se validan contra
+      su servicio dueño: cada servicio tiene su propia base de datos (sin llaves foráneas).
+    - Desde 1.1.0 (#265), `articulo_kb_id` sí se valida contra Knowledge al crear o actualizar un error
+      conocido, si viene en el cuerpo y no es `""`: debe ser el UUID de un artículo **publicado**
+      (se aceptan mayúsculas; se guarda en minúsculas). `""` quita el vínculo sin consultar Knowledge.
+      Formato inválido, borrador, archivado, inexistente o sin permiso en Knowledge → 400
+      `datos_invalidos` con `campos.articulo_kb_id`. Si Knowledge no responde o no puede confirmar el
+      artículo → 503 `conocimiento_no_disponible` y no se guarda nada. Los valores guardados antes de
+      1.1.0 se devuelven tal cual.
     - Estados del problema: registrado -> en_analisis -> causa_identificada -> error_conocido -> resuelto -> cerrado.
       El estado solo cambia con `POST /api/problems/v1/problemas/{id}/estado/`, no con `PATCH`.
     - Fechas en ISO 8601 con zona horaria (UTC).
+    - Autorización normativa: contracts/knowledge/authorization.md (#255), matriz
+      adoptada por Pablo e implementada en PR478, verificada localmente con Accesos
+      real y pendiente de integración/revisión. Requiere
+      rol firmado, scopes existentes, empresa y condiciones del objeto; no acredita
+      despliegue. Validación JWT actual RS256/JWKS de Accesos (PR381/392 integrados).
     - Las rutas usan el prefijo /api/problems/v1, igual que el resto de servicios (el proxy de Vite y el gateway enrutan por /api/<servicio>).
 servers:
   - url: http://localhost:8005
@@ -21,6 +33,8 @@ servers:
 security:
   - bearerAuth: []
 x-identity-errors-status: propuesta-pendiente-revision
+x-authorization-status: adoptada-contribuciones-verificadas-localmente
+x-authorization-policy: ../knowledge/authorization.md
 tags:
   - name: problemas
     description: Problemas y sus incidentes vinculados
@@ -278,14 +292,10 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorConocido' }
-        '400':
-          description: Datos inválidos o `problema_id` inexistente
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+        '400': { $ref: '#/components/responses/ErrorConocidoInvalido' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/SinPermiso' }
-        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
+        '503': { $ref: '#/components/responses/VerificacionNoDisponible' }
   /api/problems/v1/errores-conocidos/{id}/:
     parameters:
       - name: id
@@ -321,10 +331,10 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorConocido' }
-        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '400': { $ref: '#/components/responses/ErrorConocidoInvalido' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/SinPermiso' }
-        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
+        '503': { $ref: '#/components/responses/VerificacionNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
   /health/live:
     get:
@@ -441,6 +451,57 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           example: { codigo: identidad_no_disponible, detalle: 'La verificación de identidad no está disponible.' }
+    ErrorConocidoInvalido:
+      description: |
+        Datos inválidos (en el alta, también `problema_id` inexistente). `articulo_kb_id` da 400 si
+        no es un UUID (p. ej. `KB-128`, llaves, `urn:uuid:` o espacios; no se consulta Knowledge) o
+        si Knowledge responde que el artículo no está publicado, está archivado, no existe o no es
+        accesible, o que no hay permiso para consultarlo.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            formato:
+              value:
+                codigo: datos_invalidos
+                detalle: La solicitud tiene campos inválidos.
+                campos: { articulo_kb_id: Debe ser el UUID de un artículo de KB. }
+            borrador:
+              value:
+                codigo: datos_invalidos
+                detalle: La solicitud tiene campos inválidos.
+                campos: { articulo_kb_id: El artículo de KB no está publicado. }
+            archivado:
+              value:
+                codigo: datos_invalidos
+                detalle: La solicitud tiene campos inválidos.
+                campos: { articulo_kb_id: El artículo de KB está archivado. }
+            no_encontrado:
+              value:
+                codigo: datos_invalidos
+                detalle: La solicitud tiene campos inválidos.
+                campos: { articulo_kb_id: No existe el artículo de KB o no tienes acceso a él. }
+            sin_permiso:
+              value:
+                codigo: datos_invalidos
+                detalle: La solicitud tiene campos inválidos.
+                campos: { articulo_kb_id: No tienes permiso para consultar este artículo de KB. }
+    VerificacionNoDisponible:
+      description: |
+        `identidad_no_disponible`: como en `IdentidadNoDisponible`.
+        `conocimiento_no_disponible`: se envió un `articulo_kb_id` no vacío y Knowledge no pudo
+        confirmarlo (caído, timeout, 5xx, 401, respuesta inesperada o `KB_BASE_URL` sin
+        configurar). No se guarda nada. No revela URL, cabeceras ni tokens.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            identidad:
+              value: { codigo: identidad_no_disponible, detalle: 'La verificación de identidad no está disponible.' }
+            conocimiento:
+              value:
+                codigo: conocimiento_no_disponible
+                detalle: No se pudo verificar el artículo en la Base de Conocimiento. Intenta más tarde.
     NoEncontrado:
       description: Recurso inexistente
       content:
@@ -560,7 +621,7 @@ components:
         descripcion: { type: string }
         causa_raiz: { type: string }
         workaround: { type: string, description: Solución temporal mientras no hay solución definitiva }
-        articulo_kb_id: { type: string, maxLength: 64, description: 'ID del artículo en Knowledge (sin FK); cadena vacía si no hay' }
+        articulo_kb_id: { type: string, maxLength: 64, description: 'UUID en minúsculas de un artículo de Knowledge (sin FK) o cadena vacía si no hay. Los guardados antes de 1.1.0 pueden ser texto libre.' }
         activo: { type: boolean }
         creado_en: { type: string, format: date-time, readOnly: true }
         actualizado_en: { type: string, format: date-time, readOnly: true }
@@ -584,7 +645,7 @@ components:
         descripcion: { type: string, minLength: 1 }
         causa_raiz: { type: string, minLength: 1 }
         workaround: { type: string, minLength: 1 }
-        articulo_kb_id: { type: string, maxLength: 64, default: '' }
+        articulo_kb_id: { type: string, maxLength: 36, pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$', default: '', description: 'UUID de un artículo publicado en Knowledge o cadena vacía. Acepta mayúsculas; se guarda en minúsculas.' }
         activo: { type: boolean, default: true }
       example:
         problema_id: 42
@@ -601,7 +662,7 @@ components:
         descripcion: { type: string, minLength: 1 }
         causa_raiz: { type: string, minLength: 1 }
         workaround: { type: string, minLength: 1 }
-        articulo_kb_id: { type: string, maxLength: 64 }
+        articulo_kb_id: { type: string, maxLength: 36, pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$', description: 'UUID de un artículo publicado en Knowledge; cadena vacía quita el vínculo. Acepta mayúsculas; se guarda en minúsculas.' }
         activo: { type: boolean }
       example:
         articulo_kb_id: 10900000-0000-4000-8000-000000000002

@@ -15,8 +15,12 @@ import json
 from django.core.serializers.json import DjangoJSONEncoder
 from django.utils import timezone
 
+from config.correlation import correlation_id_context
+
 from ..models import OutboxMessage
 from ..models.choices import Destination
+
+_CORRELATION_ID_UNSET = object()
 
 ORIGIN = "events"
 SUBJECT_PREFIX = "events"
@@ -51,9 +55,11 @@ def enqueue(
     payload: dict,
     occurred_at=None,
     version: int = 1,
-    correlation_id=None,
+    correlation_id=_CORRELATION_ID_UNSET,
 ) -> OutboxMessage:
     """Deja un mensaje pendiente. Llamar dentro de la transacción del cambio que lo origina."""
+    if correlation_id is _CORRELATION_ID_UNSET:
+        correlation_id = correlation_id_context.get()
     return OutboxMessage.objects.create(
         message_type=message_type,
         subject=subject,

@@ -23,6 +23,7 @@ from rest_framework import serializers
 from rest_framework.settings import api_settings
 
 from core.errors import Conflict
+from core.knowledge import InvalidArticleId, canonical_article_id
 from core.schemas import BigIntegerIdField, BigIntegerPrimaryKeyField
 from problems import states
 from problems.models import KnownError, Problem, ProblemIncident
@@ -235,7 +236,7 @@ KNOWN_ERROR_SOURCES = {
 
 @extend_schema_serializer(component_name="ErrorConocido")
 class KnownErrorReadSerializer(serializers.ModelSerializer):
-    """Solo lectura; ``articulo_kb_id`` es texto: no se consulta el servicio de Knowledge."""
+    """Solo lectura; ``articulo_kb_id`` puede conservar texto guardado antes de #265."""
 
     id = BigIntegerIdField(read_only=True)
     problema_id = BigIntegerIdField(source="problem_id", read_only=True)
@@ -252,7 +253,7 @@ class KnownErrorReadSerializer(serializers.ModelSerializer):
 
 
 class KnownErrorInputTypes:
-    """Tipos de campos conocidos; conserva extras y referencias locales actuales."""
+    """Tipos de campos conocidos y formato de ``articulo_kb_id``; conserva extras."""
 
     def to_internal_value(self, data):
         if isinstance(data, Mapping):
@@ -266,6 +267,15 @@ class KnownErrorInputTypes:
             if errors:
                 raise serializers.ValidationError(errors)
         return super().to_internal_value(data)
+
+    def validate_articulo_kb_id(self, value):
+        """``""`` quita el vínculo; si no, UUID del artículo en minúsculas (sin consultar KB)."""
+        if value == "":
+            return value
+        try:
+            return canonical_article_id(value)
+        except InvalidArticleId:
+            raise serializers.ValidationError("Debe ser el UUID de un artículo de KB.") from None
 
 
 @extend_schema_serializer(component_name="ErrorConocidoCrear")

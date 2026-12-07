@@ -66,19 +66,33 @@ def inventory(documents):
     for doc in documents:
         if doc and doc.get("kind") in {
             "DaemonSet",
-            "Job",
-            "CronJob",
             "Pod",
             "ReplicaSet",
             "ReplicationController",
         }:
             raise ValueError("Tipo de workload no soportado; ampliar inventario")
-        if not doc or doc.get("kind") not in {"Deployment", "StatefulSet"}:
+        if not doc or doc.get("kind") not in {
+            "Deployment",
+            "StatefulSet",
+            "Job",
+            "CronJob",
+        }:
             continue
-        spec = doc["spec"]["template"]["spec"]
+        if "spec" not in doc:
+            raise ValueError("Documento sin spec")
+        if doc["kind"] == "CronJob":
+            spec = doc["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        else:
+            spec = doc["spec"]["template"]["spec"]
         if "resources" in spec:
             raise ValueError("Recursos a nivel pod no soportados")
         replicas = doc["spec"].get("replicas", 1)
+        if doc["kind"] == "Job":
+            replicas = doc["spec"].get("parallelism", 1)
+            if doc["spec"].get("completions") is not None:
+                replicas = min(replicas, doc["spec"]["completions"])
+        elif doc["kind"] == "CronJob":
+            replicas = 0 if doc["spec"].get("suspend") else 1
         if not isinstance(replicas, int) or replicas < 0:
             raise ValueError("Réplicas inválidas")
         row = {"name": doc["metadata"]["name"], "pods": replicas, "surge": 0}
@@ -130,7 +144,59 @@ def capacity(budget, allocatable, reserved):
     return min(bounds)
 
 
-def render(helm, environment):
+def storage(documents):
+    """PVC de instalación nueva; no confunde capacidad solicitada con disco usado."""
+    claims = []
+    for doc in documents:
+        if not doc:
+            continue
+        if doc["kind"] == "PersistentVolumeClaim":
+            claims.append((doc, 1))
+        elif doc["kind"] == "StatefulSet":
+            claims.extend(
+                (c, doc["spec"].get("replicas", 1))
+                for c in doc["spec"].get("volumeClaimTemplates", [])
+            )
+    return {
+        "persistentvolumeclaims": sum(n for _, n in claims),
+        "requests.storage": sum(
+            quantity(c["spec"]["resources"]["requests"]["storage"], "memory") * n
+            for c, n in claims
+        ),
+    }
+
+
+def quota_checks(documents, demand):
+    checks = []
+    for doc in documents:
+        if not doc or doc["kind"] != "ResourceQuota":
+            continue
+        if doc["spec"].get("scopes") or doc["spec"].get("scopeSelector"):
+            raise ValueError("Cuota con scope no soportado")
+        for source_key, hard in doc["spec"]["hard"].items():
+            key = {"cpu": "requests.cpu", "memory": "requests.memory"}.get(
+                source_key, source_key
+            )
+            if key not in demand:
+                continue
+            limit = (
+                quantity(hard, "cpu" if key.endswith("cpu") else "memory")
+                if key not in {"pods", "persistentvolumeclaims"}
+                else Decimal(hard)
+            )
+            checks.append(
+                {
+                    "quota": doc["metadata"]["name"],
+                    "resource": source_key,
+                    "demand": demand[key],
+                    "hard": limit,
+                    "fits": demand[key] <= limit,
+                }
+            )
+    return checks
+
+
+def render(helm, environment, values=None, namespace=None):
     chart = Path(__file__).resolve().parents[1] / "helm" / "stack"
     # Sintético solo para render offline; jamás afirmar que existe en GHCR.
     args = [
@@ -139,16 +205,15 @@ def render(helm, environment):
         "hc94",
         str(chart),
         "-n",
-        "testing",
+        namespace or ("testing" if environment == "testing" else "empresa-ci"),
         "-f",
         str(chart / f"values-{environment}.yaml"),
-        "--set",
-        "global.imageTag=" + "0" * 40,
-        "--set",
-        "secrets.create=false",
     ]
-    if environment != "testing":
-        args[args.index("testing")] = "empresa-ci"
+    if values:
+        args.extend(["-f", str(values)])
+    args.extend(
+        ["--set", "global.imageTag=" + "0" * 40, "--set", "secrets.create=false"]
+    )
     result = subprocess.run(args, capture_output=True, text=True, check=False)
     if result.returncode:
         raise ValueError("Helm no pudo renderizar (salida privada omitida)")
@@ -159,6 +224,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--helm", default="helm")
     parser.add_argument(
+        "--values", help="Overrides públicos; nunca fuentes con credenciales"
+    )
+    parser.add_argument("--namespace", help="Namespace del render offline")
+    parser.add_argument(
         "--environment", choices=["dev", "testing", "production"], default="testing"
     )
     parser.add_argument("--allocatable-cpu")
@@ -166,12 +235,17 @@ def main():
     parser.add_argument("--reserved-cpu")
     parser.add_argument("--reserved-memory")
     args = parser.parse_args()
-    rows = inventory(render(args.helm, args.environment))
+    documents = render(args.helm, args.environment, args.values, args.namespace)
+    rows = inventory(documents)
     result = {
         "environment": args.environment,
         "workloads": rows,
         "steady": totals(rows),
         "rollout_envelope": totals(rows, True),
+        "storage": storage(documents),
+        "quota_checks_rollout": quota_checks(
+            documents, totals(rows, True) | storage(documents)
+        ),
     }
     supplied = [
         args.allocatable_cpu,

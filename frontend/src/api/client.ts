@@ -5,9 +5,9 @@
 import {
   getAccessToken,
   getRefreshToken,
+  getSessionVersion,
   refreshSession,
-  setAccessToken,
-  setRefreshToken,
+  applyRefreshedSession,
 } from './access'
 
 export const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -86,22 +86,23 @@ async function handleAuthError(): Promise<boolean> {
     return refreshingPromise
   }
 
+  const refresco = getRefreshToken()
+  const version = getSessionVersion()
+  if (!refresco) {
+    applyRefreshedSession(null)
+    return false
+  }
   refreshingPromise = (async () => {
     try {
-      const refresco = getRefreshToken()
-      if (!refresco) {
-        setAccessToken(null)
-        setRefreshToken(null)
-        return false
-      }
       const refreshed = await refreshSession(refresco)
-      setAccessToken(refreshed.acceso)
-      setRefreshToken(refreshed.refresco)
+      // No restaurar una sesión cerrada o reemplazada mientras esperaba la red.
+      if (getSessionVersion() !== version || getRefreshToken() !== refresco) return false
+      applyRefreshedSession(refreshed)
       return true
     } catch {
       // Si el refresco falla, limpia ambos tokens para que la UI fuerce el login.
-      setAccessToken(null)
-      setRefreshToken(null)
+      if (getSessionVersion() === version && getRefreshToken() === refresco)
+        applyRefreshedSession(null)
       return false
     } finally {
       refreshingPromise = null
@@ -233,6 +234,7 @@ async function request<T>(
   body: unknown,
   init?: ClientRequestInit,
 ): Promise<T> {
+  const sessionVersion = getSessionVersion()
   const { _retry, ...fetchInit } = init ?? {}
   const conCuerpo = body !== undefined
   const response = await ejecutar(path, {
@@ -248,9 +250,14 @@ async function request<T>(
   })
 
   if (!response.ok) {
-    if (response.status === 401 && shouldRefreshToken(path) && !_retry) {
+    if (
+      response.status === 401 &&
+      shouldRefreshToken(path) &&
+      !_retry &&
+      getSessionVersion() === sessionVersion
+    ) {
       const refreshed = await handleAuthError()
-      if (refreshed) {
+      if (refreshed && getSessionVersion() === sessionVersion) {
         // Reintenta una sola vez; la cabecera se arma de nuevo con el token renovado.
         return request<T>(method, path, body, { ...init, _retry: true })
       }

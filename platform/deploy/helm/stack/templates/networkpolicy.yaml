@@ -1,7 +1,13 @@
 {{- if .Values.networkPolicy.enabled }}
+{{- $public := list }}
+{{- $services := include "stack.services" . | fromYaml }}
+{{- range $name, $svc := $services }}
+{{- if and $svc.enabled $svc.ingress.path }}
+{{- $public = append $public $name }}
+{{- end }}
+{{- end }}
 ---
-# Aísla el namespace de la empresa: solo entran pods del mismo namespace, el ingress y los
-# namespaces listados. Ningún otro stack puede llegar a estos pods.
+# Mantener este nombre permite sustituir la política anterior sin dejar permisos antiguos.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -10,16 +16,106 @@ metadata:
     {{- include "stack.labels" (dict "root" $ "name" "network-policy" "component" "security") | nindent 4 }}
 spec:
   podSelector: {}
-  policyTypes: [Ingress]
+  policyTypes: [Ingress, Egress]
   ingress:
     - from:
         - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+    - to:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressControllerNamespace }}
-        {{- range .Values.networkPolicy.allowFromNamespaces }}
-        - namespaceSelector:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.dns.namespace | quote }}
+          podSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ . }}
+              {{- required "dns.podLabels obligatorio" .Values.networkPolicy.dns.podLabels | toYaml | nindent 14 }}
+        {{- range .Values.networkPolicy.dns.ipBlocks }}
+        - ipBlock: {cidr: {{ . | quote }}}
         {{- end }}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    {{- range .Values.networkPolicy.egressExceptions }}
+    - to:
+        {{- required "egressExceptions.to obligatorio" .to | toYaml | nindent 8 }}
+      ports:
+        {{- required "egressExceptions.ports obligatorio" .ports | toYaml | nindent 8 }}
+    {{- end }}
+{{- if .Values.networkPolicy.allowFromNamespaces }}
+{{- fail "allowFromNamespaces ya no admite permisos amplios: usa ingressExceptions" }}
+{{- end }}
+{{- if and .Values.networkPolicy.ingressController.enabled (gt (len $public) 0) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-controller
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          {{- range $name := keys $services | sortAlpha }}
+          {{- $svc := get $services $name }}
+          {{- if and $svc.enabled $svc.ingress.path }}
+          - {{ $name | quote }}
+          {{- end }}
+          {{- end }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressController.namespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- required "ingressController.podLabels obligatorio" .Values.networkPolicy.ingressController.podLabels | toYaml | nindent 14 }}
+      ports:
+        {{- range $name := keys $services | sortAlpha }}
+        {{- $svc := get $services $name }}
+        {{- if and $svc.enabled $svc.ingress.path }}
+        - {protocol: TCP, port: {{ int $svc.port }}}
+        {{- end }}
+        {{- end }}
+{{- end }}
+{{- if .Values.networkPolicy.ingressController.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-cert-manager-http01-solver
+spec:
+  podSelector:
+    matchLabels:
+      acme.cert-manager.io/http01-solver: "true"
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressController.namespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- required "ingressController.podLabels obligatorio" .Values.networkPolicy.ingressController.podLabels | toYaml | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 8089}
+{{- end }}
+{{- range $index, $rule := .Values.networkPolicy.ingressExceptions }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-exception-{{ $index }}
+spec:
+  podSelector:
+    {{- required "ingressExceptions.podSelector obligatorio" $rule.podSelector | toYaml | nindent 4 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- required "ingressExceptions.from obligatorio" $rule.from | toYaml | nindent 8 }}
+      ports:
+        {{- required "ingressExceptions.ports obligatorio" $rule.ports | toYaml | nindent 8 }}
+{{- end }}
 {{- end }}

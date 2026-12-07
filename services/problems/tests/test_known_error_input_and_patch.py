@@ -1,4 +1,4 @@
-"""Complemento de #292: tipos contractuales, referencia literal y PATCH seguro."""
+"""Complemento de #292: tipos contractuales, referencia a KB y PATCH seguro."""
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
@@ -57,8 +57,8 @@ def test_known_boolean_field_rejects_other_json_types(api, value, method):
     assert entry.is_active and KnownError.objects.count() == 1
 
 
-@pytest.mark.parametrize("reference", ["", " KB/Á-1 ", " " * 64])
-def test_literal_external_reference_and_real_booleans_round_trip(api, reference):
+@pytest.mark.parametrize("reference", ["", "10900000-0000-4000-8000-000000000002"])
+def test_kb_reference_and_real_booleans_round_trip(api, knowledge, reference):
     body = payload(ProblemFactory()) | {
         "articulo_kb_id": reference,
         "activo": False,

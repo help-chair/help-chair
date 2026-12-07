@@ -1,5 +1,6 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { SesionProblemas } from './permissions'
 import { ProblemsPage } from './ProblemsPage'
 import type {
   CambioEstado,
@@ -10,6 +11,18 @@ import type {
   ProblemaCrear,
   ProblemaIncidente,
 } from './types'
+
+const ADMIN: SesionProblemas = {
+  id: 'usr-admin',
+  rol: 'administrador',
+  permisos: [
+    'tickets:ver',
+    'tickets:atender',
+    'tickets:escalar',
+    'empresa:configurar',
+    'usuarios:administrar',
+  ],
+}
 
 // Fixture de prueba: los casos del diseño, con la forma de contracts/problems/openapi.yaml.
 
@@ -275,6 +288,12 @@ function servicioFalso(opciones: { fallar?: (llamada: Llamada) => Response | nul
       porId.set(nuevo.id, nuevo)
       return json(nuevo, 201)
     }
+    const patch = /^\/api\/problems\/v1\/problemas\/(\d+)\/$/.exec(llamada.url)
+    if (llamada.method === 'PATCH' && patch) {
+      const actualizado = { ...porId.get(Number(patch[1]))!, ...(llamada.body as object) }
+      porId.set(actualizado.id, actualizado)
+      return json(actualizado)
+    }
     const estado = RUTA_ESTADO.exec(llamada.url)
     if (llamada.method === 'POST' && estado) {
       const cambio = llamada.body as CambioEstado
@@ -324,7 +343,7 @@ afterEach(() => {
 
 async function renderPage() {
   const user = userEvent.setup()
-  render(<ProblemsPage cargarDatos={cargarAlInstante} />)
+  render(<ProblemsPage usuario={ADMIN} cargarDatos={cargarAlInstante} />)
   await screen.findByRole('table', { name: 'Problemas registrados' })
   return user
 }
@@ -557,12 +576,214 @@ describe('ProblemsPage', () => {
       .fn()
       .mockRejectedValueOnce(new Error('sin conexión'))
       .mockImplementation(cargarAlInstante)
-    render(<ProblemsPage cargarDatos={cargar} />)
+    render(<ProblemsPage usuario={ADMIN} cargarDatos={cargar} />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'No se pudieron cargar los problemas.',
     )
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByRole('table', { name: 'Problemas registrados' })).toBeInTheDocument()
+  })
+
+  it('muestra tarjetas en móvil/tablet (< 1024 px) en lugar de la tabla', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+
+    render(<ProblemsPage usuario={ADMIN} cargarDatos={cargarAlInstante} />)
+
+    expect(await screen.findByRole('list', { name: 'Problemas registrados' })).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Problemas registrados' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ver análisis de PRB-015' })).toBeInTheDocument()
+
+    vi.unstubAllGlobals()
+  })
+})
+
+const SCOPES_AGENTE: SesionProblemas['permisos'] = [
+  'tickets:ver',
+  'tickets:atender',
+  'tickets:escalar',
+]
+async function renderRol(rol: SesionProblemas['rol'], id = 'usr-002', permisos = SCOPES_AGENTE) {
+  const usuario = { id, rol, permisos }
+  const user = userEvent.setup()
+  const vista = render(<ProblemsPage usuario={usuario} cargarDatos={cargarAlInstante} />)
+  await screen.findByRole('table', { name: 'Problemas registrados' })
+  return { user, vista, usuario }
+}
+
+describe('autorización de Problemas #255', () => {
+  it.each(['salir', 'cambiar autorización'])(
+    '%s durante el alta de error conocido impide continuar con el POST de estado',
+    async (cambio) => {
+      const { llamadas } = servicioFalso()
+      const responder = vi.mocked(globalThis.fetch).getMockImplementation()!
+      let liberar!: () => void
+      const pendiente = new Promise<void>((resolve) => {
+        liberar = resolve
+      })
+      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        const respuesta = await responder(input, init)
+        if (String(input) === `${BASE}/errores-conocidos/` && init?.method === 'POST') {
+          await pendiente
+        }
+        return respuesta
+      })
+      const { user, vista, usuario } = await renderRol('agente_n2', 'usr-003')
+      await abrirDetalle(user, 'PRB-012')
+      await user.click(screen.getByRole('button', { name: 'Publicar error conocido' }))
+      const dialogo = screen.getByRole('dialog')
+      await user.type(within(dialogo).getByLabelText(/Solución temporal/), 'Reintentar después.')
+      await user.click(within(dialogo).getByRole('button', { name: 'Publicar error conocido' }))
+      await waitFor(() => expect(llamadas).toHaveLength(1))
+      if (cambio === 'salir') vista.unmount()
+      else
+        vista.rerender(
+          <ProblemsPage
+            key="autorizacion-nueva"
+            usuario={{ ...usuario, rol: 'agente_n1' }}
+            cargarDatos={cargarAlInstante}
+          />,
+        )
+      await act(async () => {
+        liberar()
+        await pendiente
+      })
+      expect(llamadas.map(({ url }) => url)).toEqual([`${BASE}/errores-conocidos/`])
+    },
+  )
+
+  it('N1 crea manual sin asignación ni causa y puede vincular sin acciones técnicas', async () => {
+    const { llamadas } = servicioFalso()
+    const { user } = await renderRol('agente_n1')
+    await user.click(screen.getByRole('button', { name: 'Registrar problema' }))
+    const dialogo = screen.getByRole('dialog')
+    expect(within(dialogo).queryByLabelText(/Asignar a/)).not.toBeInTheDocument()
+    expect(within(dialogo).queryByLabelText(/Causa raíz/)).not.toBeInTheDocument()
+    await user.type(within(dialogo).getByLabelText(/Título/), 'Problema manual')
+    await user.type(within(dialogo).getByLabelText(/Descripción/), 'Falla recurrente')
+    await user.click(within(dialogo).getByRole('button', { name: 'Registrar problema' }))
+    await avisoDice('Problema PRB-017 registrado')
+    expect(llamadas[0].body).toEqual({
+      titulo: 'Problema manual',
+      descripcion: 'Falla recurrente',
+      prioridad: 'media',
+      origen: 'manual',
+    })
+    await abrirDetalle(user, 'PRB-016')
+    expect(screen.getByRole('button', { name: 'Vincular incidencia' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Registrar causa raíz' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Desvincular/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tomar problema' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Responsable/)).not.toBeInTheDocument()
+  })
+
+  it('N2 solo gestiona problemas propios y toma uno libre con PATCH exclusivo', async () => {
+    const { llamadas } = servicioFalso()
+    const { user } = await renderRol('agente_n2')
+    await abrirDetalle(user, 'PRB-015')
+    expect(screen.queryByRole('button', { name: 'Marcar como resuelto' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Vincular incidencia' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Tomar problema' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Volver a Problemas' }))
+    await abrirDetalle(user, 'PRB-013')
+    expect(screen.queryByRole('button', { name: 'Iniciar análisis' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Tomar problema' }))
+    await avisoDice('Asignación actualizada en PRB-013.')
+    expect(llamadas.at(-1)).toEqual({
+      method: 'PATCH',
+      url: `${BASE}/problemas/13/`,
+      body: { asignado_a_id: 'usr-002' },
+    })
+    expect(screen.getByRole('button', { name: 'Iniciar análisis' })).toBeEnabled()
+    expect(screen.queryByLabelText(/Responsable/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Volver a Problemas' }))
+    await abrirDetalle(user, 'PRB-016')
+    expect(screen.getByRole('button', { name: 'Registrar causa raíz' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Desvincular TCK-1044' })).toBeEnabled()
+  })
+
+  it('N2 crea sin asignar o para sí mismo, sin selector de otros usuarios', async () => {
+    const { llamadas } = servicioFalso()
+    const { user } = await renderRol('agente_n2')
+    await user.click(screen.getByRole('button', { name: 'Registrar problema' }))
+    const dialogo = screen.getByRole('dialog')
+    const asignacion = within(dialogo).getByLabelText('Asignar a')
+    expect(within(asignacion).getAllByRole('option')).toHaveLength(2)
+    await user.selectOptions(asignacion, 'usr-002')
+    await user.type(within(dialogo).getByLabelText(/Título/), 'Problema propio')
+    await user.type(within(dialogo).getByLabelText(/Descripción/), 'Investigar')
+    await user.click(within(dialogo).getByRole('button', { name: 'Registrar problema' }))
+    await avisoDice('Problema PRB-017 registrado')
+    expect(llamadas[0].body).toMatchObject({ asignado_a_id: 'usr-002' })
+  })
+
+  it('admin con configurar puede reasignar y vaciar el responsable sin scope atender', async () => {
+    const { llamadas } = servicioFalso()
+    const { user } = await renderRol('administrador', 'admin', [
+      'tickets:ver',
+      'empresa:configurar',
+    ])
+    expect(screen.queryByRole('button', { name: 'Registrar problema' })).not.toBeInTheDocument()
+    await abrirDetalle(user, 'PRB-016')
+    expect(screen.queryByRole('button', { name: 'Registrar causa raíz' })).not.toBeInTheDocument()
+    const campo = screen.getByLabelText('Responsable (ID de usuario)')
+    await user.clear(campo)
+    await user.type(campo, 'otro-id')
+    await user.click(screen.getByRole('button', { name: 'Guardar asignación' }))
+    await avisoDice('Asignación actualizada')
+    expect(llamadas.at(-1)?.body).toEqual({ asignado_a_id: 'otro-id' })
+    await user.clear(screen.getByLabelText('Responsable (ID de usuario)'))
+    await user.click(screen.getByRole('button', { name: 'Guardar asignación' }))
+    await waitFor(() => expect(llamadas.at(-1)?.body).toEqual({ asignado_a_id: '' }))
+  })
+
+  it('admin sin configurar gestiona pero no reasigna', async () => {
+    const { user } = await renderRol('administrador')
+    await abrirDetalle(user, 'PRB-016')
+    expect(screen.getByRole('button', { name: 'Registrar causa raíz' })).toBeEnabled()
+    expect(screen.queryByLabelText(/Responsable/)).not.toBeInTheDocument()
+  })
+
+  it.each(['usuario_final', 'agente_n1', 'agente_n2', 'administrador'] as const)(
+    '%s sin atender no tiene acciones técnicas',
+    async (rol) => {
+      const { user } = await renderRol(rol, 'usr-002', ['tickets:ver'])
+      expect(screen.queryByRole('button', { name: 'Registrar problema' })).not.toBeInTheDocument()
+      await abrirDetalle(user, 'PRB-016')
+      expect(screen.queryByRole('button', { name: 'Registrar causa raíz' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Vincular incidencia' })).not.toBeInTheDocument()
+    },
+  )
+
+  it('usuario final con scopes de agente no obtiene acciones de agente', async () => {
+    const { user } = await renderRol('usuario_final')
+    expect(screen.queryByRole('button', { name: 'Registrar problema' })).not.toBeInTheDocument()
+    await abrirDetalle(user, 'PRB-016')
+    expect(screen.queryByRole('button', { name: 'Registrar causa raíz' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Vincular incidencia' })).not.toBeInTheDocument()
+  })
+
+  it('revocar permisos con modal abierto oculta formulario e impide escritura', async () => {
+    const { llamadas } = servicioFalso()
+    const { user, vista, usuario } = await renderRol('agente_n2')
+    await abrirDetalle(user, 'PRB-016')
+    await user.click(screen.getByRole('button', { name: 'Registrar causa raíz' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    vista.rerender(
+      <ProblemsPage
+        usuario={{ ...usuario, permisos: ['tickets:ver'] }}
+        cargarDatos={cargarAlInstante}
+      />,
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(llamadas).toHaveLength(0)
   })
 })

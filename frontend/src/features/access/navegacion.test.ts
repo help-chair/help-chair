@@ -11,7 +11,7 @@ const PERMISOS: Record<RolId, Permiso[]> = {
     'usuarios:administrar',
   ],
   agente_n2: ['tickets:ver', 'tickets:atender', 'tickets:escalar'],
-  agente_n1: ['tickets:ver', 'tickets:atender'],
+  agente_n1: ['tickets:ver', 'tickets:atender', 'tickets:escalar'],
   usuario_final: ['tickets:ver'],
 }
 
@@ -41,11 +41,11 @@ describe('navegación según rol', () => {
     expect(secciones).toEqual(['dashboard', 'requests', 'knowledge'])
   })
 
-  it('el agente N1 atiende tickets pero no administra accesos ni problemas', () => {
+  it('el agente N1 atiende tickets pero entra a problemas sin administrar accesos', () => {
     const secciones = seccionesVisibles(permisosDe('agente_n1'))
     expect(secciones).toContain('incidents')
     expect(secciones).toContain('events')
-    expect(secciones).not.toContain('problems')
+    expect(secciones).toContain('problems')
     expect(secciones).not.toContain('access')
     expect(secciones).not.toContain('settings')
   })

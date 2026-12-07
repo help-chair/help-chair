@@ -3,7 +3,8 @@ info:
   title: Help Chair - Accesos (autenticación, usuarios y roles)
   version: 1.0.0
   description: |
-    Contrato v1 (congelado al cierre de la Fase 2, 22-nov-2026). Dueño: Equipo 2 (Accesos).
+    Contrato v1. Interfaz congelada al cierre de la Fase 2 (22-nov-2026); el estado de
+    implementación de más abajo está al 27-nov-2026. Dueño: Equipo 2 (Accesos).
     Consumidores: Equipo 6 (Frontend, Service Desk), Equipo 7 (Plataforma, aprovisionador)
     y el resto de servicios del stack, que validan el JWT con la clave pública.
 
@@ -16,36 +17,47 @@ info:
     - El estado del onboarding (`onboarding_completed`) vive en el perfil del administrador (D-25).
 
     **Token de sesión (JWT).** Claims: `sub` (id de usuario), `empresa` (subdominio), `rol`,
-    `permisos`, `iat`, `exp`, `iss`. En la v0 se firma con HS256, con la clave del stack. La firma
-    asimétrica RS256 y la clave pública de `/api/access/v1/.well-known/jwks.json`, con la que los
-    demás servicios validarán el token sin llamar a Accesos, llegan en la Fase 3.
+    `permisos`, `iat`, `exp`, `iss`. SimpleJWT añade además `token_type` (`access` o
+    `refresh`) y `jti`; no son parte del acuerdo, pero viajan en el token.
+
+    **Se firma con RS256 desde la Fase 3** (D-29 en `docs/DECISIONS.md`, ya resuelta).
+    La clave pública se publica como JWK en `/api/access/v1/.well-known/jwks.json`,
+    con un `kid` que es la huella RFC 7638 de la propia clave, y los tokens lo llevan
+    en la cabecera. Los demás servicios validan el token con esa ruta, sin llamar a
+    Accesos y sin recibir ninguna clave por configuración.
+
+    **Accesos ya no firma con HS256.** Un servicio que caiga a HS256 porque le falta
+    una clave estaría validando con una llave que no es la de Accesos, y aceptaría
+    tokens que este servicio nunca emitió. La guía para integrarse, con el ejemplo de
+    SimpleJWT y los errores comunes, está en `services/access/docs/validar-el-token.md`.
 
     **Eventos de seguridad.** Cada intento de autenticación publica un evento hacia Eventos por el
     broker (`login_exitoso`, `login_fallido`, `cuenta_bloqueada`, `usuario_invitado`, `rol_cambiado`),
     con el sobre común de `contracts/messages/`. No forman parte de esta API REST.
 
-    **Estado de implementación (v1, cierre de la Fase 2).** Responden todas las rutas salvo
-    `/.well-known/jwks.json`, que depende del cambio de HS256 a RS256 previsto para la Fase 3
-    (ver D-29 en `docs/DECISIONS.md`). Pedir esa ruta devuelve 404.
+    **Estado de implementación (27-nov-2026).** Las dieciséis operaciones de este
+    contrato responden, `/.well-known/jwks.json` incluida.
+    `services/access/tools/reconcilia_contrato.py` compara el esquema que genera el
+    código contra este archivo y falla si se separan, así que la lista de operaciones y
+    los códigos de respuesta de aquí abajo están al día por construcción.
 
-    De los eventos de seguridad están emitiéndose `access.login.exitoso`, `access.login.fallido` y
-    `access.cuenta.bloqueada`, por el patrón *outbox*: se escriben en la base junto con el cambio que
-    los provoca y un publicador posterior los manda al broker. `usuario_invitado` y `rol_cambiado`
-    siguen pendientes. La invitación crea la cuenta en estado `invitado` pero todavía **no envía el
-    correo**; el enlace de activación se entrega por `/internal/v1/bootstrap-admin` o a mano.
+    El bloqueo por intentos fallidos **sí está**: pasados los intentos que fija
+    `INTENTOS_ANTES_DE_BLOQUEAR`, el login responde 423 y la cuenta queda bloqueada
+    hasta que un administrador la libera con `POST /usuarios/{id}/desbloquear`. No es
+    bloqueo por tiempo: no se desbloquea sola.
 
-    | Ruta | Estado |
-    |---|---|
-    | `POST /login` · `POST /refresh` | implementadas |
-    | `POST /logout` | Fase 2 (necesita lista de tokens revocados) |
-    | `GET`/`POST /usuarios`, `/usuarios/{id}`, `/usuarios/{id}/desbloquear` | Fase 2 |
-    | `GET /roles` · `GET`/`POST /departamentos` | Fase 2 |
-    | `POST /activate` · `POST /internal/v1/bootstrap-admin` | Fase 3 |
-    | `GET /me` · `PATCH /me/onboarding` | Fase 3 |
-    | `GET /.well-known/jwks.json` | Fase 3 (llega con la firma RS256) |
+    De los eventos de seguridad se emiten `access.login.exitoso`, `access.login.fallido` y
+    `access.cuenta.bloqueada`, por el patrón *outbox*: se escriben en la base junto con
+    el cambio que los provoca y un publicador aparte (`manage.py publicar_eventos`,
+    #172) los manda al broker. El subject es el tipo del evento tal cual, así que un
+    consumidor se suscribe a `access.>`, y el `id` del sobre viaja también en la
+    cabecera `Nats-Msg-Id` para deduplicar. `usuario_invitado` y `rol_cambiado` siguen
+    pendientes.
 
-    Los límites de uso (429) y el bloqueo automático por intentos fallidos también entran en la Fase 2:
-    el modelo ya guarda el contador, pero el login todavía no lo consulta.
+    **Lo que falta.** La invitación crea la cuenta en estado `invitado` pero todavía
+    **no envía el correo**; mientras tanto el enlace de activación se entrega por
+    `/internal/v1/bootstrap-admin` o a mano. Los límites de uso (429) están declarados
+    en este contrato pero el servicio todavía no los aplica.
 servers:
   - url: https://{subdominio}.help-chair.com
     description: Stack de una empresa
@@ -561,6 +573,7 @@ components:
         - tickets:ver
         - tickets:atender
         - tickets:escalar
+        - tickets:resolver
         - empresa:configurar
         - usuarios:administrar
     Rol:

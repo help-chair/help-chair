@@ -122,7 +122,7 @@ def validate(document):
                         valid(schema, schema["default"]), "Invalid parameter default"
                     )
     require(
-        operations == 11, "Expected nine business operations and two health operations"
+        operations == 13, "Expected eleven business operations and two health operations"
     )
     return expanded, count, operations
 

@@ -68,6 +68,7 @@ spec:
             httpGet:
               path: {{ $svc.probes.startup.path }}
               port: http
+              httpHeaders: [{name: Host, value: {{ $svc.probes.host | default "localhost" | quote }}}]
             periodSeconds: {{ $svc.probes.startup.periodSeconds }}
             failureThreshold: {{ $svc.probes.startup.failureThreshold }}
             timeoutSeconds: {{ $svc.probes.startup.timeoutSeconds }}
@@ -75,6 +76,7 @@ spec:
             httpGet:
               path: {{ $svc.probes.liveness.path }}
               port: http
+              httpHeaders: [{name: Host, value: {{ $svc.probes.host | default "localhost" | quote }}}]
             periodSeconds: {{ $svc.probes.liveness.periodSeconds }}
             failureThreshold: {{ $svc.probes.liveness.failureThreshold }}
             timeoutSeconds: {{ $svc.probes.liveness.timeoutSeconds }}
@@ -82,6 +84,7 @@ spec:
             httpGet:
               path: {{ $svc.probes.readiness.path }}
               port: http
+              httpHeaders: [{name: Host, value: {{ $svc.probes.host | default "localhost" | quote }}}]
             periodSeconds: {{ $svc.probes.readiness.periodSeconds }}
             failureThreshold: {{ $svc.probes.readiness.failureThreshold }}
             timeoutSeconds: {{ $svc.probes.readiness.timeoutSeconds }}

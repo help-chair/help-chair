@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import PublicSite from './PublicSite'
 
@@ -22,9 +22,42 @@ describe('Página principal', () => {
     expect(screen.getByRole('heading', { name: /todo tu service desk/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /cuatro pasos/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /estudiantes del cetI/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Qué hacemos' })).toHaveAttribute(
+    const encabezado = screen.getByRole('navigation', { name: 'Secciones' })
+    expect(within(encabezado).getByRole('link', { name: 'Qué hacemos' })).toHaveAttribute(
       'href',
       '#que-hacemos',
+    )
+  })
+
+  it('el pie de página lleva a las secciones, al registro y a la entrada', () => {
+    render(<PublicSite path="/" />)
+
+    const pie = screen.getByRole('contentinfo')
+    expect(
+      within(within(pie).getByRole('navigation', { name: 'Conoce Help Chair' })).getByRole('link', {
+        name: 'Cómo funciona',
+      }),
+    ).toHaveAttribute('href', '#como-funciona')
+    const empresa = within(pie).getByRole('navigation', { name: 'Tu empresa' })
+    expect(within(empresa).getByRole('link', { name: 'Registrar mi empresa' })).toHaveAttribute(
+      'href',
+      '/registro',
+    )
+    expect(within(pie).getByRole('heading', { name: 'Módulos ITIL v4' })).toBeInTheDocument()
+    expect(within(pie).getByText('Base de Conocimiento')).toBeInTheDocument()
+    expect(within(pie).getByRole('link', { name: 'Volver arriba' })).toHaveAttribute(
+      'href',
+      '#inicio',
+    )
+  })
+
+  it('fuera de la landing, el pie de página regresa a las secciones de la página principal', () => {
+    render(<PublicSite path="/entrar" />)
+
+    const pie = screen.getByRole('contentinfo')
+    expect(within(pie).getByRole('link', { name: 'Qué hacemos' })).toHaveAttribute(
+      'href',
+      '/#que-hacemos',
     )
   })
 

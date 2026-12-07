@@ -3,9 +3,7 @@
 set -euo pipefail
 NS="${SMOKE_NAMESPACE:?define SMOKE_NAMESPACE}"
 PORT="${SMOKE_LOCAL_PORT:-18001}"
-for d in events events-worker events-publisher; do
-  kubectl -n "$NS" rollout status "deploy/$d" --timeout=180s
-done
+kubectl -n "$NS" wait --for=condition=Available deployment --all --timeout=180s
 kubectl -n "$NS" port-forward svc/events "$PORT:8001" >/tmp/events-pf.log 2>&1 &
 PF=$!
 trap 'kill $PF 2>/dev/null || true' EXIT

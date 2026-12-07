@@ -3,7 +3,7 @@ from django.db.models import Q
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import serializers, status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -34,6 +34,8 @@ from ..serializers import (
     EventUpdateSerializer,
 )
 from ..services import register_event, update_event
+from ..services.sources import API_KEY_HEADER, source_for_api_key
+from .common import LOCATION_HEADER, created_location
 
 ALLOWED_ORDERING = (
     "created_at",
@@ -47,13 +49,51 @@ ALLOWED_ORDERING = (
 )
 
 
+def _api_key_source(request):
+    """Fuente dueña de la cabecera X-API-Key, o None si la petición no la trae."""
+    api_key = request.headers.get(API_KEY_HEADER)
+    if api_key is None:
+        return None
+    if request.auth is not None:
+        raise AuthenticationFailed(
+            "Usa el JWT o la clave de API, no ambos.", code="ambiguous_credentials"
+        )
+    source = source_for_api_key(api_key.strip())
+    if source is None:
+        raise AuthenticationFailed(
+            "La clave de API no es válida o su fuente está inactiva.", code="invalid_api_key"
+        )
+    return source
+
+
+def _check_event_source(data, key_source):
+    """Asigna la fuente de la clave y evita que una fuente con clave se use sin ella."""
+    named = data.get("source")
+    if key_source is None:
+        if named is not None and named.api_key_hash:
+            raise ValidationError(
+                {"source_name": "Esta fuente solo acepta eventos con su clave de API (X-API-Key)."}
+            )
+        return
+    errors = {}
+    if data["origin"] != EventOrigin.SYSTEM:
+        errors["origin"] = "Con clave de API el origen debe ser SYSTEM."
+    if named is not None and named.pk != key_source.pk:
+        errors["source_name"] = "No coincide con la fuente de la clave de API."
+    if errors:
+        raise ValidationError(errors)
+    data["source"] = key_source
+
+
 class EventListCreateView(APIView):
     authentication_classes = [OptionalEventsJWTAuthentication]
 
     @extend_schema(
         operation_id="listEvents",
         responses={
-            200: EventPageSerializer,
+            200: OpenApiResponse(
+                response=EventPageSerializer, description="Página de eventos que cumplen el filtro"
+            ),
             422: OpenApiResponse(response=ErrorSerializer, description="Datos inválidos"),
         },
         parameters=[
@@ -155,19 +195,39 @@ class EventListCreateView(APIView):
             "Registra un evento nuevo o deduplica si ya existe uno abierto con la misma "
             "huella (`fingerprint`) o `ingestion_key`. Si aplica la regla 1 (evento de "
             "sistema, informativo y sin acción requerida), el evento se cierra "
-            "automáticamente pasando a estado `CLOSED`."
+            "automáticamente pasando a estado `CLOSED`.\n\n"
+            "Ingesta por webhook: un sistema registrado en `/sources` (tipo `WEBHOOK` o "
+            "`SERVICE`) envía su clave en la cabecera `X-API-Key`. El evento queda con esa "
+            "fuente, debe tener `origin=SYSTEM` y, si trae `source_name`, debe coincidir. Una "
+            "fuente con clave no se acepta por `source_name` sin su clave. No se combinan JWT y "
+            "clave en la misma petición. Sin la cabecera, el registro funciona como antes."
         ),
         request={"application/json": EventCreateSerializer},
+        parameters=[LOCATION_HEADER],
         responses={
-            201: EventReadSerializer,
-            200: EventReadSerializer,
-            401: OpenApiResponse(response=ErrorSerializer, description="JWT inválido"),
+            201: OpenApiResponse(response=EventReadSerializer, description="Evento registrado"),
+            200: OpenApiResponse(
+                response=EventReadSerializer,
+                description=(
+                    "Evento deduplicado: se devuelve el evento abierto con la misma huella o "
+                    "`ingestion_key`, con su contador de ocurrencias actualizado"
+                ),
+            ),
+            401: OpenApiResponse(
+                response=ErrorSerializer,
+                description=(
+                    "JWT inválido, clave de API inválida o de una fuente inactiva, o JWT y clave "
+                    "en la misma petición"
+                ),
+            ),
             422: OpenApiResponse(response=ErrorSerializer, description="Datos inválidos"),
         },
     )
     def post(self, request):
+        key_source = _api_key_source(request)
         serializer = EventCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        _check_event_source(serializer.validated_data, key_source)
 
         token = request.auth
         reporter_ref = None
@@ -186,7 +246,7 @@ class EventListCreateView(APIView):
             return Response(
                 data,
                 status=status.HTTP_201_CREATED,
-                headers={"Location": f"/api/v1/events/{event.id}"},
+                headers={"Location": created_location(request, "event-detail", id=event.id)},
             )
         return Response(data, status=status.HTTP_200_OK)
 
@@ -205,7 +265,10 @@ class EventDetailView(MethodScopedJWTMixin, APIView):
     @extend_schema(
         operation_id="getEvent",
         responses={
-            200: EventDetailSerializer,
+            200: OpenApiResponse(
+                response=EventDetailSerializer,
+                description="Detalle del evento con su servicio y sus envíos a otros servicios",
+            ),
             404: OpenApiResponse(response=ErrorSerializer, description="Evento no encontrado"),
         },
     )
@@ -226,7 +289,7 @@ class EventDetailView(MethodScopedJWTMixin, APIView):
         ),
         request={"application/json": EventUpdateSerializer},
         responses={
-            200: EventReadSerializer,
+            200: OpenApiResponse(response=EventReadSerializer, description="Evento actualizado"),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
             403: OpenApiResponse(
                 response=ErrorSerializer, description="Permiso tickets:atender requerido"

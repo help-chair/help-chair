@@ -1,0 +1,77 @@
+// Job parametrizado de alta, separado del despliegue de la empresa demo.
+pipeline {
+  agent any
+  options {
+    skipDefaultCheckout(true)
+    disableConcurrentBuilds()
+    timeout(time: 30, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '15'))
+  }
+  parameters {
+    string(name: 'EMPRESA', defaultValue: '', description: 'ID de negocio verificado')
+    string(name: 'SUBDOMINIO', defaultValue: '', description: 'Subdominio reservado')
+    string(name: 'REQUEST_ID', defaultValue: '', description: 'UUID de la solicitud; conservar en reintentos')
+    choice(name: 'AMBIENTE', choices: ['testing', 'production'], description: 'Ambiente destino')
+    string(name: 'BASE_DOMAIN', defaultValue: '', description: 'Dominio del ambiente')
+    string(name: 'KUBE_CONTEXT', defaultValue: '', description: 'Contexto explícito autorizado')
+    string(name: 'IMAGE_TAG', defaultValue: '', description: 'SHA completo ya publicado')
+    string(name: 'TENANT_VALUES', defaultValue: '', description: 'Ruta de valores públicos en el agente')
+    booleanParam(name: 'ALTA_VERIFICADA', defaultValue: false, description: 'Solicitud/correo/cupo/subdominio comprobados por el operador autorizado')
+    booleanParam(name: 'RETRY', defaultValue: false, description: 'Reintento revisado de la misma solicitud/configuración')
+    booleanParam(name: 'INITIALIZE_ADMIN', defaultValue: false, description: 'Invitar al administrador desde las credenciales privadas del registro y SMTP')
+  }
+  stages {
+    stage('Checkout') { steps { checkout scm } }
+    stage('Validar') {
+      steps {
+        sh 'set +x; set -eu; uv --version; command -v make >/dev/null; helm version --short; kubectl version --client; openssl version'
+        sh 'make tenant-provision-check'
+      }
+    }
+    stage('Aprovisionar') {
+      steps {
+        script {
+          def provision = {
+            // Direct runner preserves exit 2 (ready with delivery pending), unlike Make.
+            def result = sh(script: 'set +x; uv run --no-project --quiet --python 3.12 --with pyyaml==6.0.2 python platform/deploy/cluster/tenant_provision.py', returnStatus: true)
+            if (result == 2) {
+              unstable('Infraestructura lista; notificación al directorio pendiente de confirmación.')
+            } else if (result != 0) {
+              error('Aprovisionamiento fallido; consultar estado durable sin volcar secretos.')
+            }
+          }
+          def withDirectory = {
+            if (env.DIRECTORY_NOTIFY_URL?.trim()) {
+              withCredentials([file(credentialsId: 'directory-provisioner-token', variable: 'DIRECTORY_NOTIFY_TOKEN_FILE')]) {
+                provision()
+              }
+            } else {
+              provision()
+            }
+          }
+          withEnv([
+            "EMPRESA=${params.EMPRESA}", "SUBDOMINIO=${params.SUBDOMINIO}",
+            "REQUEST_ID=${params.REQUEST_ID}", "AMBIENTE=${params.AMBIENTE}",
+            "BASE_DOMAIN=${params.BASE_DOMAIN}", "KUBE_CONTEXT=${params.KUBE_CONTEXT}",
+            "IMAGE_TAG=${params.IMAGE_TAG}", "TENANT_VALUES=${params.TENANT_VALUES}",
+            "ALTA_VERIFICADA=${params.ALTA_VERIFICADA ? '1' : '0'}", "RETRY=${params.RETRY ? '1' : '0'}",
+            'ALLOW_LOCAL_NOTIFY=0', "INITIALIZE_ADMIN=${params.INITIALIZE_ADMIN ? '1' : '0'}"
+          ]) {
+            withCredentials([file(credentialsId: 'kubeconfig-provisioner', variable: 'KUBECONFIG')]) {
+              if (params.INITIALIZE_ADMIN) {
+                withCredentials([
+                  file(credentialsId: 'tenant-admin-request', variable: 'ADMIN_REQUEST_FILE'),
+                  file(credentialsId: 'tenant-admin-smtp', variable: 'ADMIN_SMTP_FILE')
+                ]) {
+                  withDirectory()
+                }
+              } else {
+                withDirectory()
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

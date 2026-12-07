@@ -26,7 +26,10 @@ class EventNotificationListView(APIView):
         operation_id="listEventNotifications",
         description="Lista solo las notificaciones cuyo recipient_ref coincide con el sub del JWT.",
         responses={
-            200: EventNotificationPageSerializer,
+            200: OpenApiResponse(
+                response=EventNotificationPageSerializer,
+                description="Página de notificaciones del usuario, de la más reciente a la primera",
+            ),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
         },
     )
@@ -50,7 +53,9 @@ class EventNotificationDetailView(APIView):
         ),
         request=EventNotificationReadSerializer,
         responses={
-            200: EventNotificationSerializer,
+            200: OpenApiResponse(
+                response=EventNotificationSerializer, description="Notificación actualizada"
+            ),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
             404: OpenApiResponse(
                 response=ErrorSerializer, description="Notificación no encontrada"

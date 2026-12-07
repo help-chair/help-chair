@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from articles.models import Article
+from core.audit import record_write
 from core.errors import UNAVAILABLE_DETAIL, Conflict
 from core.identity import AccessAuthentication, Identity
 from core.schemas import INVALID_DATA, NOT_FOUND, UNAVAILABLE, ErrorSerializer
@@ -144,4 +145,5 @@ class UsageView(APIView):
                     "La interacción ya tiene otro contenido.", error_code="interaccion_en_conflicto"
                 )
             body = UsageRead(record).data
+            record_write(request, self.operation, record.pk)
         return Response(body, status=201 if created else 200)

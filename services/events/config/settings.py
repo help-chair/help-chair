@@ -15,6 +15,24 @@ environ.Env.read_env(BASE_DIR / ".env")
 SERVICE_NAME = env("SERVICE_NAME", default="events")
 DEBUG = env.bool("DEBUG", default=False)
 
+
+def validate_production_hosts(debug, allowed_hosts):
+    if not debug and (not allowed_hosts or "*" in allowed_hosts):
+        raise ImproperlyConfigured(
+            "ALLOWED_HOSTS debe contener hosts explícitos cuando DEBUG=False."
+        )
+
+
+def validate_occurrence_retention(retention_days, default_window_days):
+    """La retención de ocurrencias (0 = sin límite) debe cubrir la ventana de recurrencia."""
+    if retention_days < 0:
+        raise ImproperlyConfigured("EVENT_OCCURRENCE_RETENTION_DAYS no puede ser negativo.")
+    if retention_days and default_window_days > retention_days:
+        raise ImproperlyConfigured(
+            "EVENT_WINDOW_DAYS_DEFAULT no puede ser mayor que EVENT_OCCURRENCE_RETENTION_DAYS."
+        )
+
+
 SECRET_KEY = env("SECRET_KEY", default="")
 if not SECRET_KEY:
     if DEBUG or "pytest" in sys.modules:
@@ -24,6 +42,14 @@ if not SECRET_KEY:
 
 # El gateway de Plataforma es quien filtra el dominio; en K8s las sondas usan la IP del pod.
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["*"])
+if "pytest" not in sys.modules:
+    validate_production_hosts(DEBUG, ALLOWED_HOSTS)
+
+DATA_UPLOAD_MAX_MEMORY_SIZE = env.int("DATA_UPLOAD_MAX_MEMORY_SIZE", default=262144)
+EVENT_PAYLOAD_MAX_BYTES = env.int("EVENT_PAYLOAD_MAX_BYTES", default=65536)
+EVENT_MESSAGE_MAX_LENGTH = env.int("EVENT_MESSAGE_MAX_LENGTH", default=10000)
+if min(DATA_UPLOAD_MAX_MEMORY_SIZE, EVENT_PAYLOAD_MAX_BYTES, EVENT_MESSAGE_MAX_LENGTH) <= 0:
+    raise ImproperlyConfigured("Los límites de tamaño de Events deben ser mayores que cero.")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -39,6 +65,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.correlation_middleware.CorrelationIdMiddleware",
+    "config.middleware.APIErrorResponseMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -123,15 +151,19 @@ SIMPLE_JWT = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Help-Chair Events Service API (Contrato v1.1)",
+    "TITLE": "Help-Chair Events Service API (Contrato v1.3)",
     "DESCRIPTION": (
-        "API de Eventos v1.1 para registro, consulta, clasificación, asignación y configuración "
-        "del catálogo de servicios y la matriz de prioridad. Las operaciones de gestión requieren "
-        "JWT Bearer de Accesos y el permiso funcional correspondiente. Las lecturas de "
-        "configuración requieren un JWT de cualquier rol y su escritura el permiso "
-        "empresa:configurar. El registro de eventos permite acceso anónimo o JWT opcional."
+        "API de Eventos v1.3 para registro, consulta, clasificación, asignación y configuración "
+        "del catálogo de servicios, la matriz de prioridad, las políticas de SLA y de "
+        "recurrencia y las fuentes de eventos. Las operaciones de gestión requieren JWT Bearer "
+        "de Accesos y el permiso funcional correspondiente. Las lecturas de configuración "
+        "requieren un JWT de cualquier rol y su escritura el permiso empresa:configurar. El "
+        "registro de eventos permite acceso anónimo, JWT opcional o la clave de API de una "
+        "fuente en la cabecera X-API-Key.\n\n"
+        "Política de versiones: dentro de v1 solo se agregan rutas, campos opcionales o valores "
+        "nuevos; ningún cambio es incompatible. Un cambio incompatible requiere una v2."
     ),
-    "VERSION": "1.1.0",
+    "VERSION": "1.3.0",
     "SERVERS": [
         {"url": "/api/events/v1", "description": "API Gateway (externo)"},
         {"url": "/api/v1", "description": "Servicio directo (interno)"},
@@ -171,6 +203,10 @@ EVENT_RECURRENCE_DEFAULT = {
     "threshold_count": env.int("EVENT_THRESHOLD_DEFAULT", default=3),
     "window_days": env.int("EVENT_WINDOW_DAYS_DEFAULT", default=7),
 }
+EVENT_OCCURRENCE_RETENTION_DAYS = env.int("EVENT_OCCURRENCE_RETENTION_DAYS", default=90)
+validate_occurrence_retention(
+    EVENT_OCCURRENCE_RETENTION_DAYS, EVENT_RECURRENCE_DEFAULT["window_days"]
+)
 # --- Publicación al broker (outbox + NATS JetStream, docs/outbox.md) ---
 # Vacío = los mensajes se acumulan en outbox_message y `publish_outbox` falla avisando.
 BROKER_URL = env("BROKER_URL", default="")

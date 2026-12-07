@@ -15,6 +15,9 @@ if [[ -z "${KUBECONFIG:-}" ]]; then
 fi
 [[ "$DRY_RUN" == "1" ]] && exit 0
 need "${KUBECTL}"
+if grep -q "127.0.0.1" "${KUBECONFIG}"; then
+  log "Tu kubeconfig usa 127.0.0.1: abre el túnel SSH ahora para completar la verificación."
+fi
 log "Esperando al nodo (hasta 5 minutos)"
 for _ in $(seq 1 60); do
   if "${KUBECTL}" get nodes 2>/dev/null | grep -q " Ready"; then

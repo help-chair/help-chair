@@ -86,6 +86,7 @@ Prueba: `tests/test_deduplication_concurrency.py` (8 y 24 peticiones simultánea
 | `EVENT_FUZZY_TYPES` | `WARNING,INFORMATION` | Tipos donde aplica la etapa 2 |
 | `EVENT_MASK_SHORT_NUMBERS` | `false` | Enmascara también números cortos |
 | `EVENT_RECURRENCE_DEFAULT` | `3` en `7` días | N y T cuando no hay `RecurrencePolicy` |
+| `EVENT_OCCURRENCE_RETENTION_DAYS` | `90` | Días que se conservan las ocurrencias (`0` = sin límite); T no puede ser mayor |
 
 ## 6. Límites y decisiones
 
@@ -93,43 +94,49 @@ Prueba: `tests/test_deduplication_concurrency.py` (8 y 24 peticiones simultánea
   coincidir con los nuevos (se crea uno nuevo una vez). Hazlo con el sistema vacío o cierra los abiertos.
 - La etapa 2 no puede protegerse con una restricción de BD: dos erratas simultáneas pueden
   crear dos eventos (se consideran eventos distintos; nunca se pierde información).
-- Cada llegada escribe una fila en `event_occurrence`. Conviene retención y, con TimescaleDB,
-  convertirla en *hypertable* (ver abajo) cuando el volumen lo justifique.
+- Cada llegada escribe una fila en `event_occurrence`. En PostgreSQL es *hypertable* con
+  retención (ver abajo), así que la tabla no crece sin límite.
 - Fuera de alcance: expirar eventos abiertos sin actividad (decisión del equipo).
 
-### Opcional · *hypertable* (probar primero en TimescaleDB real)
+### *Hypertable* y retención de `event_occurrence`
 
-`create_hypertable` exige que toda llave única incluya la columna de tiempo, así que la llave
-primaria pasa a `(id, occurred_at)`. Va en una migración **aparte**, solo para PostgreSQL:
+La migración `0013_event_occurrence_hypertable` (solo PostgreSQL; en SQLite no hace nada)
+reconstruye la tabla con `CREATE TABLE ... WITH (timescaledb.hypertable)`:
 
-```python
-from django.db import migrations
+- Chunks de 7 días por `occurred_at`, sin compresión. TimescaleDB exige que la llave primaria
+  incluya la columna de partición, así que en la base pasa a `(id, occurred_at)`; el modelo de
+  Django no cambia.
+- `similar_event_count` filtra por `occurred_at`, así que solo recorre los chunks de la ventana T
+  (lo comprueba `tests/test_occurrence_hypertable.py` con `EXPLAIN`).
+- **Sin llave foránea hacia `event` en la base.** Al crear cada chunk, TimescaleDB le copia la
+  llave foránea y para eso bloquea `event`; con registros simultáneos eso terminaba en *deadlock*
+  en `tests/test_deduplication_concurrency.py`. Django sigue aplicando `on_delete=PROTECT`.
+- **Retención:** `EVENT_OCCURRENCE_RETENTION_DAYS` (90 días; `0` = sin límite). TimescaleDB borra
+  una vez al día los chunks completos que la superan, y al aplicar la migración borra de
+  inmediato lo que ya la supere. Se cambia con `manage.py set_occurrence_retention`.
+- **T no puede superar la retención:** el servicio no arranca si `EVENT_WINDOW_DAYS_DEFAULT` es
+  mayor, la API de políticas de recurrencia responde `422` y el comando se niega si una política
+  activa la supera.
+- **Idempotencia por `ingestion_key`:** el registro busca la clave en las ocurrencias y en
+  `event.payload._ingestion_key`, donde queda la última clave recibida por cada evento. Si una
+  fuente reenvía una clave más antigua cuya ocurrencia ya se borró, el reenvío se registra como
+  una llegada nueva.
+- **Rollback:** `uv run python manage.py migrate events 0012` vuelve a la tabla normal, con llave
+  primaria `id` y la llave foránea; las ocurrencias que la retención borró no regresan.
 
-
-def to_hypertable(apps, schema_editor):
-    if schema_editor.connection.vendor != "postgresql":
-        return
-    schema_editor.execute("ALTER TABLE event_occurrence DROP CONSTRAINT event_occurrence_pkey")
-    schema_editor.execute("ALTER TABLE event_occurrence ADD PRIMARY KEY (id, occurred_at)")
-    schema_editor.execute(
-        "SELECT create_hypertable('event_occurrence', 'occurred_at', "
-        "chunk_time_interval => INTERVAL '7 days', if_not_exists => TRUE, migrate_data => TRUE)"
-    )
-
-
-class Migration(migrations.Migration):
-    dependencies = [("events", "<la migración que crea event_occurrence>")]
-    operations = [migrations.RunPython(to_hypertable, migrations.RunPython.noop)]
-```
+Detalle, efectos al desplegar y verificación en la base:
+[Ocurrencias en TimescaleDB y retención](../README.md#ocurrencias-en-timescaledb-y-retención).
 
 ## 7. Cómo probarlo
 
 ```bash
 cd services/events
 uv run pytest tests/test_similarity.py tests/test_fingerprint.py tests/test_deduplication.py -q
-# Concurrencia (PostgreSQL / TimescaleDB del compose):
-DATABASE_URL=postgres://events:events@localhost:5441/events \
+# Concurrencia, hypertable y retención (PostgreSQL / TimescaleDB del compose):
+DATABASE_URL=postgres://events:events@127.0.0.1:5441/events \
   uv run pytest tests/test_deduplication_concurrency.py -q
+DATABASE_URL=postgres://events:events@127.0.0.1:5441/events \
+  uv run pytest --no-cov tests/test_occurrence_hypertable.py tests/test_occurrence_retention.py
 ```
 
 ---
@@ -145,4 +152,10 @@ volatile data (UUIDs, timestamps, IPs, hex ids, durations/sizes, long numbers) i
 a typo and contains no digits). **Window T** (from the recurrence policy) bounds
 `similar_event_count`, the `n_eventos_similares` used by rules 3 and 7. **Concurrency:** row lock
 plus the partial unique constraint `uq_event_open_fingerprint`, with the `IntegrityError` race
-handled in a savepoint; covered by a threaded test on PostgreSQL.
+handled in a savepoint; covered by a threaded test on PostgreSQL. **Storage:** on PostgreSQL,
+`event_occurrence` is a TimescaleDB hypertable (migration `0013`: 7-day chunks on `occurred_at`,
+primary key `(id, occurred_at)`, no foreign key to `event` to avoid deadlocks when chunks are
+created) with retention set by `EVENT_OCCURRENCE_RETENTION_DAYS` (90 days, `0` = unlimited) and
+`manage.py set_occurrence_retention`; window T cannot exceed it. `ingestion_key` idempotency only
+reaches retained occurrences plus each event's latest key. Rollback:
+`manage.py migrate events 0012`.

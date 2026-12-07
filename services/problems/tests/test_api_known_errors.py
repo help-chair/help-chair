@@ -13,6 +13,7 @@ from tests.factories import KnownErrorFactory, ProblemFactory
 pytestmark = pytest.mark.django_db
 
 LIST_URL = "/api/problems/v1/errores-conocidos/"
+ARTICLE = "10900000-0000-4000-8000-000000000002"
 
 
 def detail_url(pk):
@@ -182,17 +183,18 @@ def test_create_with_required_fields_applies_defaults(api, contract, payload, pr
     assert list(problem.known_errors.all()) == [known_error]
 
 
-def test_create_with_optional_fields(api, payload):
-    payload |= {"articulo_kb_id": "KB-128", "activo": False}
+def test_create_with_optional_fields(api, payload, knowledge):
+    payload |= {"articulo_kb_id": ARTICLE, "activo": False}
     body = api.post(LIST_URL, payload, format="json").json()
-    assert (body["articulo_kb_id"], body["activo"]) == ("KB-128", False)
+    assert (body["articulo_kb_id"], body["activo"]) == (ARTICLE, False)
 
 
-def test_kb_article_id_is_stored_as_text_without_checking_knowledge(api, payload):
+def test_free_text_kb_article_id_is_rejected_without_checking_knowledge(api, payload, knowledge):
     payload["articulo_kb_id"] = "cualquier texto 123"
     response = api.post(LIST_URL, payload, format="json")
-    assert response.status_code == 201
-    assert response.json()["articulo_kb_id"] == "cualquier texto 123"
+    assert response.status_code == 400
+    assert response.json()["campos"] == {"articulo_kb_id": "Debe ser el UUID de un artículo de KB."}
+    assert knowledge.calls == [] and not KnownError.objects.exists()
 
 
 def test_create_ignores_read_only_fields(api, payload):
@@ -279,16 +281,16 @@ def test_retrieve_missing_known_error_is_404(api, pk):
 # --- Partial update ------------------------------------------------------------------------------
 
 
-def test_patch_updates_only_the_sent_fields(api):
+def test_patch_updates_only_the_sent_fields(api, knowledge):
     known_error = KnownErrorFactory()
-    payload = {"articulo_kb_id": "KB-128", "activo": False}
+    payload = {"articulo_kb_id": ARTICLE, "activo": False}
     response = api.patch(detail_url(known_error.pk), payload, format="json")
     assert response.status_code == 200
     body = response.json()
-    assert (body["articulo_kb_id"], body["activo"]) == ("KB-128", False)
+    assert (body["articulo_kb_id"], body["activo"]) == (ARTICLE, False)
     assert body["titulo"] == known_error.title
     known_error.refresh_from_db()
-    assert (known_error.kb_article_id, known_error.is_active) == ("KB-128", False)
+    assert (known_error.kb_article_id, known_error.is_active) == (ARTICLE, False)
 
 
 def test_patch_every_editable_field(api):

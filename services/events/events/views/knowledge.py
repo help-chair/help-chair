@@ -26,7 +26,10 @@ class EventKbSurveyView(APIView):
         ),
         request={"application/json": KbSurveyAnswerSerializer},
         responses={
-            200: EventReadSerializer,
+            200: OpenApiResponse(
+                response=EventReadSerializer,
+                description="Encuesta registrada: el evento cerrado o de vuelta en clasificación",
+            ),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
             403: OpenApiResponse(
                 response=ErrorSerializer, description="Solo quien reportó el evento responde"

@@ -9,7 +9,6 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from openapi_schema_validator import OAS30ReadValidator, oas30_format_checker
 from rest_framework.test import APIClient
 
-from articles.access import ARTICLE_SCOPES
 from core import jwks
 from core.permissions import OPERATION_PERMISSIONS
 
@@ -22,9 +21,11 @@ def article_url(pk) -> str:
 
 
 @pytest.fixture
-def api(signed_client, article_test_policy):
-    """CRUD positivo con JWT real y asociación explícita exclusiva de pruebas."""
-    return signed_client()
+def api(signed_client):
+    """CRUD positivo con JWT real y la política productiva adoptada."""
+    return signed_client(
+        {"rol": "administrador", "permisos": ["tickets:ver", "tickets:atender", "tickets:escalar"]}
+    )
 
 
 @pytest.fixture(scope="session")
@@ -97,13 +98,7 @@ def signed_client(settings, monkeypatch, api_private_key):
 
 
 @pytest.fixture
-def article_test_policy(monkeypatch):
-    # Asociación de ensayo, nunca política adoptada ni nueva capacidad de Accesos.
-    for operation, permission in (
-        ("articles.list", "tickets:ver"),
-        ("articles.retrieve", "tickets:ver"),
-        ("articles.create", "tickets:atender"),
-        ("articles.update", "tickets:atender"),
-    ):
-        monkeypatch.setitem(OPERATION_PERMISSIONS, operation, frozenset({permission}))
-        monkeypatch.setitem(ARTICLE_SCOPES, operation, frozenset({"soporte"}))
+def article_test_policy():
+    """Comprueba que los ensayos utilizan la matriz productiva, sin sustituirla."""
+    assert len(OPERATION_PERMISSIONS) == 10  # Nueve de v1.0.0 + articles.metrics (#266).
+    assert all(isinstance(value, frozenset) and value for value in OPERATION_PERMISSIONS.values())

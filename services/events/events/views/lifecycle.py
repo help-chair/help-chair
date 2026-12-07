@@ -30,7 +30,13 @@ class EventTransitionsView(MethodScopedJWTMixin, APIView):
 
     @extend_schema(
         operation_id="listAllowedTransitions",
-        responses={200: AllowedTransitionsSerializer, 404: NOT_FOUND},
+        responses={
+            200: OpenApiResponse(
+                response=AllowedTransitionsSerializer,
+                description="Estado actual del evento y los estados a los que puede pasar",
+            ),
+            404: NOT_FOUND,
+        },
     )
     def get(self, request, id):
         event = get_object_or_404(Event, id=id)
@@ -40,7 +46,9 @@ class EventTransitionsView(MethodScopedJWTMixin, APIView):
         operation_id="transitionEvent",
         request={"application/json": EventTransitionSerializer},
         responses={
-            200: EventReadSerializer,
+            200: OpenApiResponse(
+                response=EventReadSerializer, description="Evento en su nuevo estado"
+            ),
             401: OpenApiResponse(response=ErrorSerializer, description="JWT ausente o inválido"),
             403: OpenApiResponse(
                 response=ErrorSerializer, description="Permiso tickets:atender requerido"
@@ -103,7 +111,13 @@ class EventHistoryView(APIView):
             OpenApiParameter("limit", {"type": "integer", "minimum": 1, "maximum": 200}),
             OpenApiParameter("offset", {"type": "integer", "minimum": 0}),
         ],
-        responses={200: EventHistoryPageSerializer, 404: NOT_FOUND},
+        responses={
+            200: OpenApiResponse(
+                response=EventHistoryPageSerializer,
+                description="Página del historial del evento, del cambio más reciente al primero",
+            ),
+            404: NOT_FOUND,
+        },
     )
     def get(self, request, id):
         event = get_object_or_404(Event, id=id)

@@ -1,8 +1,24 @@
 # Contrato de KB — v1 (#277) sobre #112 / #134
 
+## Matriz adoptada de autorización — #255
+
+La [política normativa única de Problems y KB](authorization.md) es la matriz
+adoptada por Pablo. Combina rol firmado, scopes existentes, empresa, audiencia,
+estado y propiedad; no crea scopes KB. Su implementación se entrega en una serie
+de PR, sin afirmar activación o despliegue por esta contribución documental.
+PR315/381/392 ya están integrados; la comprobación actual usa RS256/JWKS.
+Las referencias posteriores a matriz pendiente, HS256 y PR315 abierto documentan
+el corte histórico de cada aporte. Esta sección y la política enlazada prevalecen
+para autorización; los estados de implementación del YAML mantienen la evidencia
+previa. Las contribuciones verificadas localmente y su orden de integración se
+registran al final de la política; no equivalen al OK de todos los consumidores
+ni al estado desplegado de un entorno.
+
 ## Contrato v1 — #277
 
-- `info.version` es **1.0.0**, igual que `SPECTACULAR_SETTINGS["VERSION"]` del servicio.
+- `info.version` es **1.1.0**, igual que `SPECTACULAR_SETTINGS["VERSION"]` del servicio.
+  1.1.0 solo añade las dos rutas de métricas de #266 (`/metricas/resumen/` y
+  `/metricas/articulos/`); las operaciones de 1.0.0 no cambian.
 - Rutas, métodos, campos, enums, códigos de respuesta y cabeceras coinciden con el
   esquema runtime exportado (`OPENAPI_OUTPUT=/tmp/knowledge.yaml uv run python
   scripts/export_schema.py`); los nombres de los schemas pueden diferir. La única
@@ -75,7 +91,7 @@ criterios de #112 sin presentar decisiones pendientes como acuerdos.
   todavía abierto al elaborar el borrador. No duplica ni modifica su esquema.
 - Archivo: `contracts/knowledge/openapi.yaml`; esta carpeta contiene
   también los verificadores en `contracts/knowledge/scripts/`.
-- OpenAPI 3.0.3, versión 1.0.0 (#277). El v1 de la ruta coincide con la versión del
+- OpenAPI 3.0.3, versión 1.1.0 (1.0.0 de #277 más métricas de #266). El v1 de la ruta coincide con la versión del
   contrato; no acredita despliegue ni aceptación de consumidores.
 - Las ocho operaciones de negocio están implementadas con acceso cerrado sin matriz
   de permisos; las dos de salud existen en código. `x-implementation-status`
@@ -195,8 +211,9 @@ de 503/timeout y no activa automáticamente auto-respuesta.
 
 No hay tokens/JWT de muestra ni valores de configuración secretos. El contrato y
 sus verificadores no requieren SECRET_KEY, DATABASE_URL, `.env`, Django ni una BD.
-No leen ni vuelcan el entorno del servicio. Configuración de #111: entorno real
-del proceso, secretos fuera de Git, sin defaults secretos ni `.env` automático.
+No leen ni vuelcan el entorno del servicio. Configuración vigente: `.env` privado
+admitido, secretos fuera de Git, imágenes, logs y evidencia, sin defaults secretos
+ni valores de runtime de ejemplo.
 
 ## Verificación reproducible
 

@@ -29,6 +29,14 @@ class EventsJWTAuthenticationScheme(OpenApiAuthenticationExtension):
         return {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}
 
 
+class OptionalEventsJWTAuthenticationScheme(OpenApiAuthenticationExtension):
+    target_class = "events.authentication.OptionalEventsJWTAuthentication"
+    name = "optionalBearerAuth"
+
+    def get_security_definition(self, auto_schema):
+        return {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}
+
+
 @lru_cache(maxsize=4)
 def _token_backend(algorithm, public_key, jwks_url, issuer):
     return TokenBackend(

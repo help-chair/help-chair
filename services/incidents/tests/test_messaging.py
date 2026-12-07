@@ -747,3 +747,43 @@ def test_handle_invokes_consume_method(monkeypatch, settings):
     assert call_kwargs["batch_size"] == 20
     assert call_kwargs["timeout"] == 5
     assert call_kwargs["stop_event"] is not None
+
+
+def test_publish_command_loop_survives_broker_outage(monkeypatch, settings):
+    settings.BROKER_URL = "nats://broker:4222"
+    attempts = []
+
+    class Offline:
+        def __enter__(self):
+            attempts.append(1)
+            raise BrokerUnavailable("offline")
+
+        def __exit__(self, *_args):
+            return None
+
+    class StopAfterTwo:
+        def __init__(self):
+            self.turns = 0
+
+        def is_set(self):
+            return self.turns >= 2
+
+        def set(self):
+            self.turns = 2
+
+        def wait(self, _interval):
+            self.turns += 1
+
+    module = "incidents.management.commands.publish_incident_observed"
+    monkeypatch.setattr(f"{module}.JetStreamPublisher", lambda _url: Offline())
+    monkeypatch.setattr(f"{module}.threading.Event", StopAfterTwo)
+    monkeypatch.setattr(f"{module}.signal.signal", lambda *_args: None)
+
+    call_command("publish_incident_observed", "--loop", "5")
+    assert len(attempts) == 2
+
+
+def test_publish_command_rejects_negative_loop(settings):
+    settings.BROKER_URL = "nats://broker:4222"
+    with pytest.raises(CommandError, match="--loop"):
+        call_command("publish_incident_observed", "--loop", "-1")

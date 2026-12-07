@@ -1,6 +1,7 @@
 import json
 
 from django.conf import settings
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from ..models import (
@@ -14,14 +15,32 @@ from ..models import (
     Priority,
     Urgency,
 )
-from ..models.choices import ClosureCode, Destination
+from ..models.choices import ClosureCode, Destination, EventState, RoutingStatus
 from .common import nullable_text
 from .knowledge import EventKbResponseSerializer
+
+OCCURRENCE_COUNT_HELP = (
+    "Llegadas acumuladas de este evento: la primera más cada repetición deduplicada. El número "
+    "de eventos similares dentro de la ventana T (n_eventos_similares de las reglas 3 y 7) es "
+    "interno del motor de reglas y no se expone."
+)
 
 
 def _routings(instance):
     """Envíos del evento, del más antiguo al más reciente. Usa el prefetch si existe."""
     return sorted(instance.routings.all(), key=lambda r: (r.created_at, r.pk))
+
+
+class RoutingEntrySerializer(serializers.Serializer):
+    """Envío del evento a otro servicio, del más antiguo al más reciente."""
+
+    destination = serializers.ChoiceField(choices=Destination.choices)
+    rule_code = serializers.CharField(max_length=20)
+    status = serializers.ChoiceField(choices=RoutingStatus.choices)
+    remote_id = serializers.CharField(max_length=64, allow_null=True)
+    attempts = serializers.IntegerField(min_value=0)
+    last_error = serializers.CharField(allow_null=True)
+    sent_at = serializers.DateTimeField(allow_null=True)
 
 
 def _routing_entry(r):
@@ -84,6 +103,10 @@ class EventCreateSerializer(serializers.Serializer):
         source="source",
         required=False,
         allow_null=True,
+        help_text=(
+            "Nombre de una fuente activa de /sources. Una fuente con clave de API solo se acepta "
+            "con su cabecera X-API-Key; con la cabecera puede omitirse."
+        ),
     )
     impact = serializers.ChoiceField(choices=Impact.choices, required=False)
     urgency = serializers.ChoiceField(choices=Urgency.choices, required=False)
@@ -126,8 +149,11 @@ class EventReadSerializer(serializers.ModelSerializer):
         choices=ClosureCode.choices, read_only=True, allow_null=True, required=False
     )
     state_reason = serializers.CharField(read_only=True, allow_null=True, required=False)
+    state = serializers.ChoiceField(choices=EventState.choices, read_only=True)
     fingerprint = serializers.CharField(min_length=64, max_length=64, read_only=True)
-    occurrence_count = serializers.IntegerField(min_value=1, read_only=True)
+    occurrence_count = serializers.IntegerField(
+        min_value=1, read_only=True, help_text=OCCURRENCE_COUNT_HELP
+    )
     kb_response = EventKbResponseSerializer(read_only=True, required=False)
 
     class Meta:
@@ -198,6 +224,9 @@ class EventListItemSerializer(serializers.ModelSerializer):
     priority = serializers.ChoiceField(
         choices=Priority.choices, read_only=True, allow_null=True, required=False
     )
+    occurrence_count = serializers.IntegerField(
+        min_value=1, read_only=True, help_text=OCCURRENCE_COUNT_HELP
+    )
 
     class Meta:
         model = Event
@@ -237,14 +266,17 @@ class EventPageSerializer(serializers.Serializer):
 
 class EventDetailSerializer(EventReadSerializer):
     service = BusinessServiceSerializer(required=False)
-    routing = serializers.ListField(child=serializers.DictField(), read_only=True, required=False)
+    routing = serializers.SerializerMethodField()
 
     class Meta(EventReadSerializer.Meta):
         fields = [*EventReadSerializer.Meta.fields, "service", "routing"]
 
+    @extend_schema_field(RoutingEntrySerializer(many=True))
+    def get_routing(self, instance):
+        return [_routing_entry(r) for r in _routings(instance)]
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data["routing"] = [_routing_entry(r) for r in _routings(instance)]
         if instance.service is None:
             data.pop("service", None)
         return data

@@ -141,6 +141,13 @@ class EventSource(AuditModel):
 
     class Meta:
         db_table = "event_source"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["api_key_hash"],
+                condition=~models.Q(api_key_hash=""),
+                name="uq_event_source_api_key_hash",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.name

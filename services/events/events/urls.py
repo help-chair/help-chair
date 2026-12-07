@@ -9,6 +9,9 @@ from .views import (
     EventListCreateView,
     EventNotificationDetailView,
     EventNotificationListView,
+    EventSourceDetailView,
+    EventSourceListCreateView,
+    EventSourceRotateKeyView,
     EventTransitionsView,
     PriorityMatrixCellView,
     PriorityMatrixView,
@@ -52,5 +55,12 @@ urlpatterns = [
         "recurrence-policies/<int:id>",
         RecurrencePolicyDetailView.as_view(),
         name="recurrence-policy-detail",
+    ),
+    path("sources", EventSourceListCreateView.as_view(), name="source-list"),
+    path("sources/<int:id>", EventSourceDetailView.as_view(), name="source-detail"),
+    path(
+        "sources/<int:id>/rotate-key",
+        EventSourceRotateKeyView.as_view(),
+        name="source-rotate-key",
     ),
 ]

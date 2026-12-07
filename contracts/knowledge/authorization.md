@@ -88,6 +88,7 @@ por transición, restricciones de cierre y el 409 de vínculo protegido permanec
 | Cambiar audiencia en alta/PATCH | N2, admin | `tickets:atender` + `tickets:escalar` | PATCH solo sobre borrador; autor inmutable |
 | Consultar soluciones | Todos | `tickets:ver` | Solo publicados accesibles; para usuario final solo empresa |
 | Registrar uso o valoración | Todos | `tickets:ver` | Solo publicado accesible e interacción propia del actor/empresa |
+| Consultar métricas agregadas (#266, v1.1.0) | N2, admin | `tickets:ver` + `tickets:atender` | Solo artículos visibles; conteos sin identidades ni fechas individuales |
 
 N1/N2/admin que solo poseen `tickets:ver` tienen el alcance lector de publicados
 empresa; acceder a audiencia soporte exige además `tickets:atender`. En listas,

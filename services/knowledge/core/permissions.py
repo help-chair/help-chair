@@ -20,6 +20,8 @@ OPERATION_PERMISSIONS = {
     "solutions.list": READ,
     "articles.usage": READ,
     "articles.feedback": READ,
+    # #266: métricas de gestión; agregados de audiencia soporte, solo N2/admin.
+    "articles.metrics": READ | WRITE,
 }
 
 
@@ -40,7 +42,7 @@ class OperationPermission(BasePermission):
             and required <= user.permissions
         ):
             return False
-        if operation in {"articles.publish", "articles.archive"}:
+        if operation in {"articles.publish", "articles.archive", "articles.metrics"}:
             return user.role in SENIOR_ROLES
         if operation in {"articles.create", "articles.update"}:
             return user.role in SUPPORT_ROLES

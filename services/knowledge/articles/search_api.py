@@ -59,6 +59,22 @@ class SearchPermission(BasePermission):
         )
 
 
+def check_page_params(params):
+    """Valida límites antes de consultar; no recorta silenciosamente page_size."""
+    for name in ("page", "page_size"):
+        if name in params:
+            value = params[name]
+            digits = value.lstrip("0")
+            if not value.isascii() or not value.isdigit() or not digits:
+                raise serializers.ValidationError({name: "Debe ser un entero positivo."})
+            # Más de 9 cifras no se convierte (int() de un texto enorme fallaría): una página
+            # así está fuera de rango (404, como cualquier otra) y un tamaño, por encima de 100.
+            if name == "page" and len(digits) > 9:
+                raise NotFound(StandardPagination.invalid_page_message)
+            if name == "page_size" and (len(digits) > 9 or int(digits) > 100):
+                raise serializers.ValidationError({name: "El máximo es 100."})
+
+
 def query_results(request, operation, solutions=False):
     allowed = {"q", "categoria", "page", "page_size"} | (set() if solutions else {"estado"})
     errors = {
@@ -70,19 +86,7 @@ def query_results(request, operation, solutions=False):
         errors["q"] = "Este parámetro es obligatorio."
     if errors:
         raise serializers.ValidationError(errors)
-    # Valida límites antes de consultar; no recorta silenciosamente page_size.
-    for name in ("page", "page_size"):
-        if name in request.query_params:
-            value = request.query_params[name]
-            digits = value.lstrip("0")
-            if not value.isascii() or not value.isdigit() or not digits:
-                raise serializers.ValidationError({name: "Debe ser un entero positivo."})
-            # Más de 9 cifras no se convierte (int() de un texto enorme fallaría): una página
-            # así está fuera de rango (404, como cualquier otra) y un tamaño, por encima de 100.
-            if name == "page" and len(digits) > 9:
-                raise NotFound(StandardPagination.invalid_page_message)
-            if name == "page_size" and (len(digits) > 9 or int(digits) > 100):
-                raise serializers.ValidationError({name: "El máximo es 100."})
+    check_page_params(request.query_params)
     from articles.access import visible_articles
 
     principal, _ = policy_context(request, operation)

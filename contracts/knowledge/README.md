@@ -16,7 +16,9 @@ ni al estado desplegado de un entorno.
 
 ## Contrato v1 — #277
 
-- `info.version` es **1.0.0**, igual que `SPECTACULAR_SETTINGS["VERSION"]` del servicio.
+- `info.version` es **1.1.0**, igual que `SPECTACULAR_SETTINGS["VERSION"]` del servicio.
+  1.1.0 solo añade las dos rutas de métricas de #266 (`/metricas/resumen/` y
+  `/metricas/articulos/`); las operaciones de 1.0.0 no cambian.
 - Rutas, métodos, campos, enums, códigos de respuesta y cabeceras coinciden con el
   esquema runtime exportado (`OPENAPI_OUTPUT=/tmp/knowledge.yaml uv run python
   scripts/export_schema.py`); los nombres de los schemas pueden diferir. La única
@@ -89,7 +91,7 @@ criterios de #112 sin presentar decisiones pendientes como acuerdos.
   todavía abierto al elaborar el borrador. No duplica ni modifica su esquema.
 - Archivo: `contracts/knowledge/openapi.yaml`; esta carpeta contiene
   también los verificadores en `contracts/knowledge/scripts/`.
-- OpenAPI 3.0.3, versión 1.0.0 (#277). El v1 de la ruta coincide con la versión del
+- OpenAPI 3.0.3, versión 1.1.0 (1.0.0 de #277 más métricas de #266). El v1 de la ruta coincide con la versión del
   contrato; no acredita despliegue ni aceptación de consumidores.
 - Las ocho operaciones de negocio están implementadas con acceso cerrado sin matriz
   de permisos; las dos de salud existen en código. `x-implementation-status`

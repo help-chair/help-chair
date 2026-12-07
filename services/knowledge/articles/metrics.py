@@ -1,7 +1,6 @@
-"""Métricas agregadas de uso y valoración (#266, parte A).
+"""Métricas agregadas de uso y valoración (#266): cálculo.
 
-Solo cálculo: no hay rutas, vistas ni operación en la matriz de permisos. Las definiciones
-y lo pendiente para exponerlas están en docs/usage-metrics.md.
+Las rutas están en articles/metrics_api.py; definiciones y permisos en docs/usage-metrics.md.
 """
 
 import re
@@ -152,7 +151,7 @@ def article_metrics(company, start, end, articles):
 def metric_articles(request):
     """Artículos visibles para métricas: exige alcance ``soporte`` de la operación de la vista.
 
-    Sin vista, sin identidad o sin asociación explícita en la matriz devuelve ninguno.
+    Sin vista, sin identidad o sin el alcance soporte de la matriz devuelve ninguno.
     """
     view = (getattr(request, "parser_context", None) or {}).get("view")
     user = getattr(request, "user", None)

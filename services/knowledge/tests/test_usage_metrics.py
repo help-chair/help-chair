@@ -332,8 +332,8 @@ def articles_by_audience():
     }
 
 
-def test_without_a_matrix_entry_no_article_is_visible(articles_by_audience):
-    # Producción: "articles.metrics" no existe en la matriz; falla cerrado.
+def test_reading_scope_alone_sees_no_metrics(articles_by_audience):
+    # Matriz productiva (#266): "articles.metrics" exige también tickets:atender.
     assert not metric_articles(metrics_request(identity())).exists()
 
 

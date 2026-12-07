@@ -214,3 +214,12 @@ def test_empty_permissions_and_each_real_role(context, private_key):
     for role in ("administrador", "agente_n1", "agente_n2", "usuario_final"):
         claims.update(rol=role, permisos=[])
         assert invoke(signed(private_key, claims)).status_code == 200
+
+
+@pytest.mark.parametrize("role", ["agente_n2", "administrador"])
+def test_current_access_catalog_accepts_resolver(context, private_key, role):
+    from tests.conftest import ROLE_PERMISSIONS
+
+    claims, _ = context
+    claims.update(rol=role, permisos=ROLE_PERMISSIONS[role])
+    assert invoke(signed(private_key, claims)).status_code == 200

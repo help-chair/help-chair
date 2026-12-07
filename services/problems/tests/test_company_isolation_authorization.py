@@ -178,9 +178,7 @@ def test_body_cannot_select_the_stack_company(foreign, stack, name):
 
 
 @pytest.mark.parametrize("name", ROUTES)
-@pytest.mark.parametrize(
-    "permissions", [None, ["tickets:ver", "tickets:atender", "tickets:escalar"]]
-)
+@pytest.mark.parametrize("permissions", [None, ["tickets:ver", "usuarios:administrar"]])
 def test_end_user_is_403_on_every_route_without_mutation(signed_client, stack, name, permissions):
     client = signed_client("usuario_final", permissions=permissions)
     before = snapshot()

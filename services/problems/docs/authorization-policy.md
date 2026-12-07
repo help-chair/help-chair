@@ -1,35 +1,54 @@
 # Política de autorización #255
 
-Implementa la [matriz adoptada](https://github.com/help-chair/help-chair/blob/e004bfc/contracts/knowledge/authorization.md),
-propuesta para integración mediante PR477. No cambia el JWT ni el catálogo de Accesos.
-Los documentos de activación anteriores describen el incremento histórico de cierre
-por defecto y se leen junto con esta política.
+El módulo adapta su consumidor al sexto permiso `tickets:resolver` publicado por
+Accesos en PR527, sin modificar el emisor, sus roles ni su catálogo. La
+[matriz inicial](https://github.com/help-chair/help-chair/blob/e004bfc/contracts/knowledge/authorization.md)
+registra el incremento histórico anterior a este permiso. La autorización actual
+se expresa por capacidades firmadas, empresa y objeto; el claim `rol` sigue
+validándose y sirve para auditoría, pero no decide acceso.
 
-Las cinco operaciones de lectura requieren tickets:ver y rol N1/N2/administrador.
-Crear problema y añadir vínculo exigen tickets:escalar. N1 registra solo el alta
-manual, sin causa confirmada ni responsable; conserva prioridad/descripción válidas.
-N2 crea sin asignación o para sí mismo. La cuenta técnica con rol N1 cumple las
-mismas restricciones y no puede atribuir una operación a otro principal.
+## Operaciones y capacidades
 
-Editar, cambiar estado, retirar vínculos y crear/editar errores conocidos requiere
-tickets:atender y N2 responsable del problema o administrador. Se mantiene la
-lectura del mismo stack para N1; el usuario final no accede al módulo de Problems.
-La empresa siempre coincide con ACCESS_IDENTITY y el JWT verificado.
+Las cinco operaciones de lectura requieren `tickets:ver` y al menos una capacidad
+de soporte: `tickets:atender`, `tickets:escalar`, `tickets:resolver` o
+`empresa:configurar`. El lector final habitual, con solo `tickets:ver`, no accede.
+`usuarios:administrar` no abre el módulo.
 
-N2 toma un problema libre con PATCH y únicamente asignado_a_id igual a su sub.
-No puede reasignarlo a otra persona ni dejarlo sin responsable. Administrador
-requiere empresa:configurar para cambiar asignación; si cambia además otros
-campos requiere tickets:atender. Asignar un responsable al crear también requiere
-empresa:configurar para administrador. La responsabilidad se comprueba bajo bloqueo
-del problema; los errores conocidos bloquean padre antes que hijo para serializar
-su autorización con una reasignación. No se consulta la BD de otro servicio.
+Crear problema y añadir vínculo exigen `tickets:escalar`. Sin `tickets:resolver`
+ni `empresa:configurar`, el alta es manual sin causa confirmada ni responsable.
+Con `tickets:resolver` se permite asignación vacía o propia; asignar a otra persona
+requiere `empresa:configurar`. Configurar no sustituye `tickets:escalar` para crear.
+La cuenta técnica de Eventos conserva sus permisos habituales de N1 y las mismas
+restricciones; no puede atribuir una operación a otro principal.
 
-Las validaciones, protección de vínculos históricos y conflictos de estado siguen
-vigentes. Los verbos no enrutados conservan 405 tras autenticar. Operaciones
-desconocidas siguen denegadas. Auditoría mínima tras commit: actor, operación y
-recurso, sin cuerpos, correos, cabeceras ni tokens.
+Editar contenido, cambiar estado, retirar vínculos y crear/editar errores conocidos
+requieren `tickets:atender` + `tickets:resolver` y responsabilidad del problema.
+`empresa:configurar` permite operar sobre otro responsable, conservando ambos
+permisos técnicos. La empresa siempre coincide con ACCESS_IDENTITY y el JWT
+verificado; un dato del cliente no selecciona otro stack.
+
+Tomar un problema libre exige `tickets:atender` + `tickets:resolver`, un PATCH
+exclusivo de asignación y destino igual al `sub`. Sin capacidad administrativa no
+se puede reasignar a otra persona ni liberar el problema. Reasignar o liberar
+exige `empresa:configurar`; esa modificación exclusiva no exige permisos técnicos.
+Modificar contenido simultáneamente exige además `tickets:atender` + `tickets:resolver`.
+
+## Propiedad, identidad y verificación
+
+La responsabilidad se comprueba bajo bloqueo del problema; los errores conocidos
+bloquean padre antes que hijo para serializar su autorización con una reasignación.
+Se mantienen la toma exclusiva, transacciones, validaciones, referencias externas
+por ID, protección de vínculos históricos y conflictos de estado. No se consulta
+la BD de otro servicio.
+
+Se conservan 401 de identidad inválida, 403 de permisos y 503 de identidad no
+disponible en el wrapper runtime. El catálogo aceptado contiene los seis permisos
+actuales; permisos desconocidos o duplicados continúan rechazándose. Los verbos
+no enrutados conservan 405 tras autenticar; operaciones desconocidas se deniegan.
+La auditoría mínima tras commit contiene actor, operación y recurso, sin cuerpos,
+correos, cabeceras ni tokens.
 
 Ejecutar las pruebas de autorización, identidad y regresiones de los endpoints con
-PostgreSQL aislado. Una configuración privada de .env o del contenedor proporciona
+PostgreSQL aislado. El entorno privado del proceso o del contenedor proporciona
 SECRET_KEY, DATABASE_URL, ALLOWED_HOSTS, JWKS_URL, JWT_ISSUER y EMPRESA_ID; no copiar
 claves privadas de Accesos ni guardar valores en Git o evidencia.

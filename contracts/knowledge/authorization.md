@@ -2,118 +2,105 @@
 
 ## Estado y alcance
 
-Pablo adoptó esta matriz para ambos servicios. Es la fuente normativa única de
-autorización del módulo; su implementación se entrega en una serie de PR de
-contratos, Problems, Knowledge y Frontend. Las contribuciones y sus verificaciones
-locales se identifican al final. Su publicación no acredita integración, despliegue
-ni aceptación de todos los consumidores; el runtime de cada entorno depende del
-código y configuración que efectivamente ejecute.
-Los estados `x-implementation-status` del YAML describen su evidencia histórica;
-`x-authorization-status` distingue la adopción de esta política de su ejecución.
-
-La matriz reutiliza rutas, DTO, estados y versiones existentes. No crea scopes,
-roles, endpoints, campos, migraciones ni acceso a bases de datos ajenas. Se
-mantienen todas las validaciones de negocio, conflictos, idempotencia y bloqueos.
+Esta revisión del 6 de diciembre de 2026 adapta la matriz de Pablo al sexto
+permiso de Accesos, `tickets:resolver`, integrado en PR527. Los PR536 (Problems)
+y PR537 (Knowledge) implementan esta revisión y están pendientes de integración.
+No acredita despliegue ni aceptación de todos los consumidores. Las referencias
+a roles de las tablas anteriores se sustituyen por capacidades firmadas;
+responsabilidad, autoría, empresa y reglas de negocio permanecen.
 
 ## Identidad y condiciones comunes
 
-Los cuatro roles de Accesos se conservan: `usuario_final`, `agente_n1`,
-`agente_n2`, `administrador`. Sus cinco scopes son `tickets:ver`,
-`tickets:atender`, `tickets:escalar`, `empresa:configurar` y
-`usuarios:administrar`. Este último no concede operaciones del módulo.
-No se deriva autorización solo del nombre del rol ni solo de poseer un scope:
-se exige conjuntamente rol firmado, scopes requeridos, empresa del stack y
-condiciones del objeto. El administrador también debe cumplir sus scopes.
+El catálogo vigente contiene `tickets:ver`, `tickets:atender`, `tickets:escalar`,
+`tickets:resolver`, `empresa:configurar` y `usuarios:administrar`. Accesos asigna
+resolver a agente_n2 y administrador; no a agente_n1, usuario_final ni Eventos.
+El rol se valida y puede mostrarse/auditarse, pero su etiqueta no autoriza.
+`usuarios:administrar` no concede operaciones de Problems/KB.
 
-El servidor verifica JWT de Accesos con firma RS256/JWKS, emisor, expiración,
-identidad `sub`, rol, permisos y empresa. La empresa debe coincidir con el stack;
-el cliente no puede seleccionarla por cuerpo, query ni cabecera arbitraria.
-Actor, autor y propietario de interacciones proceden del `sub` verificado,
-nunca del cuerpo. Las referencias externas se conservan por ID, sin consultar
-la BD ajena ni validar remotamente usuarios o incidentes.
+Cada fila exige TODOS sus permisos y las condiciones del objeto. El servidor
+verifica RS256/JWKS, emisor, tiempos, token access, `sub`, empresa y tipos de
+claims. Solo utiliza el JWKS configurado del stack. La empresa debe coincidir
+con EMPRESA_ID; el cliente no la selecciona por cuerpo, query ni cabeceras.
+Actor y autor proceden del `sub` verificado, nunca del cuerpo. Las referencias
+externas son identificadores, sin importar código o consultar bases ajenas.
 
-La cuenta técnica de Eventos opera como `agente_n1` y cumple exactamente los
-mismos scopes y restricciones; llamarse servicio no amplía permisos ni permite
-suplantar a un usuario. No existe delegación aceptada mediante IDs enviados por
-cliente. Las consultas de soluciones destinadas a un usuario final conservan
-su audiencia empresa; el transporte por Eventos no amplía su visibilidad.
+Un token anterior no adquiere resolver al integrar código: el catálogo del
+entorno debe estar actualizado y emitir un token nuevo por login/refresh.
+Mientras no tenga el permiso, la identidad puede ser válida y la operación
+senior responde403. No se concede un permiso por el nombre del rol como atajo.
+
+La cuenta técnica de Eventos conserva los permisos N1 y sus restricciones;
+no publica conocimiento ni resuelve problemas por llamarse servicio. No existe
+delegación mediante IDs del cliente. Las soluciones para usuario final conservan
+su audiencia empresa; transportar la solicitud no amplía la visibilidad.
 
 ## Problems
 
-En esta tabla N1/N2/admin significan los roles firmados `agente_n1`,
-`agente_n2` y `administrador`; todos los permisos exigen la misma empresa.
+Capacidad de soporte significa poseer al menos uno de `tickets:atender`,
+`tickets:escalar`, `tickets:resolver` o `empresa:configurar`. La lectura exige
+además `tickets:ver`; el usuario final con solo ver sigue sin acceso al módulo.
 
-| Operación existente | Roles | Scopes | Condición adicional |
-| --- | --- | --- | --- |
-| Listar/consultar problemas, incidentes vinculados y errores conocidos | N1, N2, admin | `tickets:ver` | Solo recursos del stack |
-| Crear problema | N1, N2, admin | `tickets:escalar` | Reglas de alta indicadas abajo |
-| Vincular incidente | N1, N2, admin | `tickets:escalar` | Problema del stack; validaciones de vínculo intactas |
-| Editar problema, cambiar estado, desvincular incidente | N2, admin | `tickets:atender` | N2: problema asignado a su `sub`; admin: cualquier problema del stack |
-| Crear/editar error conocido | N2, admin | `tickets:atender` | N2: problema padre asignado a su `sub`; admin: cualquiera del stack |
-| Tomar un problema libre por PATCH | N2 | `tickets:atender` | Únicamente `asignado_a_id` igual a su `sub`, comprobación y escritura atómicas |
-| Cambiar asignación por PATCH | admin | `empresa:configurar` | Si modifica además otros campos, requiere también `tickets:atender` |
+| Operación existente | Permisos requeridos | Condición adicional |
+| --- | --- | --- |
+| Listar/consultar problemas, incidentes vinculados y errores conocidos | ver + capacidad de soporte | Recursos del stack |
+| Crear problema o vincular incidente | escalar | Reglas de alta y vínculo intactas |
+| Editar problema, cambiar estado o desvincular incidente | atender + resolver | Problema propio; configurar permite actuar sobre otro responsable |
+| Crear/editar error conocido | atender + resolver | Comprobar el problema padre con la misma regla de responsabilidad |
+| Tomar un problema libre por PATCH | atender + resolver | Solo asignado_a_id igual al sub; comprobación y escritura atómicas |
+| Cambiar asignación por PATCH | empresa:configurar | Si modifica además contenido, requiere atender + resolver |
 
-N1 solo crea el problema inicial manual en estado `registrado`, sin causa
-confirmada ni responsable. `causa_raiz` y `asignado_a_id` pueden omitirse o ser
-cadenas vacías; no acepta valores no vacíos. Título, descripción y prioridad
-deben satisfacer las validaciones existentes. La cuenta técnica de Eventos
-tampoco puede enviar un responsable o una causa confirmada en esta alta.
-N2 puede crear con asignación vacía o a su propio `sub`, nunca a otra persona.
-Las reglas generales de alta y el DTO existente se conservan para admin.
-Si admin asigna un responsable no vacío durante el alta, también requiere
-`empresa:configurar`, además de `tickets:escalar` para crear.
+En la tabla, ver/atender/escalar/resolver representan sus nombres `tickets:*`
+completos. Configurar no sustituye los permisos técnicos de edición/transición.
+Crear sigue exigiendo escalar: sin resolver ni configurar, el alta es manual,
+en estado registrado, sin causa confirmada ni responsable. Con resolver se
+permite dejarlo libre o asignarlo al propio sub; asignar a otra persona requiere
+empresa:configurar. Se conservan las validaciones y reglas generales del alta.
 
-N2 no puede reasignar a otra persona ni desasignarse. Tomar un problema libre
-es la única excepción al requisito de asignación previa para editar y su PATCH
-no puede mezclar otros campos. Dos tomas concurrentes no pueden apropiarse del
-mismo problema. Las demás escrituras deben verificar la asignación dentro de la
-operación protegida frente a carreras con una reasignación administrativa.
-El administrador puede asignar, reasignar o liberar con `empresa:configurar`;
-una modificación exclusiva de asignación no exige `tickets:atender`.
-
-En errores conocidos el control se aplica al problema padre local, también al
-crear: no basta conocer su ID. N1 no edita, cambia estados, desvincula ni escribe
-errores conocidos. `usuario_final` no tiene acceso a Problems. La causa requerida
-por transición, restricciones de cierre y el 409 de vínculo protegido permanecen.
+Sin capacidad de configuración no se reasigna a otra persona ni se libera un
+problema ya asignado. La toma de uno libre exige un PATCH exclusivo; no permite
+tomar y editar simultáneamente. Dos tomas concurrentes tienen un solo ganador.
+El contenido exige responsabilidad propia salvo capacidad administrativa, siempre
+bajo bloqueo. Errores conocidos bloquean padre antes que hijo. La protección de
+evidencia, causas requeridas, transiciones, 409 y auditoría permanecen intactos.
 
 ## Knowledge
 
-| Operación existente | Roles | Scopes | Estado, audiencia y propiedad |
-| --- | --- | --- | --- |
-| Lectura/lista/búsqueda | Todos | `tickets:ver` | Usuario final: solo publicados de audiencia empresa |
-| Lectura/lista/búsqueda de soporte | N1, N2, admin | `tickets:ver` + `tickets:atender` | Publicados empresa y soporte; N1 también sus propios borradores; N2/admin todos los estados |
-| Crear artículo | N1, N2, admin | `tickets:atender` | Borrador; autor igual al `sub`; N1 solo audiencia inicial soporte |
-| Editar artículo por PATCH | N1, N2, admin | `tickets:atender` | Solo borrador; N1 solo propio sin cambiar audiencia; N2/admin cualquiera sin cambiar autor |
-| Publicar/archivar | N2, admin | `tickets:atender` + `tickets:escalar` | Estado y validaciones editoriales existentes |
-| Cambiar audiencia en alta/PATCH | N2, admin | `tickets:atender` + `tickets:escalar` | PATCH solo sobre borrador; autor inmutable |
-| Consultar soluciones | Todos | `tickets:ver` | Solo publicados accesibles; para usuario final solo empresa |
-| Registrar uso o valoración | Todos | `tickets:ver` | Solo publicado accesible e interacción propia del actor/empresa |
-| Consultar métricas agregadas (#266, v1.1.0) | N2, admin | `tickets:ver` + `tickets:atender` | Solo artículos visibles; conteos sin identidades ni fechas individuales |
+| Operación existente | Permisos requeridos | Estado, audiencia y propiedad |
+| --- | --- | --- |
+| Lectura/lista/búsqueda | tickets:ver | Publicados empresa |
+| Lectura/lista/búsqueda de soporte | ver + atender | Publicados empresa/soporte y borradores propios |
+| Alcance senior de lectura/lista/búsqueda | ver + atender + resolver | Todos los estados y ambas audiencias, dentro del stack |
+| Crear artículo | tickets:atender | Borrador soporte; autor igual al sub |
+| Editar borrador propio | tickets:atender | Autor inmutable; no cambia audiencia sin capacidad editorial |
+| Editar borrador ajeno | atender + resolver | Solo borrador; autor inmutable |
+| Publicar o archivar | atender + escalar + resolver | Validaciones y estados editoriales existentes |
+| Elegir audiencia empresa en alta o cambiar audiencia | atender + escalar + resolver | PATCH solo sobre borrador |
+| Consultar soluciones | tickets:ver | Solo publicados accesibles |
+| Registrar uso o valoración | tickets:ver | Publicado accesible e interacción propia del actor/empresa |
+| Consultar métricas agregadas (#266, v1.1.0) | ver + atender + resolver | Mismos filtros/agregados de PR528, sin IDs o fechas individuales |
 
-N1/N2/admin que solo poseen `tickets:ver` tienen el alcance lector de publicados
-empresa; acceder a audiencia soporte exige además `tickets:atender`. En listas,
-detalle y búsqueda, N2/admin con ambos scopes pueden consultar todos los estados
-y ambas audiencias; N1 añade únicamente sus propios borradores. No pueden editar
-publicados ni archivados mediante PATCH: el estado incompatible conserva 409.
-Crear soporte no exige `tickets:escalar`; elegir audiencia empresa o cambiar
-audiencia requiere los dos scopes editoriales y N2/admin. N1 no puede convertir
-su borrador en audiencia empresa ni publicar/archivar.
+La abreviatura de permisos `tickets:*` se aplica también aquí. Métricas no exige
+escalar. Tener empresa:configurar o usuarios:administrar no concede edición,
+publicación, visibilidad senior o métricas sin sus permisos correspondientes.
 
-El servidor aplica la visibilidad antes de calcular conteos, paginar, buscar,
-ordenar resultados o consultar soluciones. Un filtro solicitado no amplía el
-conjunto autorizado. Soluciones, usos y valoraciones exigen artículo publicado
-en cada llamada aunque el actor tenga acceso editorial a borradores/archivados.
-Incluso admin registra usos y votos únicamente sobre interacciones propias;
-no administra las de otro usuario. La deduplicación, el booleano estricto y la
-semántica de reintentos existentes se conservan. La identidad de servicio no
-habilita valoraciones en nombre de personas ni delegación implícita.
+Soporte sin resolver conserva sus borradores propios; con resolver amplía el
+alcance senior. PATCH sobre publicado/archivado mantiene409 después de autorizar;
+no publica implícitamente ni cambia autor. Audiencia inicial soporte no requiere
+escalar. Para audiencia empresa, publicación o archivo se exigen los tres
+permisos editoriales, sin inferirlos de una etiqueta N2/administrador.
+
+La visibilidad se aplica ANTES de contar, paginar, buscar, ordenar o consultar
+soluciones/métricas. Un filtro no amplía el conjunto autorizado. Soluciones,
+usos y valoraciones siguen exigiendo publicado accesible en cada llamada;
+ser editor no permite interactuar con borradores ni valorar usos ajenos, incluso
+con permisos administrativos. Deduplicación y reintentos permanecen intactos.
 
 ## Errores y ausencia de filtraciones
 
 | HTTP | Condición |
 | --- | --- |
 | 401 | Token ausente, inválido, expirado o de otra empresa; conservar `WWW-Authenticate: Bearer` |
-| 403 | Identidad válida sin rol/scope/autorización para la operación |
+| 403 | Identidad válida sin permisos/autorización para la operación |
 | 404 | Recurso inexistente o no visible; sin revelar existencia de artículo, uso o vínculo ajeno |
 | 409 | Conflicto de negocio/estado existente, después de autorizar la operación |
 | 503 | Identidad no comprobable por fallo de JWKS sin claves vigentes utilizables o configuración no disponible |
@@ -135,7 +122,7 @@ firma actual frente a las menciones HS256/fase futura del
 equipo. Esta contribución documenta la discrepancia sin editar esos archivos.
 
 La recomendación genérica de esa guía de comprobar cualquier permiso sirve como
-ejemplo; esta matriz adoptada exige todos los scopes de cada fila, rol y objeto.
+ejemplo; esta matriz exige todos los permisos de cada fila y las condiciones del objeto.
 No se copia su helper de disyunción ni se inventan scopes. Los consumidores usan
 su validador stateless propio, sin modelo local de usuarios ni imports de Accesos.
 El JWKS proviene únicamente de la URL configurada del stack: timeout de 3 segundos,
@@ -155,12 +142,29 @@ Pablo, excluido de Git, imágenes, contexto de build, logs y evidencia. No conti
 claves privadas de Accesos ni defaults secretos. Este contrato no crea archivos
 de runtime ni valores ficticios y no necesita cargar secretos para validarse.
 
-Los PR de servicio deberán probar roles y scopes combinados, empresa ajena,
+Los PR de servicio prueban permisos independientemente de la etiqueta de rol, empresa ajena,
 propiedad y carreras de asignación/editoriales, filtrado previo a conteos y
 páginas, interacciones propias, 401/403/404/409/503 y ausencia de mutación al
 denegar. Frontend deberá reflejar esta matriz sin sustituir controles del
 servidor. Las verificaciones contractuales solo acreditan documentación y
 estructura: no sustituyen JWT real, PostgreSQL, integración ni despliegue.
+
+### Adaptación a tickets:resolver — 6 de diciembre de 2026
+
+- [PR536](https://github.com/help-chair/help-chair/pull/536), Problems: catálogo JWT
+  de seis permisos y política por capacidades/objeto. 512 regresiones locales
+  PostgreSQL correctas, cobertura70.09%, lint y hooks.
+- [PR537](https://github.com/help-chair/help-chair/pull/537), Knowledge: catálogo,
+  visibilidad y guardas editoriales/métricas. Selección indispensable:6 casos de
+  identidad y80 HTTP correctos, sin cobertura global; configuración sin cambios.
+- Ambos usan claves efímeras/JWKS controlado en esas pruebas. No se atribuye
+  autenticación remota, Jenkins o despliegue. Son snapshots distintos de la
+  evidencia histórica siguiente y sus cantidades no deben sumarse como una suite.
+- La fuente normativa del permiso es [Accesos/PR527](https://github.com/help-chair/help-chair/pull/527)
+  y su catálogo vigente. Se conserva ese servicio sin modificaciones.
+- Falta integrar los PR, adaptar nuestra guarda visual de Problems y completar
+  el recorrido combinado local. Si el Frontend requiere ajustar sus tipos globales
+  de Accesos, corresponde a su propietario; esta contribución no los modifica.
 
 ### Contribuciones verificadas localmente — 4 de diciembre de 2026
 

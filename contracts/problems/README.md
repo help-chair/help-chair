@@ -3,8 +3,9 @@
 ## Matriz adoptada de autorización — #255
 
 La [política normativa única de Problems y KB](../knowledge/authorization.md)
-recoge la matriz adoptada por Pablo: rol firmado, scopes de Accesos, empresa y
-condiciones del objeto se exigen conjuntamente. La implementación corresponde
+recoge la matriz adoptada por Pablo: permisos firmados de Accesos, empresa y
+condiciones del objeto. La etiqueta de rol se valida/audita sin conceder acceso.
+La revisión de tickets:resolver se entrega en PR536/537 y su matriz normativa. La implementación corresponde
 a una serie separada de PR; este contrato no acredita activación ni despliegue.
 No cambia rutas, DTO, scopes ni versiones. La evidencia y referencias a una
 matriz pendiente que aparecen más abajo son históricas y no sustituyen esta

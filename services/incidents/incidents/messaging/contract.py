@@ -48,21 +48,23 @@ FALLBACK_SCHEMA = {
 FORMATS = FormatChecker()
 
 
+# Copias de contracts/messages/ dentro del servicio: la imagen solo incluye services/incidents.
+# tests/test_contract_copies.py comprueba que sigan idénticas a las del repositorio.
+SCHEMAS_DIR = Path(__file__).resolve().parent / "schemas"
+ENVELOPE_PATH = SCHEMAS_DIR / "event-envelope.json"
+OBSERVED_PATH = SCHEMAS_DIR / "incident-observed.v1.schema.json"
+
+
 def contract_schema():
-    path = Path(__file__).resolve().parents[4] / (
-        "contracts/messages/incidents-problems/incident-observed.v1.schema.json"
-    )
-    if path.is_file():
-        return json.loads(path.read_text(encoding="utf-8"))
+    if OBSERVED_PATH.is_file():
+        return json.loads(OBSERVED_PATH.read_text(encoding="utf-8"))
     return FALLBACK_SCHEMA
 
 
 def validate_observed_message(message):
     schema = contract_schema()
     if "$ref" in json.dumps(schema):
-        envelope_path = Path(__file__).resolve().parents[4] / (
-            "contracts/messages/event-envelope.json"
-        )
+        envelope_path = ENVELOPE_PATH
         if envelope_path.is_file():
             envelope = json.loads(envelope_path.read_text(encoding="utf-8"))
             registry = Registry().with_resource(envelope["$id"], Resource.from_contents(envelope))

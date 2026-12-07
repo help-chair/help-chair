@@ -256,8 +256,7 @@ def test_outbox_contract_failure_rolls_back_incident():
     [
         {},
         valid_routed_event(destination="PROBLEMS"),
-        valid_routed_event(rule_code="R9"),
-        valid_routed_event(service_code=None),
+        valid_routed_event(rule_code="R7"),
         valid_routed_event(title=""),
     ],
 )
@@ -269,16 +268,38 @@ def test_process_invalid_routed_event_is_rejected(message):
     assert Incident.objects.count() == 0
 
 
-def test_event_with_missing_service_is_rejected_by_http(api):
-    response = api.post(
-        URL,
-        incident_payload(affected_service=""),
-        format="json",
-    )
-    assert response.status_code == 400
-    assert "affected_service" in response.json()
-    assert Incident.objects.count() == 0
+def test_event_without_service_is_kept_but_not_observed_by_http(api):
+    # contracts/messages/incidents-problems: se conserva el registro, sin inventar el servicio
+    # ni emitir una observación inválida hacia Problemas.
+    response = api.post(URL, incident_payload(affected_service=""), format="json")
+    assert response.status_code == 201
+    assert Incident.objects.get().affected_service == ""
     assert OutboxMessage.objects.count() == 0
+
+
+def test_manual_triage_event_r9_creates_incident_for_review():
+    incident, duplicate = process_event_message(
+        valid_routed_event(rule_code="R9", service_code=None)
+    )
+    assert duplicate is False
+    assert incident.description.startswith("[TRIAGE MANUAL · regla 9]")
+    assert incident.affected_service == ""
+    assert OutboxMessage.objects.count() == 0
+
+
+def test_routed_event_uses_sla_due_date_from_events():
+    incident, _ = process_event_message(
+        valid_routed_event(resolution_due_at="2026-11-20T14:00:00Z")
+    )
+    assert incident.sla_source == "events"
+    assert incident.sla_due_at.isoformat() == "2026-11-20T14:00:00+00:00"
+
+
+def test_routed_event_without_sla_uses_local_table():
+    incident, _ = process_event_message(valid_routed_event(resolution_due_at=None))
+    assert incident.sla_source == "local"
+    assert incident.priority == "P1"
+    assert incident.sla_due_at - incident.created_at == timedelta(hours=4)
 
 
 def test_permanent_publish_error_is_retried_with_backoff(api, settings):

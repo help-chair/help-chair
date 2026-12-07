@@ -41,6 +41,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedEscalationList'
           description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/incidents/v1/escalations/{id}/:
     get:
       operationId: escalations_retrieve
@@ -65,6 +83,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Escalation'
           description: ''
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/incidents/v1/escalations/{id}/mark-called/:
     post:
       operationId: escalations_mark_called_create
@@ -89,6 +125,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/Escalation'
           description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/incidents/v1/incidents/:
     get:
       operationId: incidents_list
@@ -169,6 +229,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedIncidentList'
           description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     post:
       operationId: incidents_create
       description: El incidente nace en estado «nuevo», su prioridad se calcula con
@@ -199,6 +277,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Incident'
           description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/incidents/v1/incidents/{id}/:
     get:
       operationId: incidents_retrieve
@@ -223,6 +319,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Incident'
           description: ''
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     patch:
       operationId: incidents_partial_update
       description: Sirve para asignar, cambiar impacto o urgencia (la prioridad y
@@ -253,6 +367,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/Incident'
           description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/incidents/v1/incidents/{id}/escalate/:
     post:
       operationId: incidents_escalate_create
@@ -285,6 +423,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/Escalation'
           description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/incidents/v1/incidents/{id}/history/:
     get:
       operationId: incidents_history_list
@@ -315,6 +477,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedIncidentHistoryList'
           description: ''
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/incidents/v1/incidents/{id}/survey/:
     post:
       operationId: incidents_survey_create
@@ -346,6 +526,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/SatisfactionSurvey'
           description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   schemas:
     EscalateRequest:
@@ -444,6 +648,11 @@ components:
           type: string
           readOnly: true
           description: Identificador legible del incidente, p. ej. INC-000042.
+        company_id:
+          type: string
+          readOnly: true
+          title: Empresa
+          description: Empresa dueña del incidente (claim «empresa» del JWT de Accesos).
         title:
           type: string
           title: Título
@@ -545,6 +754,31 @@ components:
           title: Problema relacionado
           description: ID del problema asociado (Problemas).
           maxLength: 64
+        response_due_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Vence atención
+          description: Fecha límite de la primera respuesta (asignar o sacar de «nuevo»).
+        responded_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Atendido
+        response_status:
+          allOf:
+          - $ref: '#/components/schemas/ResponseStatusEnum'
+          readOnly: true
+          description: |-
+            SLA de atención: pendiente, vencida, cumplida o incumplida.
+
+            * `sin_sla` - Sin SLA
+            * `pendiente` - Pendiente
+            * `vencida` - Vencida
+            * `cumplida` - Cumplida
+            * `incumplida` - Incumplida
         sla_due_at:
           type: string
           format: date-time
@@ -613,12 +847,16 @@ components:
       required:
       - closed_at
       - code
+      - company_id
       - created_at
       - id
       - impact
       - priority
       - reported_by
       - resolved_at
+      - responded_at
+      - response_due_at
+      - response_status
       - sla_breached_at
       - sla_due_at
       - sla_paused_at
@@ -954,6 +1192,20 @@ components:
         * `P2` - P2 - Alta
         * `P3` - P3 - Media
         * `P4` - P4 - Baja
+    ResponseStatusEnum:
+      enum:
+      - sin_sla
+      - pendiente
+      - vencida
+      - cumplida
+      - incumplida
+      type: string
+      description: |-
+        * `sin_sla` - Sin SLA
+        * `pendiente` - Pendiente
+        * `vencida` - Vencida
+        * `cumplida` - Cumplida
+        * `incumplida` - Incumplida
     SatisfactionSurvey:
       type: object
       properties:
@@ -1037,6 +1289,24 @@ components:
         * `alta` - Alta
         * `media` - Media
         * `baja` - Baja
+    Error:
+      type: object
+      description: Error de la API. Misma forma en todos los servicios de Help Chair.
+      required:
+      - codigo
+      - detalle
+      properties:
+        codigo:
+          type: string
+          description: Código estable, p. ej. `datos_invalidos`.
+        detalle:
+          type: string
+          description: Mensaje en español para mostrar.
+        campos:
+          type: object
+          additionalProperties:
+            type: string
+          description: Un mensaje por campo inválido (solo en errores de validación).
   securitySchemes:
     bearerAuth:
       type: http

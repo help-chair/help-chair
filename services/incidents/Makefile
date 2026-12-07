@@ -37,7 +37,7 @@ endif
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup run migrate makemigrations test lint format build seed openapi lock publish clean db-up db-down db-status db-logs
+.PHONY: help setup run migrate makemigrations test lint format build seed openapi schemas sla consume relay smoke lock publish clean db-up db-down db-status db-logs
 
 help: ## Muestra esta ayuda
 	@echo "Servicio $(SERVICE) - modo: $(MODE)"
@@ -117,6 +117,22 @@ seed: ## Carga 4 incidencias de ejemplo
 openapi: ## Exporta el contrato OpenAPI
 	@mkdir -p ../../contracts/$(SERVICE)
 	$(RUN) python manage.py spectacular --file ../../contracts/$(SERVICE)/openapi.yaml --validate
+
+schemas: ## Copia los esquemas de contracts/messages que viajan dentro de la imagen
+	cp ../../contracts/messages/event-envelope.json incidents/messaging/schemas/
+	cp ../../contracts/messages/incidents-problems/incident-observed.v1.schema.json incidents/messaging/schemas/
+
+sla: ## Una pasada del monitor de SLA (alertas y escalamiento automático)
+	$(RUN) python manage.py check_sla
+
+consume: ## Consume event.routed de Eventos (requiere BROKER_URL)
+	$(RUN) python manage.py consume_events
+
+relay: ## Publica incident.observed pendientes hacia Problemas (requiere BROKER_URL)
+	$(RUN) python manage.py publish_incident_observed
+
+smoke: ## Smoke del servicio levantado (INCIDENTS_URL y SMOKE_TOKEN opcionales)
+	$(RUN) python scripts/smoke.py
 
 lock: ## Actualiza dependencias con uv
 	uv lock -q

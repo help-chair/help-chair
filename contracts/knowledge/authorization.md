@@ -162,9 +162,15 @@ estructura: no sustituyen JWT real, PostgreSQL, integración ni despliegue.
   evidencia histórica siguiente y sus cantidades no deben sumarse como una suite.
 - La fuente normativa del permiso es [Accesos/PR527](https://github.com/help-chair/help-chair/pull/527)
   y su catálogo vigente. Se conserva ese servicio sin modificaciones.
-- Falta integrar los PR, adaptar nuestra guarda visual de Problems y completar
-  el recorrido combinado local. Si el Frontend requiere ajustar sus tipos globales
-  de Accesos, corresponde a su propietario; esta contribución no los modifica.
+- [PR539](https://github.com/help-chair/help-chair/pull/539) adapta solo las guardas
+  propias de Problems aportadas en PR482, sin modificar tipos globales de Accesos.
+- Recorrido combinado local con Accesos sin modificar:18 comprobaciones HTTP
+  correctas, seis logins y operaciones positivas/negativas con JWT reales del
+  emisor local. N1/Eventos no obtienen resolver; N2/administrador sí. Se conserva
+  responsabilidad, edición editorial y visibilidad del lector. No se probó Gateway:
+  Accesos usa su modo local documentado de dominios del stack.
+- Falta revisión/integración de la matriz y PR536/537/539. Estos resultados no
+  acreditan testing remoto ni Jenkins. Los recursos y secretos efímeros se retiraron.
 
 ### Contribuciones verificadas localmente — 4 de diciembre de 2026
 

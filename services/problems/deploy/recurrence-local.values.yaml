@@ -1,0 +1,9 @@
+# Perfil opt-in de ensayo local de #38; no cambia los defaults del chart compartido.
+# Activar suspend=false solo en recursos propios, tras validar emisor/canal/contexto.
+recurrence:
+  enabled: true
+  suspend: true
+  schedule: "*/5 * * * *"
+  threshold: 3
+  windowDays: 7
+  policy: exact-service-v1

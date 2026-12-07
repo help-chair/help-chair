@@ -1,9 +1,9 @@
 # Candidatos de recurrencia — aporte parcial de #38
 
 El detector consulta la proyección local integrada y devuelve candidatos;
-no crea problemas, episodios ni vínculos. La política propuesta `exact-service-v1`
+no crea problemas, episodios ni vínculos. La política `exact-service-v1`, adoptada por Problems para el perfil N=3/T=7,
 agrupa por igualdad exacta del servicio afectado, sin normalizar mayúsculas.
-No acredita una causa raíz común ni un acuerdo operativo de consumidores.
+No acredita una causa raíz común ni el recorrido operativo de consumidores.
 
 El [registro local #41](registration.md) es una operación separada: recalcula esta
 proyección bajo el mismo bloqueo y registra problemas/episodios/vínculos atómicamente.
@@ -24,8 +24,8 @@ autentica al operador ni implementa un consumidor, broker o confirmación de ent
 `manage.py detect_patterns` requiere `--as-of` (UTC con sufijo Z) y `--output`.
 Lee del entorno real `PATTERNS_COMPANY_REF` (empresa), `PATTERNS_THRESHOLD`
 (entero decimal positivo), `PATTERNS_WINDOW_DAYS` (entero decimal positivo) y
-`PATTERNS_POLICY` (política soportada). Todos son obligatorios, sin ejemplos de
-valores de configuración ni carga automática de archivos de entorno.
+`PATTERNS_POLICY` (política soportada). Todos son obligatorios. La configuración privada del servicio admite .env;
+no se versionan valores secretos. El perfil local opt-in documenta N=3/T=7.
 
 El resultado contiene referencias locales sensibles: se crea exclusivamente con
 permisos 0600, sin sobrescribir archivos existentes ni seguir symlinks existentes.

@@ -95,7 +95,11 @@ if JWT_PUBLIC_KEY and JWT_JWKS_URL:
     raise ImproperlyConfigured("Configura JWT_PUBLIC_KEY o JWT_JWKS_URL, no ambos.")
 JWT_ALGORITHM = env("JWT_ALGORITHM", default="RS256").strip().upper()
 # Por omisión el JWT se exige en cuanto hay una clave con la que verificarlo.
-JWT_AUTH_ENABLED = env.bool("JWT_AUTH_ENABLED", default=bool(JWT_PUBLIC_KEY or JWT_JWKS_URL))
+# Vacío cuenta como «no definido» (p. ej. copiado de .env.example).
+_jwt_flag = env("JWT_AUTH_ENABLED", default="").strip().lower()
+JWT_AUTH_ENABLED = (
+    _jwt_flag in {"1", "true", "yes", "on"} if _jwt_flag else bool(JWT_PUBLIC_KEY or JWT_JWKS_URL)
+)
 if JWT_AUTH_ENABLED and not (JWT_PUBLIC_KEY or JWT_JWKS_URL):
     raise ImproperlyConfigured("JWT_AUTH_ENABLED requiere JWT_JWKS_URL o JWT_PUBLIC_KEY.")
 SIMPLE_JWT = {

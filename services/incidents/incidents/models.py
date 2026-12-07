@@ -113,6 +113,13 @@ class Incident(models.Model):
         verbose_name_plural = "incidentes"
         ordering = ["priority", "-created_at"]
         indexes = [models.Index(fields=["status", "priority"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source_event_id"],
+                condition=~models.Q(source_event_id=""),
+                name="incident_unique_nonempty_source_event",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.code} {self.title}"
@@ -139,3 +146,12 @@ class Incident(models.Model):
 
     def can_transition_to(self, new_status: str) -> bool:
         return new_status in TRANSITIONS[self.status]
+
+
+# Modelos de mensajería asíncrona (Issue #506).
+from incidents.messaging.models import (  # noqa: F401, E402
+    OutboxMessage,
+    ProcessedEvent,
+    PublishedMessage,
+    ReceivedEvent,
+)

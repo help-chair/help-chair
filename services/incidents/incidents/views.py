@@ -1,6 +1,8 @@
+from django.db import transaction
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
-from rest_framework import mixins, viewsets
+from rest_framework import mixins, status, viewsets
+from rest_framework.response import Response
 
 from .models import Incident, Status
 from .priority import Priority
@@ -56,3 +58,22 @@ class IncidentViewSet(
             if value:
                 queryset = queryset.filter(**{field: value})
         return queryset
+
+    def create(self, request, *args, **kwargs):
+        source_event_id = str(request.data.get("source_event_id") or "").strip()
+        if source_event_id:
+            existing = Incident.objects.filter(source_event_id=source_event_id).first()
+            if existing:
+                serializer = self.get_serializer(existing)
+                return Response(serializer.data, status=status.HTTP_200_OK)
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            serializer.save()
+        headers = self.get_success_headers(serializer.data)
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+            headers=headers,
+        )

@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from incidents.messaging.service import create_incident
+
 from .models import Incident, Status
 
 
@@ -47,6 +49,13 @@ class IncidentSerializer(serializers.ModelSerializer):
         }
 
     def validate(self, attrs):
+        if attrs.get("source_event_id") and not attrs.get(
+            "affected_service",
+            getattr(self.instance, "affected_service", ""),
+        ):
+            raise serializers.ValidationError(
+                {"affected_service": "Un incidente originado por Events requiere affected_service."}
+            )
         new_status = attrs.get("status")
         if self.instance is None:
             # Un incidente siempre nace en estado Nuevo.
@@ -67,3 +76,7 @@ class IncidentSerializer(serializers.ModelSerializer):
                     {"assigned_to": "Para pasar a «asignado» hace falta un agente."}
                 )
         return attrs
+
+    def create(self, validated_data):
+        incident, _duplicate = create_incident(validated_data)
+        return incident

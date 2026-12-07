@@ -146,12 +146,98 @@ docker run --rm -e DEBUG=true -v "$PWD:/app" -w /app python:3.12-slim \
 - [x] Cierre ordenado con `SIGTERM` (gunicorn como PID 1)
 - [ ] `Jenkinsfile` propio, filtrado por esta ruta (Fase 2)
 
+### Integración de mensajería (Issue #506)
+
+Incidents participa en dos flujos:
+
+1. **Events → Incidents.** Events entrega hoy el payload de la regla 6 por HTTP al POST
+   `/api/incidents/v1/incidents/`. Incidents también dispone de un consumidor JetStream
+   para `events.routed.incidents`. Valida el sobre común y el payload `event.routed`,
+   conserva `event_id` en `source_event_id` y deduplica por esa referencia. Una reentrega
+   devuelve el incidente existente con `200`; una alta nueva devuelve `201`.
+2. **Incidents → Problems (NATS JetStream).** Tras persistir una incidencia con
+   `affected_service`, Incidents escribe atómicamente un mensaje `incident.observed.v1`
+   en su outbox. `python manage.py publish_incident_observed` publica y reintenta sin
+   cambiar el UUID del sobre.
+
+Configuración:
+
+```env
+BROKER_URL=nats://broker:4222
+EMPRESA_ID=empresa-demo
+INCIDENT_OUTBOX_SUBJECT=incidents.incident.observed
+INCIDENT_OUTBOX_STREAM=INCIDENTS
+INCIDENT_OUTBOX_STREAM_MAX_AGE_DAYS=7
+INCIDENT_OUTBOX_PUBLISH_TIMEOUT_SECONDS=5
+INCIDENT_OUTBOX_BATCH_SIZE=50
+INCIDENT_OUTBOX_MAX_ATTEMPTS=10
+INCIDENT_OUTBOX_BACKOFF_BASE_SECONDS=5
+INCIDENT_OUTBOX_BACKOFF_MAX_SECONDS=900
+INCIDENT_OUTBOX_LEASE_SECONDS=60
+INCIDENT_EVENTS_STREAM=EVENTS
+INCIDENT_EVENTS_SUBJECT=events.routed.incidents
+INCIDENT_EVENTS_DURABLE=incidents-events-v1
+INCIDENT_EVENTS_BATCH_SIZE=20
+INCIDENT_EVENTS_FETCH_TIMEOUT_SECONDS=5
+```
+
+- El outbox evita inconsistencias entre el incidente persistido y la publicación.
+- `Nats-Msg-Id` usa el UUID del sobre para descartar duplicados en JetStream.
+- `ProcessedEvent` y la restricción única de `source_event_id` protegen las reentregas.
+- Un incidente sin `affected_service` no genera un payload compatible con el contrato;
+  Incidents debe exigir o completar esa referencia antes de emitirlo.
+- El consumidor confirma (`ACK`) solo después de persistir el incidente o detectar
+  duplicado. Los payloads inválidos reciben `TERM`; los fallos transitorios reciben
+  `NAK` con reintento.
+
+Comandos locales:
+
+```powershell
+cd services\incidents
+python manage.py consume_events
+python manage.py publish_incident_observed
+python manage.py publish_incident_observed --batch 10 --max-attempts 5
+```
+
+El publicador mantiene los mensajes pendientes si NATS no responde. El registro de la
+incidencia y su fila Outbox se crean en la misma transacción; el broker desconectado no
+impide el alta. Los reintentos conservan el UUID del sobre y usan `Nats-Msg-Id` para
+rechazar duplicados en JetStream.
+
+Cada publicador reclama temporalmente los mensajes antes de llamar a NATS. La reclamación
+expira si el proceso se interrumpe, por lo que otro publicador puede recuperarlo. La llamada
+de red ocurre fuera de la transacción PostgreSQL y el estado PUBLISHED se confirma en una
+transacción independiente.
+
+La garantía es al menos una entrega, no entrega exactamente una vez: si NATS acepta el
+mensaje pero PostgreSQL falla antes de guardar PUBLISHED, el reintento conserva el mismo
+UUID y contenido. JetStream puede descartar el duplicado dentro de su ventana
+`Nats-Msg-Id`; Problems conserva además su deduplicación por UUID del sobre.
+
+Pruebas sin broker externo:
+
+```powershell
+python -m pytest tests/test_messaging.py -v
+python -m pytest --cov=incidents --cov-report=term-missing
+ruff check .
+ruff format --check .
+python manage.py makemigrations --check --dry-run
+```
+
+Responsabilidades externas pendientes:
+
+- **Events:** completar la entrega del envelope acordado si se migra de HTTP a broker;
+  hoy entrega la regla 6 por HTTP y necesita notificar cambios incompatibles.
+- **Problems:** acordar subject, stream, autenticación y ACK/retención. La validación
+  local del contrato no acredita el consumo operativo ni el despliegue real.
+
 ### Pendiente para la Fase 2
 
 - **Autenticación:** validar el JWT de Accesos. Hoy la API v0 **no tiene autenticación**: no exponerla fuera del entorno local.
 - **SLA:** calcular `sla_due_at` con el SLA por prioridad de Eventos (D-11) y pausarlo en `en_espera`.
 - **Historial:** bitácora de cambios (quién, qué y cuándo) para el detalle del incidente.
-- **Mensajería:** consumidor de eventos (`manage.py consume_events`) y publicación de `incident.*` para Problemas, según `contracts/messages/`.
+- **Mensajería avanzada:** autenticación del broker y consumo durable del envelope completo;
+  Issue #506 ya implementa deduplicación HTTP, outbox y publicación de `incident.observed`.
 - **Categorías** de incidentes (#27).
 
 ---

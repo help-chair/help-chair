@@ -138,3 +138,18 @@ npm run dev
 ```
 
 Para ver datos reales en `http://localhost:5173/?site=desk` hacen falta `services/access` (puerto 8002, para iniciar sesión con un rol que tenga `tickets:escalar`) y `services/problems` (puerto 8005) con su base PostgreSQL. Cómo levantarlos está en el README de cada servicio. Las capturas se tomaron así, con problemas creados desde la propia API.
+
+## Adaptación propia a tickets:resolver — #255
+
+Las guardas aportadas por Pablo en PR482 consumen los permisos firmados de Accesos
+y la [matriz del módulo](../../../contracts/knowledge/authorization.md). Resolver
+separa las capacidades técnicas; el rol se conserva para mostrar/auditar, sin
+autorizar por su nombre. Gestionar exige atender + resolver y responsabilidad
+propia, salvo empresa:configurar; asignar no concede por sí solo gestión técnica.
+La autoasignación en el alta exige resolver; tomar requiere problema libre y PATCH
+exclusivo. Crear y vincular siguen exigiendo escalar.
+
+El adaptador local admite la lista de permisos actual sin modificar tipos globales
+de Accesos, sesión, navegación o layouts. El backend sigue siendo la autoridad y
+puede denegar acciones aunque la interfaz las muestre. La actualización de la
+matriz se propone en PR538 y los consumidores en PR536/537, pendientes de integrar.

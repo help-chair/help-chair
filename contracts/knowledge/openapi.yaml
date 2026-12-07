@@ -1,15 +1,16 @@
 openapi: 3.0.3
 info:
   title: Help Chair - Base de Conocimiento
-  version: 1.0.0
+  version: 1.1.0
   description: |
-    Contrato v1 (1.0.0, #277) sobre #112/#134. Convenciones pendientes de revisión
+    Contrato v1.1 (1.1.0; aditivo sobre 1.0.0 de #277 con las métricas de #266) sobre #112/#134. Convenciones pendientes de revisión
     de consumidores y CODEOWNERS; no son acuerdos aprobados ni certificación ITIL.
     El modelo de referencia es el del PR #228 (commit 4f8573d), ya integrado.
-    Las nueve operaciones de negocio tienen implementación de autorización en el PR479,
+    Las nueve operaciones de negocio de 1.0.0 tienen implementación de autorización en el PR479,
     verificada localmente con Accesos real y pendiente de integración/revisión.
     La matriz adoptada en authorization.md (#255) exige rol firmado, scopes existentes,
     empresa y condiciones del objeto.
+    Las dos de métricas (1.1.0) se añaden con la fila articles.metrics de esa matriz.
     No acredita activación ni despliegue. x-implementation-status conserva el estado
     histórico de denegación hasta verificar runtime; las health existen y son públicas.
     El prefijo /api/knowledge/v1 se propone para el proxy de Frontend/Plataforma.
@@ -38,6 +39,8 @@ tags:
     description: Borradores, publicación, archivo, búsqueda textual y usos de artículos.
   - name: soluciones
     description: Candidatos para Eventos; no demuestra solución aplicable o fácil.
+  - name: metricas
+    description: Agregados de uso y valoración para gestión (#266); sin datos personales.
   - name: salud
     description: Rutas existentes; no acredita una ejecución ni migraciones aplicadas.
 paths:
@@ -424,6 +427,64 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
               example: { codigo: interaccion_en_conflicto, detalle: La interacción ya tiene otro contenido. }
         '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/metricas/resumen/:
+    get:
+      tags: [metricas]
+      operationId: consultarMetricasResumen
+      summary: Totales y serie diaria de usos y valoraciones (#266)
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Propuesta v1.1.0, aditiva y pendiente de consumidores. Solo N2/admin con
+        tickets:ver y tickets:atender de la empresa del stack (authorization.md).
+        Días UTC inclusivos, ambos obligatorios, de 1 a 366 días. La serie incluye
+        todos los días del rango, también los vacíos. Una valoración cuenta en el
+        día de su uso y solo la vigente; las reentregas no duplican. porcentaje_util
+        es null si no hay valoraciones (denominador cero), con un decimal.
+        Solo artículos visibles para el principal; nunca identidades individuales.
+      parameters:
+        - $ref: '#/components/parameters/Desde'
+        - $ref: '#/components/parameters/Hasta'
+      responses:
+        '200':
+          description: Agregados del rango; no son datos personales.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MetricasResumen' }
+              examples:
+                resumen: { $ref: '#/components/examples/MetricasResumen' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/metricas/articulos/:
+    get:
+      tags: [metricas]
+      operationId: consultarMetricasArticulos
+      summary: Usos y valoraciones por artículo (#266)
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Mismos permisos, rango y definiciones que el resumen. Solo artículos
+        visibles con al menos un uso en el rango, ordenados por usos descendente
+        y UUID ascendente (orden estable). Paginado; página fuera de rango da 404.
+      parameters:
+        - $ref: '#/components/parameters/Desde'
+        - $ref: '#/components/parameters/Hasta'
+        - $ref: '#/components/parameters/Pagina'
+        - $ref: '#/components/parameters/TamanoPagina'
+      responses:
+        '200':
+          description: Página de agregados por artículo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaMetricasArticulos' }
+              examples:
+                articulos: { $ref: '#/components/examples/MetricasArticulos' }
+                vacia: { $ref: '#/components/examples/ListaVacia' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
   /health/live:
     get:
       tags: [salud]
@@ -518,6 +579,18 @@ components:
       name: page_size
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Desde:
+      name: desde
+      in: query
+      required: true
+      description: Primer día UTC incluido (AAAA-MM-DD).
+      schema: { type: string, format: date }
+    Hasta:
+      name: hasta
+      in: query
+      required: true
+      description: Último día UTC incluido; igual o posterior a desde y como máximo 366 días.
+      schema: { type: string, format: date }
   schemas:
     UsoConfirmar:
       type: object
@@ -684,6 +757,66 @@ components:
           type: array
           maxItems: 100
           items: { $ref: '#/components/schemas/ArticuloPublicado' }
+    MetricasValores:
+      type: object
+      additionalProperties: false
+      required: [usos, valoraciones, utiles, no_utiles, porcentaje_util]
+      properties:
+        usos: { type: integer, minimum: 0 }
+        valoraciones: { type: integer, minimum: 0 }
+        utiles: { type: integer, minimum: 0 }
+        no_utiles: { type: integer, minimum: 0 }
+        porcentaje_util: { type: number, minimum: 0, maximum: 100, nullable: true }
+    MetricasDia:
+      type: object
+      additionalProperties: false
+      required: [fecha, usos, valoraciones, utiles, no_utiles, porcentaje_util]
+      properties:
+        fecha: { type: string, format: date }
+        usos: { type: integer, minimum: 0 }
+        valoraciones: { type: integer, minimum: 0 }
+        utiles: { type: integer, minimum: 0 }
+        no_utiles: { type: integer, minimum: 0 }
+        porcentaje_util: { type: number, minimum: 0, maximum: 100, nullable: true }
+    MetricasResumen:
+      type: object
+      additionalProperties: false
+      required: [desde, hasta, zona_horaria, totales, por_dia]
+      properties:
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date }
+        zona_horaria: { type: string, enum: [UTC] }
+        totales: { $ref: '#/components/schemas/MetricasValores' }
+        por_dia:
+          type: array
+          minItems: 1
+          maxItems: 366
+          items: { $ref: '#/components/schemas/MetricasDia' }
+    MetricasArticulo:
+      type: object
+      additionalProperties: false
+      required: [articulo_id, titulo, estado, usos, valoraciones, utiles, no_utiles, porcentaje_util]
+      properties:
+        articulo_id: { type: string, format: uuid }
+        titulo: { type: string, maxLength: 200 }
+        estado: { type: string, enum: [borrador, publicado, archivado] }
+        usos: { type: integer, minimum: 0 }
+        valoraciones: { type: integer, minimum: 0 }
+        utiles: { type: integer, minimum: 0 }
+        no_utiles: { type: integer, minimum: 0 }
+        porcentaje_util: { type: number, minimum: 0, maximum: 100, nullable: true }
+    PaginaMetricasArticulos:
+      type: object
+      additionalProperties: false
+      required: [count, next, previous, results]
+      properties:
+        count: { type: integer, minimum: 0 }
+        next: { type: string, format: uri, nullable: true }
+        previous: { type: string, format: uri, nullable: true }
+        results:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/MetricasArticulo' }
     Error:
       type: object
       additionalProperties: false
@@ -844,6 +977,31 @@ components:
             actualizado_en: '2026-11-21T13:00:00Z'
             publicado_en: '2026-11-21T12:30:00Z'
             archivado_en: null
+    MetricasResumen:
+      summary: Datos sintéticos; un día vacío con porcentaje_util null.
+      value:
+        desde: '2026-11-01'
+        hasta: '2026-11-02'
+        zona_horaria: UTC
+        totales: { usos: 3, valoraciones: 2, utiles: 1, no_utiles: 1, porcentaje_util: 50.0 }
+        por_dia:
+          - { fecha: '2026-11-01', usos: 3, valoraciones: 2, utiles: 1, no_utiles: 1, porcentaje_util: 50.0 }
+          - { fecha: '2026-11-02', usos: 0, valoraciones: 0, utiles: 0, no_utiles: 0, porcentaje_util: null }
+    MetricasArticulos:
+      summary: Datos sintéticos; sin identidades de quienes usaron o valoraron.
+      value:
+        count: 1
+        next: null
+        previous: null
+        results:
+          - articulo_id: 10900000-0000-4000-8000-000000000002
+            titulo: Ejemplo de consulta para la empresa
+            estado: publicado
+            usos: 3
+            valoraciones: 2
+            utiles: 1
+            no_utiles: 1
+            porcentaje_util: 50.0
     ListaVacia:
       value: { count: 0, next: null, previous: null, results: [] }
     Candidatos:

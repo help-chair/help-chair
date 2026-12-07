@@ -101,7 +101,8 @@ def conexion_abierta():
 
 @pytest.fixture
 def existente(db):
-    return ArticleFactory()
+    # Con autor: un borrador sin autor no es publicable y publicar respondería 400 a datos válidos.
+    return ArticleFactory(author_id=uuid4())
 
 
 @implementadas.parametrize()
@@ -113,6 +114,9 @@ def test_la_api_cumple_el_contrato(case, token, politica, existente):
     if case.query and "q" in case.query:
         # Pendiente de #275: hoy la API responde 400 a ``q`` a propósito.
         del case.query["q"]
+    if "/metricas/" in case.path:
+        # OpenAPI no expresa hasta >= desde ni el máximo de 366 días: se fija un rango válido.
+        case.query = {**(case.query or {}), "desde": "2026-11-01", "hasta": "2026-11-30"}
     if isinstance(case.body, dict) and "categoria" in case.body:
         case.body["categoria"] = existente.category.code
     case.call_and_validate(

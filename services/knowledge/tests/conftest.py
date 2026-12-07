@@ -100,5 +100,5 @@ def signed_client(settings, monkeypatch, api_private_key):
 @pytest.fixture
 def article_test_policy():
     """Comprueba que los ensayos utilizan la matriz productiva, sin sustituirla."""
-    assert len(OPERATION_PERMISSIONS) == 9
+    assert len(OPERATION_PERMISSIONS) == 10  # Nueve de v1.0.0 + articles.metrics (#266).
     assert all(isinstance(value, frozenset) and value for value in OPERATION_PERMISSIONS.values())

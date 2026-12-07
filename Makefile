@@ -14,7 +14,7 @@ export PODMAN_COMPOSE_WARNING_LOGS ?= false
         kube-build kube-up kube-down kube-reset helm-check compose-check deploy-check \
 				testing-up testing-down testing-deploy testing-images testing-reset testing-tls testing-dns testing-verify \
 				tenant-provision tenant-provision-check tenant-admin-initialize tenant-admin-check tenant-create \
-				tenant-create-check tenant-suspend tenant-resume tenant-suspend-check resource-check security-deps \
+				tenant-create-check tenant-suspend tenant-resume tenant-status tenant-suspend-check resource-check security-deps \
 				security-images security-zap testing-schedule
 
 help: ## Muestra esta ayuda
@@ -167,6 +167,9 @@ tenant-suspend: ## Suspende un stack (escala a 0): EMPRESA+AMBIENTE o NAMESPACE,
 
 tenant-resume: ## Reactiva un stack suspendido (BD primero, luego apps); mismas variables que tenant-suspend
 	python3 platform/deploy/cluster/tenant_suspend.py resume
+
+tenant-status: ## Estado registrado de una empresa (activa | suspendida); mismas variables que tenant-suspend
+	python3 platform/deploy/cluster/tenant_suspend.py status
 
 tenant-suspend-check: ## Pruebas de suspensión y reactivación, sin clúster
 	python3 -m unittest discover -s platform/deploy/cluster/tests -p test_tenant_suspend.py -v

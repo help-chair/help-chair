@@ -4,12 +4,14 @@
 
 Liberar memoria y CPU del clúster apagando el stack de una empresa que no se usa, sin perder sus datos, y volver a encenderlo después. Relacionado con el issue #364. El ROADMAP lo describe como "hibernación de stacks": escalar a 0 para suspender y a 1 para reactivar.
 
-> Estado: el comando `make tenant-suspend` y `make tenant-resume` ya existe (PR #461, issue #352) y sus pruebas unitarias pasan sin clúster. **Todavía no se ha ejecutado en el clúster real.** El procedimiento manual con `kubectl` queda al final como respaldo.
+> Estado: `make tenant-suspend`, `make tenant-resume` y `make tenant-status` (issue #352). La suspensión y la reactivación se probaron en el clúster de testing el 06/12/2026 (ver "Validación del runbook"). El procedimiento manual con `kubectl` queda al final como respaldo.
 
 ## Qué se conserva y qué no
 
 - **Se conservan:** el namespace, los PVC (datos de las BD) y los Secrets. Suspender no borra datos.
 - **Se detienen:** las API, los workers, el broker, Mailpit y las BD de esa empresa (sus pods quedan en 0 réplicas).
+- **Se enciende:** la página `suspendida` (un nginx mínimo del chart). Mientras dura la suspensión, el Ingress de la empresa manda todo su tráfico ahí: el navegador ve "Esta empresa está suspendida" (HTTP 503) y la API responde `503 {"code":"empresa_suspendida", ...}`.
+- **Se registra el estado** en el ConfigMap `estado-empresa` del namespace (`activa` o `suspendida`, con la fecha en `desde`). Es el registro de la plataforma mientras no exista el directorio del gateway; el gateway lo podrá leer cuando se implemente.
 - No uses `helm uninstall` ni borres el namespace para "suspender": el namespace se borra con todos los datos.
 
 ## Antes de empezar
@@ -21,7 +23,11 @@ Liberar memoria y CPU del clúster apagando el stack de una empresa que no se us
 
 ## Procedimiento con el script (recomendado)
 
-El script `platform/deploy/cluster/tenant_suspend.py` hace los mismos pasos de forma ordenada y segura. Solo toca objetos con la etiqueta `app.kubernetes.io/part-of=help-chair`, guarda las réplicas anteriores en la anotación `help-chair.io/before-suspend` y exige `KUBE_CONTEXT` para no actuar sobre el clúster equivocado.
+El script `platform/deploy/cluster/tenant_suspend.py` hace los mismos pasos de forma ordenada y segura. Solo toca objetos con la etiqueta `app.kubernetes.io/part-of=help-chair`, guarda las réplicas anteriores en la anotación `help-chair.io/before-suspend`, guarda las reglas del Ingress en `help-chair.io/rules-before-suspend` y exige `KUBE_CONTEXT` para no actuar sobre el clúster equivocado. La salida de `DRY_RUN=1` se puede copiar tal cual a una shell.
+
+Orden al suspender: página encendida y lista → Ingress hacia la página → CronJobs → aplicaciones → broker y BD → estado `suspendida`. Al reactivar es al revés: BD y broker (espera a que estén listos) → aplicaciones (espera) → CronJobs → Ingress restaurado → página apagada → estado `activa`.
+
+Si el chart instalado es anterior a #352 (sin página ni `estado-empresa`), el script lo avisa y solo escala las cargas; actualiza el chart para tener lo demás.
 
 Variables: `EMPRESA` y `AMBIENTE` (o `NAMESPACE` directo), `KUBE_CONTEXT`, `DRY_RUN=1` para solo mostrar y `CONFIRMAR=1` para aplicar.
 
@@ -38,8 +44,14 @@ make tenant-suspend EMPRESA=<empresa> AMBIENTE=<ambiente> KUBE_CONTEXT=<contexto
 make tenant-resume EMPRESA=<empresa> AMBIENTE=<ambiente> KUBE_CONTEXT=<contexto> DRY_RUN=1
 make tenant-resume EMPRESA=<empresa> AMBIENTE=<ambiente> KUBE_CONTEXT=<contexto> CONFIRMAR=1
 
-4. Verifica con `kubectl -n <namespace> get pods,pvc` que los pods correspondan al estado deseado y que los PVC sigan ahí.
-5. Registra el estado en el directorio como se indica en los pasos manuales de abajo.
+4. Verifica con `kubectl -n <namespace> get pods,pvc` que los pods correspondan al estado deseado y que los PVC sigan ahí, y abre `https://<empresa>.<dominio>/`: suspendida debe mostrar el aviso; reactivada, la aplicación.
+5. Consulta el estado registrado:
+
+make tenant-status EMPRESA=<empresa> AMBIENTE=<ambiente> KUBE_CONTEXT=<contexto>
+
+Para ver todas las empresas a la vez:
+
+kubectl get configmap -A -l app.kubernetes.io/name=estado-empresa -L help-chair.io/estado
 
 Para revisar el script sin clúster: `make tenant-suspend-check`.
 
@@ -66,7 +78,12 @@ y que los PVC sigan ahí:
 
 kubectl -n <namespace> get pvc
 
-4. Registra el estado `suspendida` de la empresa en el directorio por el procedimiento real del directorio. Si esa integración todavía no existe, déjalo anotado como tarea operativa pendiente; no simules la transición.
+4. Registra el estado `suspendida`:
+
+kubectl -n <namespace> patch configmap/estado-empresa --type=merge -p '{"data":{"estado":"suspendida"}}'
+kubectl -n <namespace> label configmap/estado-empresa help-chair.io/estado=suspendida --overwrite
+
+(El procedimiento manual no cambia el Ingress: la empresa verá un error 503 genérico en vez del aviso. Para el aviso usa el script.)
 
 ### Reactivar
 
@@ -85,7 +102,7 @@ kubectl -n <namespace> scale deployment --all --replicas=1
 kubectl -n <namespace> get pods
 
 4. Verifica que todos los pods queden `Running` y listos, y que los servicios respondan (`/health/ready`). Las migraciones se reintentan solas hasta que la BD responde.
-5. Registra el estado `activa` en el directorio por el procedimiento real, y avisa a la empresa.
+5. Registra el estado `activa` (los mismos dos comandos del paso 4 de "Suspender", con `activa`) y avisa a la empresa.
 
 ## Si algo falla
 
@@ -95,5 +112,7 @@ kubectl -n <namespace> get pods
 
 ## Validación del runbook
 
-El script está cubierto por pruebas unitarias sin clúster. **Ni el script ni el procedimiento manual se han ejecutado en el clúster real, ni se ha confirmado con Plataforma el alcance exacto** (qué cargas se apagan). Antes de darlo por válido, una persona de otro equipo debe seguirlo en el entorno autorizado y registrar el resultado en el issue #364.
+- **Clúster de testing (`hc-testing`), 06/12/2026**, namespace `empresa-demo`, con aprobación de Plataforma: dry run sin cambios, suspensión real (48 pasos) y reactivación (66 pasos) en **1 min 22 s**; todo volvió a `1/1` y los PVC se conservaron. Detalle en el issue #352.
+- **Página y estado (#352):** el chart se valida con `helm lint` y `helm template` en dev, testing y producción. La página se probó con la misma imagen, usuario 101 y sistema de archivos de solo lectura: `/` responde 503 con el aviso en HTML y `/api/...` responde 503 en JSON.
+- **Pruebas sin clúster:** `make tenant-suspend-check` (orden de apagado y encendido, broker con las BD, página, Ingress, estado, idempotencia y que el dry run no cambie nada).
 

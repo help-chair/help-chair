@@ -62,7 +62,7 @@ def signed(settings, monkeypatch):
 
 @pytest.fixture
 def editor(signed):
-    return signed(permisos=["tickets:atender", "tickets:escalar"])
+    return signed(permisos=["tickets:atender", "tickets:escalar", "tickets:resolver"])
 
 
 def draft():

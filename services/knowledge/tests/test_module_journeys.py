@@ -28,7 +28,10 @@ def test_journey_without_permissions_is_denied(signed_client):
 def test_draft_publication_search_usage_retry_and_archive(signed_client, settings):
     assert connection.vendor == "postgresql"
     editor = signed_client(
-        {"rol": "administrador", "permisos": ["tickets:ver", "tickets:atender", "tickets:escalar"]}
+        {
+            "rol": "administrador",
+            "permisos": ["tickets:ver", "tickets:atender", "tickets:escalar", "tickets:resolver"],
+        }
     )
     reader = signed_client({"permisos": ["tickets:ver"]})
     category = CategoryFactory()

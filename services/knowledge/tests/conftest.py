@@ -24,7 +24,17 @@ def article_url(pk) -> str:
 def api(signed_client):
     """CRUD positivo con JWT real y la política productiva adoptada."""
     return signed_client(
-        {"rol": "administrador", "permisos": ["tickets:ver", "tickets:atender", "tickets:escalar"]}
+        {
+            "rol": "administrador",
+            "permisos": [
+                "tickets:ver",
+                "tickets:atender",
+                "tickets:escalar",
+                "tickets:resolver",
+                "empresa:configurar",
+                "usuarios:administrar",
+            ],
+        }
     )
 
 

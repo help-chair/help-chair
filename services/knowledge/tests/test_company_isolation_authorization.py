@@ -186,8 +186,8 @@ def every_state_and_audience():
     ("role", "permissions"),
     [
         ("usuario_final", ["tickets:ver"]),
-        ("usuario_final", SCOPES),
-        ("usuario_final", [*SCOPES, "empresa:configurar"]),
+        ("usuario_final", ["tickets:ver", "usuarios:administrar"]),
+        ("usuario_final", ["tickets:ver", "empresa:configurar"]),
         ("agente_n1", ["tickets:ver"]),
         ("administrador", ["tickets:ver", "empresa:configurar"]),
     ],
@@ -213,7 +213,9 @@ def test_reader_scope_sees_only_published_company_articles_in_search_and_solutio
 def test_support_search_counts_after_visibility(
     signed_client, every_state_and_audience, role, count
 ):
-    client = signed_client({"rol": role, "permisos": SCOPES})
+    client = signed_client(
+        {"rol": role, "permisos": SCOPES if count == 2 else [*SCOPES, "tickets:resolver"]}
+    )
     body = client.get(ARTICLES_URL, {"q": "conexiones", "page_size": 1}).json()
     assert body["count"] == count
     solutions = client.get(SOLUTIONS_URL, {"q": "conexiones"}).json()

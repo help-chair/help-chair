@@ -240,3 +240,26 @@ def test_jwks_outage_throttle_and_valid_cached_key(context, private_key, monkeyp
     assert response.status_code == 503
     assert "private transport marker" not in str(response.data)
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "role,permissions",
+    [
+        ("agente_n2", ["tickets:ver", "tickets:atender", "tickets:escalar", "tickets:resolver"]),
+        (
+            "administrador",
+            [
+                "tickets:ver",
+                "tickets:atender",
+                "tickets:escalar",
+                "tickets:resolver",
+                "empresa:configurar",
+                "usuarios:administrar",
+            ],
+        ),
+    ],
+)
+def test_current_access_catalog_accepts_resolver(context, private_key, role, permissions):
+    claims, _ = context
+    claims.update(rol=role, permisos=permissions)
+    assert invoke(signed(private_key, claims)).status_code == 200

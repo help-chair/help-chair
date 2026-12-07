@@ -15,7 +15,7 @@ signed = usage_tests.signed
 SUMMARY = "/api/knowledge/v1/metricas/resumen/"
 ARTICLES = "/api/knowledge/v1/metricas/articulos/"
 RANGE = {"desde": "2026-11-01", "hasta": "2026-11-02"}
-SENIOR = ["tickets:ver", "tickets:atender"]
+SENIOR = ["tickets:ver", "tickets:atender", "tickets:resolver"]
 
 
 def use(article, company, when="2026-11-01T10:00:00+00:00", helpful=None):
@@ -112,8 +112,9 @@ def test_no_individual_identity_is_exposed(manager, data):
         assert str(usage.interaction_id) not in text
 
 
-def test_admin_has_the_same_access(signed, data):
-    admin = signed(rol="administrador", permisos=SENIOR)
+@pytest.mark.parametrize("role", ["usuario_final", "agente_n1", "agente_n2", "administrador"])
+def test_capabilities_grant_the_same_access_regardless_of_role(signed, data, role):
+    admin = signed(rol=role, permisos=SENIOR)
     assert admin.get(SUMMARY, RANGE).json()["totales"]["usos"] == 4
 
 
@@ -121,7 +122,9 @@ def test_admin_has_the_same_access(signed, data):
     ("role", "permissions"),
     [
         ("usuario_final", ["tickets:ver"]),
-        ("agente_n1", SENIOR),
+        ("agente_n1", ["tickets:ver", "tickets:atender"]),
+        ("agente_n2", ["tickets:ver", "tickets:atender"]),
+        ("administrador", ["tickets:ver", "tickets:atender"]),
         ("agente_n2", ["tickets:ver"]),
         ("agente_n2", ["tickets:atender"]),
         ("administrador", ["tickets:ver", "empresa:configurar", "usuarios:administrar"]),

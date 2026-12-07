@@ -5,7 +5,7 @@ from rest_framework.exceptions import NotAuthenticated, PermissionDenied
 
 from articles.models import Article
 from core.identity import Identity
-from core.permissions import OPERATION_PERMISSIONS, SENIOR_ROLES, SUPPORT_ROLES, OperationPermission
+from core.permissions import EDITORIAL, OPERATION_PERMISSIONS, SENIOR, OperationPermission
 
 ARTICLE_SCOPES = {
     operation: frozenset({"empresa", "soporte"}) for operation in OPERATION_PERMISSIONS
@@ -20,7 +20,7 @@ def article_scope(request, view):
     user = request.user
     if not isinstance(user, Identity):
         return frozenset()
-    support = user.role in SUPPORT_ROLES and "tickets:atender" in user.permissions
+    support = "tickets:atender" in user.permissions
     return scope & (frozenset({"empresa", "soporte"}) if support else frozenset({"empresa"}))
 
 
@@ -44,7 +44,7 @@ class ArticlePermission(OperationPermission):
             return False
         if (
             getattr(view, "operation", None) == "articles.update"
-            and request.user.role == "agente_n1"
+            and not SENIOR <= request.user.permissions
         ):
             return str(obj.author_id) == request.user.id
         return visible_articles(request, type(obj).objects.filter(pk=obj.pk)).exists()
@@ -57,7 +57,7 @@ def visible_articles(request, queryset):
     user = request.user
     scope = article_scope(request, view)
     if "soporte" in scope:
-        if user.role in SENIOR_ROLES:
+        if SENIOR <= user.permissions:
             return queryset
         return queryset.filter(
             Q(status=Article.Status.PUBLISHED) | Q(status=Article.Status.DRAFT, author_id=user.id)
@@ -70,10 +70,7 @@ def check_visibility_write(request, data, article=None):
         "visibility", Article.Visibility.SUPPORT if article is None else article.visibility
     )
     changing = desired != (Article.Visibility.SUPPORT if article is None else article.visibility)
-    if changing and not (
-        request.user.role in SENIOR_ROLES
-        and {"tickets:atender", "tickets:escalar"} <= request.user.permissions
-    ):
+    if changing and not EDITORIAL <= request.user.permissions:
         raise PermissionDenied("Cambio de audiencia no autorizado.")
 
 

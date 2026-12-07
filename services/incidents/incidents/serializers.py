@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from incidents.messaging.service import create_incident
+
 from .models import Incident, IncidentHistory, Status
 
 
@@ -56,6 +58,10 @@ class IncidentCreateSerializer(serializers.ModelSerializer):
                 {"status": "Un incidente nuevo siempre empieza en estado «nuevo»."}
             )
         return attrs
+
+    def create(self, validated_data):
+        incident, _duplicate = create_incident(validated_data)
+        return incident
 
 
 class IncidentSerializer(serializers.ModelSerializer):

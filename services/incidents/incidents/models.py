@@ -115,6 +115,13 @@ class Incident(models.Model):
         verbose_name_plural = "incidentes"
         ordering = ["priority", "-created_at"]
         indexes = [models.Index(fields=["status", "priority"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source_event_id"],
+                condition=~models.Q(source_event_id=""),
+                name="incident_unique_nonempty_source_event",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.code} {self.title}"
@@ -226,3 +233,12 @@ def _create_history_entries(sender, instance, created, **kwargs):
                 old_value=str(old_value) if old_value is not None else None,
                 new_value=str(new_value) if new_value is not None else None,
             )
+
+
+# Modelos de mensajería asíncrona (Issue #506).
+from incidents.messaging.models import (  # noqa: F401, E402
+    OutboxMessage,
+    ProcessedEvent,
+    PublishedMessage,
+    ReceivedEvent,
+)

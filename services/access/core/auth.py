@@ -10,6 +10,7 @@ en inglés por su cuenta, así que las dos vistas traducen antes de responder.
 """
 
 import json
+import secrets
 import urllib.error
 import urllib.request
 from contextvars import ContextVar
@@ -150,6 +151,79 @@ def resolver_empresa_por_correo(correo: str) -> str:
         return settings.EMPRESA_ID
 
     return settings.EMPRESA_ID
+
+
+class CsrfInvalido(APIException):
+    """401 del contrato: petición con cookie httpOnly sin cabecera CSRF válida."""
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    default_code = "csrf_invalido"
+    default_detail = "Token CSRF ausente o inválido para la sesión por cookie."
+
+
+def _validar_csrf_cookie(request) -> None:
+    """Defensa double-submit cookie cuando el refresco viaja en cookie httpOnly."""
+    if request is None:
+        raise CsrfInvalido()
+    cookie_csrf = (request.COOKIES.get(settings.CSRF_COOKIE_NAME_ACCESS) or "").strip()
+    cabecera_csrf = (
+        request.META.get(settings.CSRF_HEADER_NAME_ACCESS)
+        or request.META.get("HTTP_X_CSRFTOKEN")
+        or ""
+    ).strip()
+    if (
+        not cookie_csrf
+        or not cabecera_csrf
+        or not secrets.compare_digest(cookie_csrf, cabecera_csrf)
+    ):
+        raise CsrfInvalido()
+
+
+def _establecer_cookies_sesion(response: Response, refresco: str, request=None) -> Response:
+    """Adjunta el refresco en cookie httpOnly y el token CSRF legible por el cliente."""
+    max_age = int(ajustes_jwt.REFRESH_TOKEN_LIFETIME.total_seconds())
+    response.set_cookie(
+        key=settings.REFRESH_COOKIE_NAME,
+        value=refresco,
+        max_age=max_age,
+        path=settings.REFRESH_COOKIE_PATH,
+        domain=settings.REFRESH_COOKIE_DOMAIN,
+        secure=settings.REFRESH_COOKIE_SECURE,
+        httponly=True,
+        samesite=settings.REFRESH_COOKIE_SAMESITE,
+    )
+    csrf_actual = ""
+    if request is not None:
+        csrf_actual = (request.COOKIES.get(settings.CSRF_COOKIE_NAME_ACCESS) or "").strip()
+    csrf_valor = csrf_actual or secrets.token_urlsafe(32)
+    response.set_cookie(
+        key=settings.CSRF_COOKIE_NAME_ACCESS,
+        value=csrf_valor,
+        max_age=max_age,
+        path="/",
+        domain=settings.REFRESH_COOKIE_DOMAIN,
+        secure=settings.REFRESH_COOKIE_SECURE,
+        httponly=False,
+        samesite=settings.REFRESH_COOKIE_SAMESITE,
+    )
+    return response
+
+
+def _limpiar_cookies_sesion(response: Response) -> Response:
+    """Elimina las cookies de refresco y CSRF al cerrar sesión."""
+    response.delete_cookie(
+        key=settings.REFRESH_COOKIE_NAME,
+        path=settings.REFRESH_COOKIE_PATH,
+        domain=settings.REFRESH_COOKIE_DOMAIN,
+        samesite=settings.REFRESH_COOKIE_SAMESITE,
+    )
+    response.delete_cookie(
+        key=settings.CSRF_COOKIE_NAME_ACCESS,
+        path="/",
+        domain=settings.REFRESH_COOKIE_DOMAIN,
+        samesite=settings.REFRESH_COOKIE_SAMESITE,
+    )
+    return response
 
 
 def rol_de(usuario) -> str:
@@ -308,29 +382,46 @@ class LoginSerializer(TokenObtainPairSerializer):
 
 
 class RefrescoSerializer(serializers.Serializer):
-    """El contrato llama ``refresco`` al campo que SimpleJWT llama ``refresh``.
+    """Lee el token de refresco desde la cookie httpOnly o desde el cuerpo v1.
 
     Devuelve la sesión completa, no solo el token nuevo, porque el frontend
     espera el mismo esquema ``Sesion`` que en el login.
     """
 
-    refresco = serializers.CharField(write_only=True)
+    refresco = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     def validate(self, attrs):
+        peticion = self.context.get("request")
+        token_cuerpo = (attrs.get("refresco") or "").strip()
+        token_cookie = ""
+        if peticion is not None:
+            token_cookie = (peticion.COOKIES.get(settings.REFRESH_COOKIE_NAME) or "").strip()
+
+        if token_cuerpo:
+            token_crudo = token_cuerpo
+        elif token_cookie:
+            _validar_csrf_cookie(peticion)
+            token_crudo = token_cookie
+        else:
+            raise serializers.ValidationError({"refresco": "Este campo es requerido."})
+
         try:
-            refresco = RefreshToken(attrs["refresco"])
+            refresco = RefreshToken(token_crudo)
         except TokenError as error:
             raise InvalidToken(str(error)) from error
 
         usuario = self._usuario_de(refresco)
         acceso = refresco.access_token
         # Se recalculan por si el rol o los permisos cambiaron desde el login.
-        acceso["empresa"] = resolver_empresa_por_correo(usuario.correo)
+        # La empresa se toma de la configuración del stack y no se vuelve a
+        # resolver por dominio: el refresco es ruta caliente y una llamada al
+        # gateway aquí tumbaría las sesiones cada vez que el gateway falle.
+        # El dominio ya se validó al iniciar sesión.
+        acceso["empresa"] = settings.EMPRESA_ID
         acceso["rol"] = rol_de(usuario)
         acceso["permisos"] = permisos_de(usuario)
 
-        # El refresco se devuelve tal cual: en la v0 no hay rotación todavía.
-        return construir_sesion(usuario, str(acceso), attrs["refresco"])
+        return construir_sesion(usuario, str(acceso), token_crudo)
 
     @staticmethod
     def _usuario_de(refresco):
@@ -361,6 +452,14 @@ class RefrescoSerializer(serializers.Serializer):
 class LoginView(TokenObtainPairView):
     serializer_class = LoginSerializer
 
+    def post(self, request, *args, **kwargs):
+        respuesta = super().post(request, *args, **kwargs)
+        if respuesta.status_code == status.HTTP_200_OK and isinstance(respuesta.data, dict):
+            refresco = respuesta.data.get("refresco")
+            if isinstance(refresco, str) and refresco:
+                _establecer_cookies_sesion(respuesta, refresco, request=request)
+        return respuesta
+
 
 @extend_schema(
     tags=["auth"],
@@ -377,11 +476,19 @@ class LoginView(TokenObtainPairView):
 class RefreshView(TokenRefreshView):
     serializer_class = RefrescoSerializer
 
+    def post(self, request, *args, **kwargs):
+        respuesta = super().post(request, *args, **kwargs)
+        if respuesta.status_code == status.HTTP_200_OK and isinstance(respuesta.data, dict):
+            refresco = respuesta.data.get("refresco")
+            if isinstance(refresco, str) and refresco:
+                _establecer_cookies_sesion(respuesta, refresco, request=request)
+        return respuesta
+
 
 class CierreDeSesionSerializer(serializers.Serializer):
-    """Cuerpo de `POST /logout`: el refresco que se quiere revocar."""
+    """Cuerpo de `POST /logout`: el refresco si no viaja en cookie httpOnly."""
 
-    refresco = serializers.CharField(write_only=True)
+    refresco = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
 
 @extend_schema(
@@ -408,12 +515,25 @@ class LogoutView(APIView):
     def post(self, request):
         cuerpo = CierreDeSesionSerializer(data=request.data)
         cuerpo.is_valid(raise_exception=True)
+        token_cuerpo = (cuerpo.validated_data.get("refresco") or "").strip()
+        token_cookie = (request.COOKIES.get(settings.REFRESH_COOKIE_NAME) or "").strip()
+
+        if token_cuerpo:
+            token_crudo = token_cuerpo
+        elif token_cookie:
+            _validar_csrf_cookie(request)
+            token_crudo = token_cookie
+        else:
+            raise serializers.ValidationError({"refresco": "Este campo es requerido."})
+
         try:
-            RefreshToken(cuerpo.validated_data["refresco"]).blacklist()
+            RefreshToken(token_crudo).blacklist()
         except TokenError:
             # Token inválido, expirado o ya revocado: la sesión igual queda cerrada.
             pass
-        return Response(status=status.HTTP_204_NO_CONTENT)
+
+        respuesta = Response(status=status.HTTP_204_NO_CONTENT)
+        return _limpiar_cookies_sesion(respuesta)
 
 
 class LlaveJwkSerializer(serializers.Serializer):

@@ -213,4 +213,4 @@ seed:                             # empresa de demostración (solo dev y testing
     requests:  {weight: 2, command: [python, manage.py, seed]}
     incidents: {weight: 2, command: [python, manage.py, loaddata, incidentes_ejemplo]}
     problems:  {weight: 2, command: [python, manage.py, seed_demo, --confirm-demo]}
-    knowledge: {weight: 2, command: [python, manage.py, loaddata, kb_demo]}
+    knowledge: {weight: 2, command: [python, manage.py, loaddata, kb_ejemplos]}

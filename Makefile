@@ -56,7 +56,7 @@ demo-seed: ## Datos de ejemplo de la demo en el stack local y administrador de d
 	$(DC) exec -T events python manage.py seed_demo
 	$(DC) exec -T incidents python manage.py loaddata incidentes_ejemplo
 	$(DC) exec -T problems python manage.py seed_demo --confirm-demo
-	$(DC) exec -T knowledge python manage.py loaddata kb_demo
+	$(DC) exec -T knowledge python manage.py loaddata kb_ejemplos
 
 health: ## Consulta /health/ready de cada servicio (requiere make up)
 	@for p in 8001:events 8002:access 8003:requests 8004:incidents 8005:problems 8006:knowledge; do \

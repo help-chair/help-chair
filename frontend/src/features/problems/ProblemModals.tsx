@@ -3,7 +3,8 @@ import { Link2, ShieldAlert, Target, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/form'
 import { Modal } from '@/components/ui/modal'
-import { ANALISTAS, PRIORIDADES, codigoProblema } from './data'
+import { PRIORIDADES, codigoProblema } from './data'
+import { permisosProblemas, type SesionProblemas } from './permissions'
 import type { ErrorConocidoCrear, Prioridad, Problema, ProblemaCrear } from './types'
 
 // Los cuatro formularios del módulo. Cada uno vive dentro de <Modal>, así que se reinicia
@@ -96,12 +97,18 @@ function Formulario({
 // ---------------------------------------------------------------------------------------------
 
 interface NuevoProblemaModalProps {
+  usuario: SesionProblemas
   open: boolean
   onClose: () => void
   onRegistrar: (entrada: ProblemaCrear) => Envio
 }
 
-export function NuevoProblemaModal({ open, onClose, onRegistrar }: NuevoProblemaModalProps) {
+export function NuevoProblemaModal({
+  open,
+  onClose,
+  onRegistrar,
+  usuario,
+}: NuevoProblemaModalProps) {
   return (
     <Modal
       open={open}
@@ -110,15 +117,17 @@ export function NuevoProblemaModal({ open, onClose, onRegistrar }: NuevoProblema
       description="Abre un problema para investigar la causa de fondo de una o varias incidencias"
       icon={<ShieldAlert size={20} aria-hidden="true" />}
     >
-      <NuevoProblemaForm onCancelar={onClose} onRegistrar={onRegistrar} />
+      <NuevoProblemaForm usuario={usuario} onCancelar={onClose} onRegistrar={onRegistrar} />
     </Modal>
   )
 }
 
 function NuevoProblemaForm({
+  usuario,
   onCancelar,
   onRegistrar,
 }: {
+  usuario: SesionProblemas
   onCancelar: () => void
   onRegistrar: (entrada: ProblemaCrear) => Envio
 }) {
@@ -150,7 +159,9 @@ function NuevoProblemaForm({
         descripcion: descripcion.trim(),
         prioridad,
         origen: 'manual',
-        asignado_a_id: analista,
+        ...(permisosProblemas(usuario).asignar || permisosProblemas(usuario).autoasignar
+          ? { asignado_a_id: analista.trim() }
+          : {}),
       }),
     )
   }
@@ -194,20 +205,32 @@ function NuevoProblemaForm({
               ))}
             </Select>
           </Field>
-          <Field label="Asignar a" htmlFor={analistaId}>
-            <Select
-              id={analistaId}
-              value={analista}
-              onChange={(event) => setAnalista(event.target.value)}
+          {permisosProblemas(usuario).asignar ? (
+            <Field
+              label="Asignar a (ID de usuario)"
+              htmlFor={analistaId}
+              hint="Vacío deja el problema sin asignar."
             >
-              <option value="">Sin asignar</option>
-              {Object.entries(ANALISTAS).map(([id, nombre]) => (
-                <option key={id} value={id}>
-                  {nombre}
-                </option>
-              ))}
-            </Select>
-          </Field>
+              <Input
+                id={analistaId}
+                value={analista}
+                maxLength={64}
+                aria-describedby={`${analistaId}-description`}
+                onChange={(event) => setAnalista(event.target.value)}
+              />
+            </Field>
+          ) : permisosProblemas(usuario).autoasignar ? (
+            <Field label="Asignar a" htmlFor={analistaId}>
+              <Select
+                id={analistaId}
+                value={analista}
+                onChange={(event) => setAnalista(event.target.value)}
+              >
+                <option value="">Sin asignar</option>
+                <option value={usuario.id}>Asignarme el problema</option>
+              </Select>
+            </Field>
+          ) : null}
         </div>
       </div>
       <Acciones
@@ -392,9 +415,15 @@ interface ErrorConocidoModalProps {
   problema: Problema | null
   onClose: () => void
   onPublicar: (entrada: ErrorConocidoCrear) => Envio
+  articulosKb?: { id: string; titulo: string }[]
 }
 
-export function ErrorConocidoModal({ problema, onClose, onPublicar }: ErrorConocidoModalProps) {
+export function ErrorConocidoModal({
+  problema,
+  onClose,
+  onPublicar,
+  articulosKb = [],
+}: ErrorConocidoModalProps) {
   return (
     <Modal
       open={problema !== null}
@@ -404,7 +433,12 @@ export function ErrorConocidoModal({ problema, onClose, onPublicar }: ErrorConoc
       icon={<Wrench size={20} aria-hidden="true" />}
     >
       {problema && (
-        <ErrorConocidoForm problema={problema} onCancelar={onClose} onPublicar={onPublicar} />
+        <ErrorConocidoForm
+          problema={problema}
+          articulosKb={articulosKb}
+          onCancelar={onClose}
+          onPublicar={onPublicar}
+        />
       )}
     </Modal>
   )
@@ -412,10 +446,12 @@ export function ErrorConocidoModal({ problema, onClose, onPublicar }: ErrorConoc
 
 function ErrorConocidoForm({
   problema,
+  articulosKb,
   onCancelar,
   onPublicar,
 }: {
   problema: Problema
+  articulosKb: { id: string; titulo: string }[]
   onCancelar: () => void
   onPublicar: (entrada: ErrorConocidoCrear) => Envio
 }) {
@@ -439,6 +475,7 @@ function ErrorConocidoForm({
       setIntentos((n) => n + 1)
       return
     }
+    const kbLimpio = articulo.trim()
     void enviarAlServicio(() =>
       onPublicar({
         problema_id: problema.id,
@@ -446,7 +483,9 @@ function ErrorConocidoForm({
         descripcion: problema.descripcion,
         causa_raiz: problema.causa_raiz,
         workaround: workaround.trim(),
-        articulo_kb_id: articulo.trim().toUpperCase(),
+        articulo_kb_id: /^[0-9a-f-]{36}$/i.test(kbLimpio)
+          ? kbLimpio.toLowerCase()
+          : kbLimpio.toUpperCase(),
       }),
     )
   }
@@ -487,15 +526,35 @@ function ErrorConocidoForm({
         <Field
           label="Artículo de la Base de Conocimiento"
           htmlFor={articuloId}
-          hint="Opcional. Ej. KB-028"
+          hint={
+            articulosKb.length > 0
+              ? 'Opcional. Vincula un artículo publicado en la Base de Conocimiento.'
+              : 'Opcional. UUID del artículo publicado en la Base de Conocimiento.'
+          }
         >
-          <Input
-            id={articuloId}
-            value={articulo}
-            maxLength={64}
-            aria-describedby={`${articuloId}-description`}
-            onChange={(event) => setArticulo(event.target.value)}
-          />
+          {articulosKb.length > 0 ? (
+            <Select
+              id={articuloId}
+              value={articulo}
+              aria-describedby={`${articuloId}-description`}
+              onChange={(event) => setArticulo(event.target.value)}
+            >
+              <option value="">Sin artículo vinculado</option>
+              {articulosKb.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.titulo}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <Input
+              id={articuloId}
+              value={articulo}
+              maxLength={64}
+              aria-describedby={`${articuloId}-description`}
+              onChange={(event) => setArticulo(event.target.value)}
+            />
+          )}
         </Field>
       </div>
       <Acciones

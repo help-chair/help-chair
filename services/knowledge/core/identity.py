@@ -5,17 +5,19 @@ from uuid import UUID
 
 import jwt
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from rest_framework.authentication import BaseAuthentication, get_authorization_header
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import APIException, AuthenticationFailed
 
-from core.jwks import KID, key_cache
+from core.jwks import KID, JwksUnavailable, key_cache
 
 PERMISSIONS = frozenset(
     {
         "tickets:ver",
         "tickets:atender",
         "tickets:escalar",
+        "tickets:resolver",
         "empresa:configurar",
         "usuarios:administrar",
     }
@@ -35,6 +37,12 @@ class Identity:
     @property
     def pk(self):
         return self.id
+
+
+class IdentityUnavailable(APIException):
+    status_code = 503
+    error_code = "identidad_no_disponible"
+    default_detail = "La verificación de identidad no está disponible."
 
 
 class AccessAuthentication(BaseAuthentication):
@@ -58,7 +66,15 @@ class AccessAuthentication(BaseAuthentication):
                 or any(name in metadata for name in ("jku", "jwk", "x5u", "crit", "b64"))
             ):
                 raise ValueError
-            config = settings.ACCESS_IDENTITY
+            try:
+                config = settings.ACCESS_IDENTITY
+                if not all(
+                    isinstance(config[name], str) and config[name]
+                    for name in ("url", "issuer", "company")
+                ):
+                    raise ValueError
+            except (ImproperlyConfigured, AttributeError, KeyError, TypeError, ValueError):
+                raise IdentityUnavailable() from None
             claims = jwt.decode(
                 token,
                 key_cache(config["url"]).key(kid),
@@ -95,6 +111,8 @@ class AccessAuthentication(BaseAuthentication):
             subject = str(UUID(claims["sub"]))
             identity = Identity(subject, claims["empresa"], claims["rol"], frozenset(permissions))
             return identity, claims
+        except JwksUnavailable:
+            raise IdentityUnavailable() from None
         except (
             ValueError,
             TypeError,

@@ -1,35 +1,60 @@
 # Servicio events - Equipo 1 (Eventos). Lo edita SOLO su equipo (CODEOWNERS). Guía: ../README.md
+# Qué corre y cómo verificarlo en testing: services/events/docs/deployment.md
 # El nombre del archivo debe coincidir con 'name'.
 name: events
 port: 8001                       # el mismo PORT del servicio (Makefile y .env.example)
+
 image:
-  repository: hc-events              # ghcr.io/help-chair/hc-events:<global.imageTag>
+  repository: hc-events          # ghcr.io/help-chair/hc-events:<global.imageTag>
+
 ingress:
-  path: /api/events                  # prefijo público del ingress (el servicio debe responder bajo /api/events/v1)
+  path: /api/events              # prefijo público del ingress (/api/events/v1), sin reescritura
+
+migrate: true
+
+probes:
+  startup: {path: /health/live, periodSeconds: 5, failureThreshold: 30, timeoutSeconds: 3}
+  liveness: {path: /health/live, periodSeconds: 15, failureThreshold: 3, timeoutSeconds: 3}
+  readiness: {path: /health/ready, periodSeconds: 10, failureThreshold: 3, timeoutSeconds: 3}
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {cpu: 500m, memory: 384Mi}
+
 db:
   image: docker.io/timescale/timescaledb:latest-pg16   # fija una versión (p. ej. 2.x.y-pg16) cuando se decida
   resources:
     requests: {memory: 256Mi}
     limits: {memory: 512Mi}
+
 env:
   ACCESS_URL: http://access:8002
+  REQUESTS_URL: http://requests:8003
   INCIDENTS_URL: http://incidents:8004
   PROBLEMS_URL: http://problems:8005
+  ROUTING_DISPATCH_MODE: deferred
   ROUTING_RETRY_DELAY: "5"
+  OUTBOX_TRANSPORT: jetstream
+  EVENT_FUZZY_ENABLED: "false"
   JWT_JWKS_URL: http://access:8002/api/access/v1/.well-known/jwks.json
   SERVICE_ACCOUNT_EMAIL: events-service@local.test
+
 brokerClient: true
 serviceAccount: true
+
+# Ajustar a `seed_priority` si reemplazó a `seed_defaults`
 initCommand: [sh, -c, "python manage.py migrate --noinput && python manage.py seed_defaults"]
+
 jobs:
-  - name: worker
+  - name: routing
     command: [python, manage.py, retry_routing, --loop, --interval, "5"]
-  - name: publisher
+  - name: outbox
     command: [python, manage.py, publish_outbox, --loop]
   - name: access-consumer
+    enabled: false
     command: [python, manage.py, consume_access_events]
-workers:
-  - name: worker
-    command: [python, manage.py, retry_routing, --loop, --interval, "5"]
-  - name: publisher
-    command: [python, manage.py, publish_outbox, --loop]
+
+hookJobs:
+  seed-priority:
+    enabled: true
+    command: [python, manage.py, seed_priority]

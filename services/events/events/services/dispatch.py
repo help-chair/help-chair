@@ -1,6 +1,7 @@
 """Entrega los eventos al servicio que decidió el motor de reglas (reglas 4 a 9)."""
 
 import logging
+import sys
 from datetime import timedelta
 
 from django.conf import settings
@@ -21,6 +22,7 @@ from ..models import (
     KbAutoResponse,
     KbResponseStatus,
     OutboxMessage,
+    RecurrenceAction,
     RoutingStatus,
 )
 from ..outbox import ROUTED, enqueue_routed
@@ -28,6 +30,8 @@ from .classification import resolve_recurrence
 from .lifecycle import record_history
 
 logger = logging.getLogger(__name__)
+
+NEVER = sys.maxsize  # WATCH_ALERT: el umbral no se alcanza, la regla 7 nunca coincide
 
 EVENT_TYPE = {
     "INFORMATION": rules.EventType.INFORMATIVE,
@@ -74,13 +78,19 @@ def _publish_to_broker(event, destination, rule_code):
 
 
 def to_rule_event(event) -> rules.Event:
+    recurrence = resolve_recurrence(event)
+    threshold = (
+        recurrence.threshold_count
+        if recurrence.action == RecurrenceAction.CREATE_PROBLEM
+        else NEVER
+    )
     return rules.Event(
         origin=rules.Origin.USER if event.origin == EventOrigin.USER else rules.Origin.SYSTEM,
         event_type=EVENT_TYPE[event.event_type],
         requires_action=event.action_required,
         category=CATEGORY.get(event.category),
         repetitions=event.occurrence_count,
-        threshold=resolve_recurrence(event).threshold_count,
+        threshold=threshold,
     )
 
 

@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import type { SurveyInput } from '@/components/closure/options'
 import { cn } from '@/lib/utils'
-import { CATALOG, isActive } from './data'
+import { CATALOG, displayId, isActive } from './data'
 import { useRequests } from './useRequests'
 import { RequestForm } from './RequestForm'
 import { RequestList } from './RequestList'
@@ -34,6 +34,8 @@ interface RequestsPageProps {
   puedeGestionar?: boolean
   /** ID del usuario en Accesos; se usa para filtrar las peticiones propias. */
   solicitanteId?: string
+  /** Vista inicial al navegar desde otro módulo (p. ej. Eventos → Cola de atención). */
+  initialView?: 'catalogo' | 'mis-peticiones' | 'cola'
 }
 
 type TabDef = {
@@ -49,15 +51,43 @@ type TabDef = {
  * Las peticiones se cargan y persisten en services/requests (contracts/requests/openapi.yaml).
  * El catálogo de servicios sigue siendo estático: el contrato v1 no lo expone.
  */
-export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: RequestsPageProps) {
-  const [view, setView] = useState<View>({ name: 'catalogo' })
+export function RequestsPage({
+  puedeGestionar = false,
+  solicitanteId = '',
+  initialView = 'catalogo',
+}: RequestsPageProps) {
+  const [view, setView] = useState<View>(() =>
+    initialView === 'cola' && puedeGestionar
+      ? { name: 'cola' }
+      : initialView === 'mis-peticiones'
+        ? { name: 'mis-peticiones' }
+        : { name: 'catalogo' },
+  )
   const [createdId, setCreatedId] = useState<string | null>(null)
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ requestId: string; message: string } | null>(null)
+  const [colaAviso, setColaAviso] = useState<string | null>(null)
+  const [busyQueueId, setBusyQueueId] = useState<string | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
 
-  const { carga, errorCarga, recargar, requests, enviar, responderEncuesta, reabrir, cancelar } =
-    useRequests(CATALOG, solicitanteId, puedeGestionar)
+  const {
+    carga,
+    errorCarga,
+    recargar,
+    requests,
+    enviar,
+    responderEncuesta,
+    reabrir,
+    cancelar,
+    aprobar,
+    rechazar,
+    atenderEnCola,
+  } = useRequests(CATALOG, solicitanteId, puedeGestionar)
+
+  useEffect(() => {
+    if (initialView === 'cola' && puedeGestionar) setView({ name: 'cola' })
+    else if (initialView === 'mis-peticiones') setView({ name: 'mis-peticiones' })
+  }, [initialView, puedeGestionar])
 
   // Al cambiar de sección, vuelve arriba para que se vea el inicio (y el aviso de «¡Listo!»).
   useEffect(() => {
@@ -75,8 +105,55 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
   function goTo(next: View) {
     setView(next)
     setNotice(null)
+    setColaAviso(null)
     if (next.name !== 'mis-peticiones') setCreatedId(null)
     setErrorEnvio(null)
+  }
+
+  async function handleQueueApprove(request: ServiceRequest) {
+    setErrorEnvio(null)
+    setColaAviso(null)
+    setBusyQueueId(request.id)
+    try {
+      await aprobar(request.id)
+      setColaAviso(`Solicitud ${displayId(request.id)} aprobada.`)
+    } catch (e: unknown) {
+      setErrorEnvio(mensajeDeError(e, 'No se pudo aprobar la solicitud.'))
+    } finally {
+      setBusyQueueId(null)
+    }
+  }
+
+  async function handleQueueReject(request: ServiceRequest, reason: string) {
+    setErrorEnvio(null)
+    setColaAviso(null)
+    setBusyQueueId(request.id)
+    try {
+      await rechazar(request.id, reason)
+      setColaAviso(`Solicitud ${displayId(request.id)} rechazada.`)
+    } catch (e: unknown) {
+      setErrorEnvio(mensajeDeError(e, 'No se pudo rechazar la solicitud.'))
+    } finally {
+      setBusyQueueId(null)
+    }
+  }
+
+  async function handleQueueAttend(request: ServiceRequest, next: 'en_proceso' | 'resuelto') {
+    setErrorEnvio(null)
+    setColaAviso(null)
+    setBusyQueueId(request.id)
+    try {
+      await atenderEnCola(request, next)
+      setColaAviso(
+        next === 'resuelto'
+          ? `Petición ${displayId(request.id)} marcada como resuelta. El solicitante ya puede calificarla.`
+          : `Petición ${displayId(request.id)} en atención.`,
+      )
+    } catch (e: unknown) {
+      setErrorEnvio(mensajeDeError(e, 'No se pudo actualizar el estado de la petición.'))
+    } finally {
+      setBusyQueueId(null)
+    }
   }
 
   async function handleSurvey(request: ServiceRequest, input: SurveyInput) {
@@ -146,10 +223,7 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
 
   return (
     // `relative` mantiene los textos sr-only (posición absoluta) dentro del área con scroll.
-    <div
-      ref={topRef}
-      className="relative mx-auto w-full max-w-7xl scroll-mt-16 space-y-6 p-4 sm:p-8"
-    >
+    <div ref={topRef} className="relative mx-auto w-full max-w-7xl scroll-mt-16 space-y-6">
       {/* Bienvenida y resumen */}
       <Card className="flex flex-col gap-5 p-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-start gap-4">
@@ -164,7 +238,7 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
             </p>
           </div>
         </div>
-        <dl aria-live="polite" className="grid grid-cols-3 gap-3 lg:w-96">
+        <dl aria-live="polite" className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:w-96">
           {[
             { label: 'En trámite', value: inProgress, tone: 'text-purple-700' },
             { label: 'Por aprobar', value: awaitingApproval, tone: 'text-amber-800' },
@@ -291,7 +365,33 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
           onCancel={(id, reason) => void handleCancel(id, reason)}
         />
       )}
-      {view.name === 'cola' && <RequestQueue requests={requests} />}
+      {view.name === 'cola' && (
+        <div className="space-y-4">
+          {colaAviso && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+            >
+              <span>{colaAviso}</span>
+              <button
+                type="button"
+                aria-label="Cerrar aviso"
+                onClick={() => setColaAviso(null)}
+                className="rounded p-0.5 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+          <RequestQueue
+            requests={requests}
+            busyId={busyQueueId}
+            onApprove={handleQueueApprove}
+            onReject={handleQueueReject}
+            onAttend={handleQueueAttend}
+          />
+        </div>
+      )}
     </div>
   )
 }

@@ -2,7 +2,7 @@
 
 *Español primero, English below.*
 
-> Relacionado / Related: [`ARCHITECTURE.md`](ARCHITECTURE.md) (§6) · [`ITIL-MAPPING.md`](ITIL-MAPPING.md) · [`test_rules.py`](../services/events/tests/test_rules.py)
+> Relacionado / Related: [`ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md) (§6) · [`ITIL-MAPPING.md`](../../../docs/ITIL-MAPPING.md) · [`test_rules.py`](../tests/test_rules.py) · [Equivalencia de nombres / Name equivalence](#9-equivalencia-de-nombres-español--código-y-api)
 
 ---
 
@@ -14,7 +14,7 @@
 - Práctica ITIL v4: **Monitoring and Event Management** (Gestión de Eventos).
 - Estas reglas son la **especificación** del servicio (issue #67).
 - Se verifican con pruebas **pytest parametrizadas** en `services/events/tests/test_rules.py` antes de implementar el motor (**TDD**).
-- Las pruebas de comportamiento aún no implementado quedan marcadas como `xfail`.
+- Las 9 reglas ya están implementadas y ninguna prueba queda marcada como `xfail`.
 - Servicios existentes: Accesos, Eventos, Peticiones, Incidencias, Problemas y Base de Conocimiento (KB).
 
 ### 2. Reglas de destino
@@ -137,14 +137,15 @@ cd services/events
 make test
 ```
 
-- Las pruebas pendientes aparecen como `xfail` con su motivo.
-- Dos pruebas guardia (sin `xfail`) verifican que las 9 reglas tengan al menos un caso y que el tipo asignado de cada una coincida con la tabla de la sección 2.
+- Dos pruebas guardia verifican que las 9 reglas tengan al menos un caso y que el tipo asignado de cada una coincida con la tabla de la sección 2.
+- `tests/test_rules_e2e.py` prueba cada regla contra los servicios reales: `make test-e2e` con el stack levantado o la etapa «Integración y E2E» de Jenkins (ver el README del servicio). La prueba de la regla 2 solo corre si el stack tiene la regla activa (`USE_REAL_KB` y `KNOWLEDGE_URL` en Eventos) y recibe `USE_REAL_KB=true`, `KB_USER_JWT` y `KB_QUERY`; si no, se salta con su motivo.
 
 ### 7. Supuestos y decisiones abiertas
 
 - El orden de evaluación (sección 3) está por confirmar con el equipo.
 - La regla 7 se evalúa solo por `repeticiones >= umbral`, no por "causa raíz desconocida", para no mandar toda falla nueva a Problemas.
 - La regla 7 no distingue el `tipo` de entrada: un informativo repetido también llegaría a Problemas y se reclasificaría como Excepción. Por confirmar si se excluye.
+- La política de recurrencia que siembra `seed_defaults` usa la acción `CREATE_PROBLEM`, así que en un stack recién sembrado la regla 7 envía el patrón a Problemas. `WATCH_ALERT` solo vigila y alerta, y queda para las políticas que configure la empresa. La migración `0015` cambió a `CREATE_PROBLEM` la política que antes se sembraba con `WATCH_ALERT`, solo si nadie la había editado.
 - El `tipo` de salida lo asigna la regla; el `tipo` de entrada solo se usa en las reglas 1 y 3.
 - La encuesta de la regla 2 no se modela en el motor: el destino es `autor_solucion` tanto al entregar la solución como al responder "no resolvió".
 - La alerta de regla 3 se publica como `event.threshold_reached`; los consumidores deduplican por el `id` del sobre.
@@ -153,9 +154,66 @@ make test
 
 ### 8. Referencias
 
-- [`ARCHITECTURE.md`](ARCHITECTURE.md): sección 6, flujo de Eventos.
-- [`ITIL-MAPPING.md`](ITIL-MAPPING.md): mapeo de servicios a prácticas ITIL v4.
-- [`test_rules.py`](../services/events/tests/test_rules.py): pruebas parametrizadas de las reglas.
+- [`ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md): sección 6, flujo de Eventos.
+- [`ITIL-MAPPING.md`](../../../docs/ITIL-MAPPING.md): mapeo de servicios a prácticas ITIL v4.
+- [`test_rules.py`](../tests/test_rules.py): pruebas parametrizadas de las reglas.
+- [Runbook de Eventos](runbook-events.md): cómo ajustar umbrales y diagnosticar en operación.
+
+### 9. Equivalencia de nombres (español ↔ código y API)
+
+Esta especificación usa nombres en español. El motor (`events/rules.py`) los nombra en inglés
+pero conserva los valores en español, y la API y la base de datos usan otros valores en inglés.
+La traducción entre el modelo y el motor está en `events/services/dispatch.py` (`to_rule_event`,
+`EVENT_TYPE`, `CATEGORY`, `ROUTABLE` y `BROKER_ROUTED`).
+
+**Campos de entrada y de salida**
+
+| Esta especificación | Motor (`events/rules.py`) | API y base de datos |
+|---|---|---|
+| `origen` | `Event.origin` (`Origin`) | `origin` |
+| `tipo` (entrada) | `Event.event_type` (`EventType`) | `event_type` al registrar |
+| `requiere_accion` | `Event.requires_action` | `action_required` |
+| `categoria` | `Event.category` (`Category`) | `category` |
+| `autor_solucion_kb` | `Event.kb_solution_author` | `event_kb_response.author_ref` (lo da la KB, no se envía al registrar) |
+| `repeticiones` | `Event.repetitions` | `occurrence_count`: todas las llegadas del evento abierto (ver la nota) |
+| `umbral` (N) | `Event.threshold` | `recurrence_policy.threshold_count`, copiado en `event.recurrence_threshold`. Con `WATCH_ALERT` el motor recibe un umbral inalcanzable |
+| ventana T | (no llega al motor) | `recurrence_policy.window_days`, copiado en `event.recurrence_window_days`. Lo usa la alerta de la regla 3 (`event.threshold_reached`) |
+| — | `Event.easy_difficulty` | dificultad fácil del artículo (regla 2, prioridades de `KB_EASY_PRIORITIES`) |
+| — | `Event.security_exception` | excepción contractual de seguridad de Accesos (regla 4) |
+| `Decision(regla, destino, tipo)` | `Decision(rule, destination, event_type)` | `rule_code` (`R1`…`R9`) en `event_history` y `event_routing`; `event_type` final del evento |
+
+> **Nota:** esta especificación cuenta `repeticiones` dentro de la ventana T, pero el motor
+> recibe hoy `occurrence_count`, sin importar la antigüedad de cada llegada. La ventana T solo
+> se aplica a la alerta de la regla 3, que cuenta las ocurrencias de los últimos T días con la
+> misma huella, incluidas las de eventos ya cerrados.
+
+**Valores**
+
+| Campo | Esta especificación | Motor | API y base de datos |
+|---|---|---|---|
+| origen | `sistema` / `usuario` | `Origin.SYSTEM` / `Origin.USER` | `SYSTEM` / `USER` |
+| tipo | `informativo` | `EventType.INFORMATIVE` | `INFORMATION` |
+| tipo | `advertencia` | `EventType.WARNING` | `WARNING` |
+| tipo | `excepcion` | `EventType.EXCEPTION` | `EXCEPTION` |
+| categoría | `seguridad` | `Category.SECURITY` | `SECURITY` |
+| categoría | `solicitud_catalogo` | `Category.CATALOG_REQUEST` | `REQUEST` |
+| categoría | `falla` | `Category.FAILURE` | `FAILURE` |
+| categoría | `cambio` | `Category.CHANGE` | `CHANGE` |
+| categoría | vacío | `None` | `GENERAL` |
+
+**Destinos**
+
+| Regla | Esta especificación | Motor (`Destination`) | Qué queda en Eventos |
+|---|---|---|---|
+| 1 | `registro` | `LOG` | Sin envío: el evento se cierra con `closure_code = AUTO_LOGGED` |
+| 2 | `autor_solucion` | `SOLUTION_AUTHOR` | Sin envío: `event_kb_response` y una entrada `R2` en el historial con destino `SOLUTION_AUTHOR` |
+| 3 | `eventos` | `EVENT` | Sin envío: el evento sigue en Eventos y suma ocurrencias |
+| 4 | `accesos` | `ACCESS` | Mensaje `events.routed.access` en el outbox (`ACCESS`) |
+| 5 | `peticiones` | `REQUEST` | Mensaje `events.routed.requests` en el outbox (`REQUESTS`) |
+| 6 | `incidencias` | `INCIDENT` | `event_routing` con `destination = INCIDENTS` |
+| 7 | `problemas` | `PROBLEM` | `event_routing` con `destination = PROBLEMS` |
+| 8 | `peticiones` | `CHANGE` (`cambios`) | Mensaje `events.routed.requests` en el outbox (`REQUESTS`); el consumidor lo crea como cambio |
+| 9 | `incidencias` | `MANUAL_TRIAGE` (`triage_manual`) | `event_routing` con `destination = INCIDENTS` |
 
 ---
 
@@ -167,7 +225,7 @@ make test
 - ITIL v4 practice: **Monitoring and Event Management**.
 - These rules are the service **specification** (issue #67).
 - They are verified with **parametrized pytest** tests in `services/events/tests/test_rules.py` before the engine is implemented (**TDD**).
-- Tests for behavior not yet implemented are marked `xfail`.
+- All 9 rules are implemented and no test is marked `xfail`.
 - Existing services: Access, Events, Requests, Incidents, Problems and Knowledge Base (KB).
 
 ### 2. Routing rules
@@ -290,14 +348,15 @@ cd services/events
 make test
 ```
 
-- Pending tests show up as `xfail` with their reason.
-- Two guard tests (not `xfail`) check that all 9 rules have at least one case and that each rule's assigned type matches the table in section 2.
+- Two guard tests check that all 9 rules have at least one case and that each rule's assigned type matches the table in section 2.
+- `tests/test_rules_e2e.py` tests each rule against the real services: `make test-e2e` with the stack up, or the Jenkins «Integración y E2E» stage (see the service README). The rule 2 test only runs if the stack has the rule enabled (`USE_REAL_KB` and `KNOWLEDGE_URL` in Events) and it gets `USE_REAL_KB=true`, `KB_USER_JWT` and `KB_QUERY`; otherwise it is skipped with its reason.
 
 ### 7. Assumptions and open decisions
 
 - The evaluation order (section 3) is still to be confirmed with the team.
 - Rule 7 is evaluated only by `repeticiones >= umbral`, not by "unknown root cause", so that not every new failure goes to Problems.
 - Rule 7 ignores the input `tipo`: a repeated informational event would also reach Problems and be reclassified as Exception. To be confirmed whether it should be excluded.
+- The recurrence policy seeded by `seed_defaults` uses the `CREATE_PROBLEM` action, so on a freshly seeded stack rule 7 sends the pattern to Problems. `WATCH_ALERT` only watches and alerts, and is left for policies the company configures. Migration `0015` switched the policy previously seeded with `WATCH_ALERT` to `CREATE_PROBLEM`, only if nobody had edited it.
 - The output `tipo` is assigned by the rule; the input `tipo` is only used by rules 1 and 3.
 - The rule 2 survey is not modeled in the engine: the destination is `autor_solucion` both when delivering the solution and when the answer is "not resolved".
 - The rule 3 alert is published as `event.threshold_reached`; consumers deduplicate by the envelope `id`.
@@ -306,6 +365,63 @@ make test
 
 ### 8. References
 
-- [`ARCHITECTURE.md`](ARCHITECTURE.md): section 6, Events flow.
-- [`ITIL-MAPPING.md`](ITIL-MAPPING.md): mapping of services to ITIL v4 practices.
-- [`test_rules.py`](../services/events/tests/test_rules.py): parametrized rule tests.
+- [`ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md): section 6, Events flow.
+- [`ITIL-MAPPING.md`](../../../docs/ITIL-MAPPING.md): mapping of services to ITIL v4 practices.
+- [`test_rules.py`](../tests/test_rules.py): parametrized rule tests.
+- [Events runbook](runbook-events.md): how to tune thresholds and troubleshoot in operation.
+
+### 9. Name equivalence (Spanish ↔ code and API)
+
+This specification uses Spanish names. The engine (`events/rules.py`) names them in English but
+keeps Spanish values, and the API and database use other English values. The translation between
+the model and the engine lives in `events/services/dispatch.py` (`to_rule_event`, `EVENT_TYPE`,
+`CATEGORY`, `ROUTABLE` and `BROKER_ROUTED`).
+
+**Input and output fields**
+
+| This specification | Engine (`events/rules.py`) | API and database |
+|---|---|---|
+| `origen` | `Event.origin` (`Origin`) | `origin` |
+| `tipo` (input) | `Event.event_type` (`EventType`) | `event_type` on registration |
+| `requiere_accion` | `Event.requires_action` | `action_required` |
+| `categoria` | `Event.category` (`Category`) | `category` |
+| `autor_solucion_kb` | `Event.kb_solution_author` | `event_kb_response.author_ref` (comes from the KB, not sent on registration) |
+| `repeticiones` | `Event.repetitions` | `occurrence_count`: every arrival of the open event (see the note) |
+| `umbral` (N) | `Event.threshold` | `recurrence_policy.threshold_count`, copied to `event.recurrence_threshold`. With `WATCH_ALERT` the engine gets an unreachable threshold |
+| window T | (does not reach the engine) | `recurrence_policy.window_days`, copied to `event.recurrence_window_days`. Used by the rule 3 alert (`event.threshold_reached`) |
+| — | `Event.easy_difficulty` | easy article difficulty (rule 2, priorities in `KB_EASY_PRIORITIES`) |
+| — | `Event.security_exception` | Access contractual security exception (rule 4) |
+| `Decision(regla, destino, tipo)` | `Decision(rule, destination, event_type)` | `rule_code` (`R1`…`R9`) in `event_history` and `event_routing`; the event's final `event_type` |
+
+> **Note:** this specification counts `repeticiones` within window T, but today the engine
+> receives `occurrence_count`, regardless of how old each arrival is. Window T only applies to
+> the rule 3 alert, which counts the occurrences with the same fingerprint in the last T days,
+> including those of already closed events.
+
+**Values**
+
+| Field | This specification | Engine | API and database |
+|---|---|---|---|
+| origin | `sistema` / `usuario` | `Origin.SYSTEM` / `Origin.USER` | `SYSTEM` / `USER` |
+| type | `informativo` | `EventType.INFORMATIVE` | `INFORMATION` |
+| type | `advertencia` | `EventType.WARNING` | `WARNING` |
+| type | `excepcion` | `EventType.EXCEPTION` | `EXCEPTION` |
+| category | `seguridad` | `Category.SECURITY` | `SECURITY` |
+| category | `solicitud_catalogo` | `Category.CATALOG_REQUEST` | `REQUEST` |
+| category | `falla` | `Category.FAILURE` | `FAILURE` |
+| category | `cambio` | `Category.CHANGE` | `CHANGE` |
+| category | empty | `None` | `GENERAL` |
+
+**Destinations**
+
+| Rule | This specification | Engine (`Destination`) | What Events records |
+|---|---|---|---|
+| 1 | `registro` | `LOG` | No delivery: the event is closed with `closure_code = AUTO_LOGGED` |
+| 2 | `autor_solucion` | `SOLUTION_AUTHOR` | No delivery: `event_kb_response` and an `R2` history entry with destination `SOLUTION_AUTHOR` |
+| 3 | `eventos` | `EVENT` | No delivery: the event stays in Events and adds occurrences |
+| 4 | `accesos` | `ACCESS` | `events.routed.access` message in the outbox (`ACCESS`) |
+| 5 | `peticiones` | `REQUEST` | `events.routed.requests` message in the outbox (`REQUESTS`) |
+| 6 | `incidencias` | `INCIDENT` | `event_routing` with `destination = INCIDENTS` |
+| 7 | `problemas` | `PROBLEM` | `event_routing` with `destination = PROBLEMS` |
+| 8 | `peticiones` | `CHANGE` (`cambios`) | `events.routed.requests` message in the outbox (`REQUESTS`); the consumer creates it as a change |
+| 9 | `incidencias` | `MANUAL_TRIAGE` (`triage_manual`) | `event_routing` with `destination = INCIDENTS` |

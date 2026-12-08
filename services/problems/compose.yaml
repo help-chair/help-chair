@@ -16,6 +16,9 @@ x-runtime: &runtime
     WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
     GRACEFUL_TIMEOUT: ${GRACEFUL_TIMEOUT:-30}
     DATABASE_CONNECT_TIMEOUT: ${DATABASE_CONNECT_TIMEOUT:-5}
+    # Knowledge (#265): opcionales y sin host por omisión; sin URL, enlazar un artículo da 503.
+    KB_BASE_URL: ${KB_BASE_URL:-}
+    KB_TIMEOUT_SECONDS: ${KB_TIMEOUT_SECONDS:-3}
   dns_opt:
     - timeout:1
     - attempts:1

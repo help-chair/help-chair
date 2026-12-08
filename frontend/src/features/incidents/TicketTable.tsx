@@ -41,6 +41,7 @@ interface TicketTableProps {
   now?: number
   onEscalate: (ticketId: string) => void
   onClose: (ticketId: string) => void
+  onOpenProblem?: (problemId: number) => void
 }
 
 /** Lo que cada vista necesita para pintar las acciones y el SLA. */
@@ -108,7 +109,17 @@ function LevelIndicator({ level }: { level: EscalationLevel }) {
 }
 
 /** Estado ITIL real del servicio (el punto indica si sigue abierto) y, si aplica, su SLA. */
-function EstadoIncidente({ ticket, now }: { ticket: Ticket; now: number }) {
+function EstadoIncidente({
+  ticket,
+  now,
+  onOpenProblem,
+}: {
+  ticket: Ticket
+  now: number
+  onOpenProblem?: (problemId: number) => void
+}) {
+  const numProblema = ticket.problemId ? Number(ticket.problemId) : NaN
+  const puedeAbrirProblema = Boolean(onOpenProblem && !Number.isNaN(numProblema))
   return (
     <>
       <Badge variant="outline" className="whitespace-nowrap bg-white text-slate-700">
@@ -121,6 +132,35 @@ function EstadoIncidente({ ticket, now }: { ticket: Ticket; now: number }) {
       {ticket.status === 'abierto' && ticket.slaDueAt && (
         <SlaLabel venceEn={ticket.slaDueAt} now={now} />
       )}
+      {ticket.status === 'abierto' && ticket.responseStatus === 'vencida' && (
+        <Badge
+          variant="warning"
+          className="whitespace-nowrap"
+          title="Nadie ha atendido el incidente dentro del SLA de atención"
+        >
+          Atención vencida
+        </Badge>
+      )}
+      {ticket.problemId &&
+        (puedeAbrirProblema ? (
+          <button
+            type="button"
+            onClick={() => onOpenProblem!(numProblema)}
+            title="Abrir problema vinculado en Gestión de Problemas"
+            className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Badge
+              variant="outline"
+              className="whitespace-nowrap border-indigo-200 bg-indigo-50/70 text-indigo-800 hover:bg-indigo-100"
+            >
+              Problema #{ticket.problemId}
+            </Badge>
+          </button>
+        ) : (
+          <Badge variant="outline" className="whitespace-nowrap" title="Registrado en Problemas">
+            Problema #{ticket.problemId}
+          </Badge>
+        ))}
     </>
   )
 }
@@ -215,6 +255,7 @@ export function TicketTable({
   now = Date.now(),
   onEscalate,
   onClose,
+  onOpenProblem,
 }: TicketTableProps) {
   const [status, setStatus] = useState<TicketStatus | 'todos'>('todos')
   const [priority, setPriority] = useState<Priority | 'todas'>('todas')
@@ -340,7 +381,7 @@ export function TicketTable({
                       <CategoryBadge options={IMPACT_OPTIONS} value={ticket.impact} />
                     </td>
                     <td className="px-3 py-3">
-                      <EstadoIncidente ticket={ticket} now={now} />
+                      <EstadoIncidente ticket={ticket} now={now} onOpenProblem={onOpenProblem} />
                     </td>
                     <td className="px-3 py-3">
                       <LevelIndicator level={ticket.level} />
@@ -363,6 +404,7 @@ export function TicketTable({
               ticket={ticket}
               resaltado={ticket.id === highlightId}
               now={now}
+              onOpenProblem={onOpenProblem}
               {...acciones}
             />
           ))}
@@ -377,8 +419,13 @@ function TarjetaIncidente({
   ticket,
   resaltado,
   now,
+  onOpenProblem,
   ...acciones
-}: AccionesProps & { resaltado: boolean; now: number }) {
+}: AccionesProps & {
+  resaltado: boolean
+  now: number
+  onOpenProblem?: (problemId: number) => void
+}) {
   const ChannelIcon = ticket.channel === 'email' ? Mail : Phone
   return (
     <li className={cn('space-y-3 p-4', resaltado && 'bg-indigo-50')}>
@@ -397,7 +444,7 @@ function TarjetaIncidente({
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end">
-          <EstadoIncidente ticket={ticket} now={now} />
+          <EstadoIncidente ticket={ticket} now={now} onOpenProblem={onOpenProblem} />
         </div>
       </div>
 

@@ -1,0 +1,52 @@
+// Seguridad (#355). Job aparte (Script Path: platform/deploy/Jenkinsfile.security), lanzado a mano o programado.
+// Cada escaneo corre aunque otro falle, para que todos los reportes queden archivados.
+// Requisitos del agente: uv (pip-audit), node/npm (npm audit), trivy o podman/docker (Trivy y ZAP).
+// Credencial: ghcr-push (solo para que Trivy descargue las imágenes).
+pipeline {
+  agent any
+  options {
+    disableConcurrentBuilds()
+    timeout(time: 40, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '15'))
+  }
+  parameters {
+    string(name: 'IMAGE_TAG', defaultValue: '', description: 'SHA completo publicado en GHCR. Vacío = omite Trivy')
+    string(name: 'TARGET_URL', defaultValue: '', description: 'URL de testing para ZAP (http://<ns>.<ip>.sslip.io). Vacío = omite ZAP')
+  }
+  stages {
+    stage('Checkout') { steps { checkout scm } }
+
+    stage('Dependencias (pip-audit y npm audit)') {
+      steps {
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+          sh 'make security-deps'
+        }
+      }
+    }
+
+    stage('Imágenes (Trivy)') {
+      when { expression { params.IMAGE_TAG?.trim() } }
+      steps {
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+          withCredentials([usernamePassword(credentialsId: 'ghcr-push', usernameVariable: 'TRIVY_USERNAME', passwordVariable: 'TRIVY_PASSWORD')]) {
+            sh 'set +x; make security-images IMAGE_TAG="$IMAGE_TAG"'
+          }
+        }
+      }
+    }
+
+    stage('ZAP baseline (testing)') {
+      when { expression { params.TARGET_URL?.trim() } }
+      steps {
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+          sh 'make security-zap TARGET_URL="$TARGET_URL"'
+        }
+      }
+    }
+  }
+  post {
+    always {
+      archiveArtifacts artifacts: '.security-reports/**', allowEmptyArchive: true
+    }
+  }
+}

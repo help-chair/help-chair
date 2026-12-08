@@ -2,6 +2,28 @@
 
 Documentación técnica y funcional de la vista de **Gestión de Problemas** en el Service Desk de Help Chair (Equipo 5 · ITIL v4 *Problem Management*).
 
+## Autorización #255
+
+La [matriz adoptada](https://github.com/help-chair/help-chair/blob/e004bfc/contracts/knowledge/authorization.md)
+combina rol, permiso y responsabilidad. El menú conserva `tickets:escalar`.
+N1 registra sin responsable y vincula; N2 puede tomar un problema libre con un
+PATCH exclusivo a su ID y gestiona los propios. El administrador asigna mediante
+un ID real con `empresa:configurar`; no hay un catálogo ficticio de responsables.
+Crear y vincular requieren `tickets:escalar`, las acciones técnicas `tickets:atender`.
+Los controles y formularios reflejan estas reglas; el backend autoriza cada llamada.
+
+La renovación propaga la sesión completa a React. Cambiar identidad, rol o permisos
+remonta Problems y KB para descartar formularios y datos anteriores. Un 401 o refresco
+tardío de otra sesión no puede restaurarla, borrar la nueva ni reenviar su acción.
+El alta de error conocido tampoco continúa con el cambio de estado tras desmontar
+la vista. Tokens permanecen en memoria. KB conserva su interfaz de lectura existente;
+sus resultados ya llegan filtrados por la autorización del servidor.
+
+Esta contribución complementa [Problems #478](https://github.com/help-chair/help-chair/pull/478)
+y [Knowledge #479](https://github.com/help-chair/help-chair/pull/479); requiere integrar
+esas políticas para el recorrido funcional. Las capturas siguientes documentan el
+diseño anterior y no acreditan qué acciones tiene habilitadas cada rol actualmente.
+
 ---
 
 ## 1. Descripción funcional de la vista
@@ -116,3 +138,18 @@ npm run dev
 ```
 
 Para ver datos reales en `http://localhost:5173/?site=desk` hacen falta `services/access` (puerto 8002, para iniciar sesión con un rol que tenga `tickets:escalar`) y `services/problems` (puerto 8005) con su base PostgreSQL. Cómo levantarlos está en el README de cada servicio. Las capturas se tomaron así, con problemas creados desde la propia API.
+
+## Adaptación propia a tickets:resolver — #255
+
+Las guardas aportadas por Pablo en PR482 consumen los permisos firmados de Accesos
+y la [matriz del módulo](../../../contracts/knowledge/authorization.md). Resolver
+separa las capacidades técnicas; el rol se conserva para mostrar/auditar, sin
+autorizar por su nombre. Gestionar exige atender + resolver y responsabilidad
+propia, salvo empresa:configurar; asignar no concede por sí solo gestión técnica.
+La autoasignación en el alta exige resolver; tomar requiere problema libre y PATCH
+exclusivo. Crear y vincular siguen exigiendo escalar.
+
+El adaptador local admite la lista de permisos actual sin modificar tipos globales
+de Accesos, sesión, navegación o layouts. El backend sigue siendo la autoridad y
+puede denegar acciones aunque la interfaz las muestre. La actualización de la
+matriz se propone en PR538 y los consumidores en PR536/537, pendientes de integrar.

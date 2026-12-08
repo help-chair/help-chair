@@ -112,10 +112,11 @@ admin es local Django; la identidad de negocio corresponde a Accesos.
 ### API de problemas (#271, #272, #273)
 
 - **Identidad y autorización (#255).** DRF protege las operaciones por defecto.
-  [La activación](docs/authentication-activation.md) requiere el validador canónico
-  del PR381; si falta, el negocio falla cerrado503. Sin credencial:401; identidad
-  válida sin permiso acordado:403, también para administrador. Todas las entradas
-  de la matriz permanecen pendientes; esta entrega no habilita operaciones.
+  La [política vigente](docs/authorization-policy.md) combina los scopes actuales
+  con el rol firmado y la responsabilidad del problema. El validador del PR381
+  ya está integrado; sin credencial:401, sin autorización:403 e identidad no
+  comprobable:503. N1 registra/vincula, N2 modifica problemas a su cargo y puede
+  tomar uno libre de forma atómica; administrador reasigna con empresa:configurar.
   Salud sigue pública sin JWKS. El contexto del entorno se exige al autenticar.
 - **Transiciones.** La tabla de transiciones permitidas (`ALLOWED_TRANSITIONS`) y los
   estados que exigen `causa_raiz` viven solo en `problems/states.py`. Una transición no
@@ -142,9 +143,10 @@ admin es local Django; la identidad de negocio corresponde a Accesos.
 - **Errores conocidos (#273).** El listado va del más reciente al más antiguo; `activo`
   filtra con `true`/`false` y `q` busca en título, descripción, causa raíz y
   workaround sin distinguir mayúsculas (un `q` vacío no filtra). En el alta,
-  `problema_id` inexistente responde **400** (no 404), como pide el contrato, y
-  `articulo_kb_id` se guarda como texto sin consultar Knowledge
-  ([validación propuesta, sin conectar](docs/kb-reference-validation.md)). En PATCH un error
+  `problema_id` inexistente responde **400** (no 404), como pide el contrato.
+  `articulo_kb_id` se valida contra Knowledge (#265): debe ser el UUID de un artículo
+  publicado (se guarda en minúsculas) o `""`; si Knowledge no responde, 503
+  `conocimiento_no_disponible` ([política](docs/kb-reference-validation.md)). En PATCH un error
   conocido no cambia de problema: `problema_id`, `id` y las fechas se ignoran, y si el
   cuerpo no trae ningún campo modificable responde 400 (`minProperties: 1`).
 - **Pruebas.** `tests/factories.py` (factory_boy) ofrece `ProblemFactory`, coherente
@@ -174,11 +176,17 @@ no hay clave predeterminada, bypass DEBUG/pytest ni SQLite implícito.
 | WEB_CONCURRENCY | No | Cantidad positiva de workers |
 | GRACEFUL_TIMEOUT | No | Segundos positivos para completar peticiones al parar |
 | DATABASE_CONNECT_TIMEOUT | No | Segundos positivos de espera de conexión PostgreSQL |
+| KB_BASE_URL | No | URL base de Knowledge (`http`/`https`, sin credenciales, query ni fragment). Sin ella, guardar un error conocido con `articulo_kb_id` da 503 |
+| KB_TIMEOUT_SECONDS | No | Timeout de la consulta a Knowledge, entero de 1 a 10 (3 por omisión) |
 
 Compose requiere además POSTGRES_USER, POSTGRES_PASSWORD y POSTGRES_DB privados y
 coherentes con DATABASE_URL. PROBLEMS_IMAGE selecciona imagen local;
 PROBLEMS_API_PORT y PROBLEMS_DB_PORT permiten puertos de ensayo aislados.
 PROBLEMS_STOP_GRACE_PERIOD debe superar GRACEFUL_TIMEOUT con margen para apagar.
+KB_BASE_URL: fuera de un contenedor `http://localhost:8006`; dentro de uno
+`http://host.containers.internal:8006` (Podman) o `http://host.docker.internal:8006`
+(Docker Desktop). En el clúster, la URL interna del servicio Knowledge o `https`, porque
+se reenvía el Bearer del usuario.
 No escribir secretos en YAML, argumentos, builds, historial, evidencia o imágenes.
 Se suministran mediante `.env` privado o entorno inyectado; nunca en el chat.
 
@@ -280,6 +288,10 @@ El presupuesto de parada del motor debe superar graceful-timeout; verificar
 SIGTERM, ausencia de SIGKILL/OOM y persistencia al reiniciar conservando el volumen.
 No usar down -v, flush o borrado de recursos ajenos para demostrar persistencia.
 
+El [runbook de operación](docs/operation-runbook.md) (#269) reúne el procedimiento en el
+clúster: entorno, migraciones, probes, SIGTERM, cambio de imagen con vuelta atrás,
+recurrencia programada, recursos de #94 y la evidencia del ensayo.
+
 ### Contrato y límites de evidencia
 
 El [contrato en develop](https://github.com/help-chair/help-chair/blob/develop/contracts/problems/openapi.yaml)
@@ -287,7 +299,7 @@ de #39/PR182 fue actualizado por el [PR223 integrado](https://github.com/help-ch
 el prefijo contractual es `/api/problems/v1`. El merge de develop incorpora ese contrato; la conciliación no modifica sus
 definiciones ni implementa sus endpoints de negocio.
 Conservar IDs int64, referencias externas de texto, estados y campos acordados.
-Desde #277 el contrato es v1 (`info.version` 1.0.0, igual que
+Desde #277 el contrato es v1; desde #265 está en 1.1.0 (`info.version`, igual que
 `SPECTACULAR_SETTINGS["VERSION"]`) y el esquema runtime coincide con él en rutas, métodos,
 campos, enums, códigos y cabeceras. La única diferencia esperada es health: el contrato lo
 declara igual que el de Knowledge, pero son vistas Django fuera de DRF y la exportación no
@@ -354,7 +366,11 @@ positive worker count; GRACEFUL_TIMEOUT and DATABASE_CONNECT_TIMEOUT are positiv
 seconds. Compose also requires privately supplied POSTGRES_USER, POSTGRES_PASSWORD
 and POSTGRES_DB matching DATABASE_URL. PROBLEMS_IMAGE selects the local image;
 PROBLEMS_API_PORT/PROBLEMS_DB_PORT isolate test ports. PROBLEMS_STOP_GRACE_PERIOD
-must remain longer than the gunicorn shutdown budget.
+must remain longer than the gunicorn shutdown budget. Optional KB_BASE_URL is the
+Knowledge base URL (`http://localhost:8006` outside a container,
+`http://host.containers.internal:8006` with Podman or `http://host.docker.internal:8006`
+with Docker Desktop inside one); without it, saving a known error with `articulo_kb_id`
+returns 503. Optional KB_TIMEOUT_SECONDS is 1–10 seconds (default 3).
 
 ### Running, seed and quality
 
@@ -405,6 +421,10 @@ contains method/status/duration without URL/query/headers/body or exception text
 Make/migrate/seed console output is operational. Verify SIGTERM with sufficient
 engine stop time, no SIGKILL/OOM, and persistence across API/DB restart without
 down -v, flush or deleting unrelated resources.
+
+The [operations runbook](docs/operation-runbook.md) (#269) covers cluster operation:
+environment, migrations, probes, SIGTERM, image change and rollback, scheduled
+recurrence, #94 resources and the rehearsal evidence.
 
 The [develop contract](https://github.com/help-chair/help-chair/blob/develop/contracts/problems/openapi.yaml)
 from #39/PR182 was updated by [merged PR223](https://github.com/help-chair/help-chair/pull/223):

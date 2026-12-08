@@ -44,6 +44,12 @@ filterwarnings = ["ignore:No directory at:UserWarning"]
 [tool.coverage.run]
 omit = ["*/migrations/*", "manage.py", "config/wsgi.py", "tests/*", "tools/*"]
 
+[tool.coverage.report]
+# La suite cierra la Fase 5 en 96.5%. El piso se deja en 95 para que quepa un
+# arreglo urgente sin pelearse con el umbral, pero que una caída de verdad
+# reviente la corrida en vez de pasar desapercibida.
+fail_under = 95
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

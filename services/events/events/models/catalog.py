@@ -61,6 +61,13 @@ class SlaPolicy(AuditModel):
                 condition=Q(service__isnull=True),
                 name="uq_sla_default_priority",
             ),
+            models.CheckConstraint(
+                condition=Q(response_minutes__gte=1), name="ck_sla_response_gte_1"
+            ),
+            models.CheckConstraint(
+                condition=Q(resolution_minutes__gte=models.F("response_minutes")),
+                name="ck_sla_resolution_gte_response",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -130,10 +137,18 @@ class EventSource(AuditModel):
     name = models.CharField(max_length=100, unique=True)
     kind = models.CharField(max_length=12, choices=SourceKind.choices)
     api_key_hash = models.CharField(max_length=128, blank=True, default="")
+    last_used_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
 
     class Meta:
         db_table = "event_source"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["api_key_hash"],
+                condition=~models.Q(api_key_hash=""),
+                name="uq_event_source_api_key_hash",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.name
@@ -161,7 +176,7 @@ class RecurrencePolicy(AuditModel):
     threshold_count = models.PositiveIntegerField()
     window_days = models.PositiveIntegerField()
     action = models.CharField(
-        max_length=20, choices=RecurrenceAction.choices, default=RecurrenceAction.WATCH_ALERT
+        max_length=20, choices=RecurrenceAction.choices, default=RecurrenceAction.CREATE_PROBLEM
     )
 
     is_active = models.BooleanField(default=True)
@@ -174,6 +189,14 @@ class RecurrencePolicy(AuditModel):
             ),
             models.CheckConstraint(
                 condition=Q(window_days__gte=1), name="ck_recurrence_window_gte_1"
+            ),
+            models.UniqueConstraint(
+                fields=["event_type", "category", "service"], name="uq_recurrence_scope"
+            ),
+            models.UniqueConstraint(
+                fields=["event_type", "category"],
+                condition=Q(service__isnull=True),
+                name="uq_recurrence_scope_no_service",
             ),
         ]
 

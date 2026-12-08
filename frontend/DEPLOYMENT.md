@@ -8,6 +8,11 @@ Esta guía documenta cómo desplegar, configurar y verificar en producción el c
 
 ## 🇪🇸 Español
 
+La invitación del administrador (#350) admite `/activar#token=…`, conservando los
+enlaces antiguos con query. El fragmento no se envía al servidor; la pantalla lee
+el token una vez y limpia ambos componentes de la URL. Nginx omite query y Referer
+del access log. Desplegar esta versión antes de habilitar la invitación de #350.
+
 ### 1. Información del Contenedor
 
 - **Imagen oficial:** `ghcr.io/help-chair/hc-frontend:<versión>`
@@ -40,9 +45,9 @@ Por eso este contenedor siempre debe ir detrás del ingress/gateway de Plataform
 
 ### 4. Endpoints de Salud (Health Checks)
 
-- **Liveness:** `GET http://<host>:8080/health/live`  
+- **Liveness:** `GET http://<host>:8080/health/live`
   _Respuesta:_ `{"status":"ok"}` (Código HTTP 200).
-- **Readiness:** `GET http://<host>:8080/health/ready`  
+- **Readiness:** `GET http://<host>:8080/health/ready`
   _Respuesta:_ `{"status":"ok"}` (Código HTTP 200).
 
 ### 5. Prueba rápida con un solo contenedor

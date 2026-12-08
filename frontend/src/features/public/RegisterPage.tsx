@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { ApiError, mensajeDeError } from '@/api/client'
 import { registerCompany, type Tamano } from '@/api/public'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Field, Input, Select } from '@/components/ui/form'
 import { getRuntimeConfig } from '@/config/runtime'
 import { navigate, queryParam } from '@/lib/routing'
@@ -139,9 +139,9 @@ export default function RegisterPage() {
     <div className="mx-auto max-w-xl">
       <Card>
         <CardHeader>
-          <CardTitle>
-            <h1 className="text-xl font-bold text-slate-900">Registrar mi empresa</h1>
-          </CardTitle>
+          <h1 className="text-xl font-bold leading-none tracking-tight text-slate-900">
+            Registrar mi empresa
+          </h1>
           <CardDescription>
             Solo pedimos lo mínimo. Servicios, SLA y usuarios los configurarás después, dentro de tu
             help desk.
@@ -178,13 +178,19 @@ export default function RegisterPage() {
                   spellCheck={false}
                   invalid={Boolean(errores.subdominio) || subdominioBloqueado}
                   aria-describedby="subdominio-estado"
+                  className="min-w-0 flex-1"
                   value={subdominio}
                   onChange={(e) => {
                     setSubdominio(slugify(e.target.value))
                     setErrores((actual) => ({ ...actual, subdominio: undefined }))
                   }}
                 />
-                <span className="whitespace-nowrap text-sm text-slate-500">.{baseDomain}</span>
+                <span
+                  title={`.${baseDomain}`}
+                  className="max-w-[50%] truncate text-sm text-slate-600 sm:max-w-none"
+                >
+                  .{baseDomain}
+                </span>
               </div>
               <p
                 id="subdominio-estado"
@@ -193,7 +199,7 @@ export default function RegisterPage() {
                 className={cn(
                   'text-xs',
                   availability === 'ok' && 'text-emerald-700',
-                  availability === 'checking' && 'text-slate-500',
+                  availability === 'checking' && 'text-slate-600',
                   (subdominioBloqueado || availability === 'error' || errores.subdominio) &&
                     'font-medium text-red-700',
                 )}

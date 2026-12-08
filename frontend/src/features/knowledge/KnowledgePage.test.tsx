@@ -196,4 +196,55 @@ describe('KnowledgePage', () => {
     expect(await screen.findByRole('heading', { name: 'Todos los artículos' })).toBeInTheDocument()
     expect(cargar).toHaveBeenCalledTimes(2)
   })
+
+  it('oculta el panel editorial de borradores y estados cuando esSoporte es false', async () => {
+    render(
+      <KnowledgePage cargarArticulos={() => Promise.resolve(crearArticulos())} esSoporte={false} />,
+    )
+    expect(await screen.findByRole('heading', { name: 'Todos los artículos' })).toBeInTheDocument()
+    expect(screen.queryByText('Estado de los artículos')).not.toBeInTheDocument()
+    expect(screen.queryByText('Borradores por revisar')).not.toBeInTheDocument()
+  })
+
+  it('registra uso y valoración de utilidad al votar un artículo publicado', async () => {
+    const llamadas: { url: string; method: string; body?: unknown }[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      llamadas.push({ url, method, body })
+      if (url.endsWith('/usos/')) {
+        return new Response(
+          JSON.stringify({
+            id: 1,
+            interaccion_id: '00000000-0000-4000-8000-000000000099',
+            articulo_id: '5f0c1d9e-0001-4000-8000-000000000001',
+            registrado_en: '2026-11-26T10:00:00Z',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          articulo_id: '5f0c1d9e-0001-4000-8000-000000000001',
+          interaccion_id: '00000000-0000-4000-8000-000000000099',
+          util: true,
+          creado_en: '2026-11-26T10:00:00Z',
+          actualizado_en: '2026-11-26T10:00:00Z',
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      )
+    })
+
+    const { user } = renderPagina()
+    await user.click(
+      await screen.findByRole('button', { name: 'Cómo reconectarte al Wi-Fi del edificio B' }),
+    )
+    await user.click(screen.getByRole('button', { name: /sí, me sirvió/i }))
+
+    expect(await screen.findByText('¡Gracias por tu valoración!')).toBeInTheDocument()
+    expect(llamadas.some((l) => l.url.endsWith('/usos/') && l.method === 'POST')).toBe(true)
+    expect(llamadas.some((l) => l.url.endsWith('/valoracion/') && l.method === 'PUT')).toBe(true)
+    vi.restoreAllMocks()
+  })
 })

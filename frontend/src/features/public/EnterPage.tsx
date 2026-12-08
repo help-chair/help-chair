@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { ApiError, mensajeDeError } from '@/api/client'
 import { SUBDOMINIO_REGEX, lookupCompany } from '@/api/public'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Field, Input } from '@/components/ui/form'
 import { getRuntimeConfig, isTenantUrl, tenantUrl } from '@/config/runtime'
 import { navegador } from '@/lib/routing'
@@ -50,7 +50,9 @@ export default function EnterPage() {
       <h1 className="text-xl font-bold text-slate-900">Entrar a mi empresa</h1>
       <Card>
         <CardHeader>
-          <CardTitle>Con tu correo</CardTitle>
+          <h2 className="font-semibold leading-none tracking-tight text-slate-900">
+            Con tu correo
+          </h2>
           <CardDescription>Buscamos la empresa de tu correo corporativo.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -65,7 +67,7 @@ export default function EnterPage() {
                 onChange={(e) => setCorreo(e.target.value)}
               />
             </Field>
-            <Button type="submit" variant="primary" disabled={busy}>
+            <Button type="submit" variant="primary" disabled={busy} className="w-full sm:w-auto">
               {busy ? 'Buscando…' : 'Buscar mi empresa'}
             </Button>
           </form>
@@ -81,7 +83,9 @@ export default function EnterPage() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Con el subdominio</CardTitle>
+          <h2 className="font-semibold leading-none tracking-tight text-slate-900">
+            Con el subdominio
+          </h2>
           <CardDescription>
             Si usas un correo personal (gmail, outlook…), escribe el subdominio de tu empresa.
           </CardDescription>
@@ -106,7 +110,7 @@ export default function EnterPage() {
                 }}
               />
             </Field>
-            <Button type="submit" variant="secondary">
+            <Button type="submit" variant="secondary" className="w-full sm:w-auto">
               Ir a mi empresa
             </Button>
           </form>

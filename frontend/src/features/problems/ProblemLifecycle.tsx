@@ -50,7 +50,7 @@ export function ProblemLifecycle({ estado }: { estado: EstadoProblema }) {
                 estadoPaso === 'hecho' && 'border-itil-success bg-itil-success text-white',
                 estadoPaso === 'actual' &&
                   'border-primary bg-white text-primary ring-4 ring-primary/15',
-                estadoPaso === 'pendiente' && 'border-slate-200 bg-white text-slate-400',
+                estadoPaso === 'pendiente' && 'border-slate-300 bg-white text-slate-600',
               )}
             >
               {estadoPaso === 'hecho' ? <Check size={16} /> : indice + 1}
@@ -60,7 +60,7 @@ export function ProblemLifecycle({ estado }: { estado: EstadoProblema }) {
                 'block text-xs font-semibold',
                 estadoPaso === 'actual' && 'text-primary',
                 estadoPaso === 'hecho' && 'text-slate-800',
-                estadoPaso === 'pendiente' && 'text-slate-500',
+                estadoPaso === 'pendiente' && 'text-slate-600',
               )}
             >
               {paso.label}

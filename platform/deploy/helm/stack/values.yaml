@@ -72,6 +72,9 @@ serviceOverrides: {}
 
 # Crea los Secret de cada servicio (SECRET_KEY y POSTGRES_PASSWORD aleatorios y conservados al actualizar).
 # En producción los crea el aprovisionador: ponlo en false y consulta README.md.
+adminActivation:
+  enabled: false                 # #350: solo Accesos recibe el token interno
+
 secrets:
   create: false
 
@@ -131,6 +134,15 @@ ingress:
   annotations: {}
   tls: {enabled: false, secretName: "", clusterIssuer: ""}
 
+suspension:                       # página "empresa suspendida" (#352); vive con 0 réplicas
+  page:
+    # nginx 1.31.7 / Alpine 3.24 (la 1.27-alpine usa Alpine 3.21, sin soporte). Trivy 07/12/2026: 1 critica,
+    # CVE-2026-111497 en brotli-libs (decodificador); la pagina no descomprime brotli. Revisar al actualizar.
+    image: docker.io/nginxinc/nginx-unprivileged:mainline-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+    resources:
+      requests: {cpu: 5m, memory: 8Mi}
+      limits: {cpu: 50m, memory: 32Mi}
+
 frontend:                         # el frontend es global y se despliega aparte; aquí solo se enruta "/"
   externalName: ""                # p. ej. frontend.frontend.svc.cluster.local
 
@@ -162,6 +174,16 @@ quota:                            # ResourceQuota + LimitRange del namespace de 
     limits: {cpu: 500m, memory: 256Mi}
     requests: {cpu: 50m, memory: 64Mi}
 
+backups:                          # En platform/deploy/helm/stack/values.yaml
+  enabled: false                  # activar en testing / production
+  schedule: "0 3 * * *"           # diario a las 03:00 UTC
+  retentionDays: 7                # retención de 7 días
+  storage: 1Gi                    # tamaño del PVC por base de datos
+  storageClass: ""                # vacío = clase por defecto del clúster
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 250m, memory: 256Mi}
+
 seed:                             # empresa de demostración (solo dev y testing; el aprovisionador en producción)
   enabled: false
   jobs:
@@ -191,4 +213,4 @@ seed:                             # empresa de demostración (solo dev y testing
     requests:  {weight: 2, command: [python, manage.py, seed]}
     incidents: {weight: 2, command: [python, manage.py, loaddata, incidentes_ejemplo]}
     problems:  {weight: 2, command: [python, manage.py, seed_demo, --confirm-demo]}
-    knowledge: {weight: 2, command: [python, manage.py, loaddata, kb_demo]}
+    knowledge: {weight: 2, command: [python, manage.py, loaddata, kb_ejemplos]}

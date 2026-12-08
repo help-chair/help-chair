@@ -1,12 +1,15 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { Impact, Incident, IncidentStatus, Urgency } from '@/api/incidents'
+import type { Impact, Incident, IncidentEscalation, IncidentStatus, Urgency } from '@/api/incidents'
 import { IncidentsPage } from './IncidentsPage'
 
 // Backend falso con la forma de contracts/incidents/openapi.yaml y las transiciones de
 // services/incidents/incidents/models.py. La página pasa por el cliente HTTP real.
 
 const BASE = '/api/incidents/v1/incidents/'
+const ESCALAMIENTOS = '/api/incidents/v1/escalations/'
+const PROBLEMAS = '/api/problems/v1/problemas/'
+const NIVEL: Record<string, 1 | 2 | 3> = { 'nivel-1': 1, 'nivel-2': 2, 'nivel-3': 3 }
 
 const TRANSICIONES: Record<IncidentStatus, IncidentStatus[]> = {
   nuevo: ['asignado', 'rechazado', 'cancelado'],
@@ -120,6 +123,30 @@ function servidorFalso(opciones: { fallar?: (llamada: Llamada) => Response | nul
     ].map((inc) => [inc.id, inc]),
   )
   const llamadas: Llamada[] = []
+  const problemas: Record<string, unknown>[] = []
+  // El servicio registra un escalamiento cada vez que un incidente sube de nivel.
+  const escalamientos: IncidentEscalation[] = []
+  const escalar = (inc: Incident, nivel: 1 | 2 | 3, fecha: string) =>
+    escalamientos.unshift({
+      id: 900 + escalamientos.length,
+      incident: inc.id,
+      incident_code: inc.code,
+      level: nivel,
+      reason: 'Escalado desde la mesa de servicio',
+      escalated_by: 'A-1000',
+      automatic: false,
+      escalated_at: fecha,
+      called_at: null,
+    })
+  for (const inc of incidentes.values()) {
+    const nivel = NIVEL[inc.assignment_group ?? 'nivel-1']
+    if (
+      nivel > 1 &&
+      !['cerrado', 'resuelto', 'cancelado', 'rechazado'].includes(inc.status ?? '')
+    ) {
+      escalar(inc, nivel, inc.updated_at)
+    }
+  }
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const llamada: Llamada = {
@@ -134,6 +161,30 @@ function servidorFalso(opciones: { fallar?: (llamada: Llamada) => Response | nul
     if (llamada.method === 'GET' && llamada.url === BASE) {
       const results = [...incidentes.values()]
       return json({ count: results.length, next: null, previous: null, results })
+    }
+    if (llamada.method === 'GET' && llamada.url.startsWith(ESCALAMIENTOS)) {
+      const query = new URL(llamada.url, 'http://x').searchParams
+      const results = escalamientos.filter(
+        (esc) =>
+          (!query.get('incident') || esc.incident === Number(query.get('incident'))) &&
+          (query.get('pending') !== 'true' || !esc.called_at),
+      )
+      return json({ count: results.length, next: null, previous: null, results })
+    }
+    const llamado = /\/escalations\/(\d+)\/mark-called\/$/.exec(llamada.url)
+    if (llamada.method === 'POST' && llamado) {
+      const esc = escalamientos.find((item) => item.id === Number(llamado[1]))
+      if (!esc) return json({ codigo: 'no_encontrado', detalle: 'No existe.' }, 404)
+      esc.called_at = new Date().toISOString()
+      return json(esc)
+    }
+    if (llamada.method === 'POST' && llamada.url === PROBLEMAS) {
+      problemas.push(llamada.body ?? {})
+      return json({ id: 70 + problemas.length, estado: 'registrado', ...llamada.body }, 201)
+    }
+    const vinculo = /\/problemas\/(\d+)\/incidentes\/$/.exec(llamada.url)
+    if (llamada.method === 'POST' && vinculo) {
+      return json({ incidente_id: (llamada.body as { incidente_id: string }).incidente_id }, 201)
     }
     if (llamada.method === 'POST' && llamada.url === BASE) {
       const body = llamada.body as Pick<Incident, 'impact' | 'urgency'> & Partial<Incident>
@@ -164,13 +215,17 @@ function servidorFalso(opciones: { fallar?: (llamada: Llamada) => Response | nul
         ...(cambios.status === 'resuelto' && { resolved_at: ahora }),
         ...(cambios.status === 'cerrado' && { closed_at: ahora }),
       }
+      const antes = NIVEL[actual.assignment_group ?? 'nivel-1']
+      const despues = NIVEL[actualizado.assignment_group ?? 'nivel-1']
+      actualizado.support_level = Math.max(antes, despues) as 1 | 2 | 3
+      if (despues > antes) escalar(actualizado, despues, ahora)
       incidentes.set(id, actualizado)
       return json(actualizado)
     }
     return json({ detail: 'No encontrado.' }, 404)
   })
 
-  return { incidentes, llamadas }
+  return { incidentes, llamadas, escalamientos, problemas }
 }
 
 // Reloj fijo a las 12:10 para que los datos coincidan con el diseño en Figma
@@ -265,10 +320,12 @@ describe('IncidentsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Escalar INC-000049' }))
 
     await waitFor(() => expect(within(row('INC-000049')).getByText('Nivel 2')).toBeInTheDocument())
-    expect(llamadas.at(-1)).toEqual({
-      method: 'PATCH',
-      url: `${BASE}49/`,
-      body: { assignment_group: 'nivel-2' },
+    expect(llamadas.filter((l) => l.method === 'PATCH')).toEqual([
+      { method: 'PATCH', url: `${BASE}49/`, body: { assignment_group: 'nivel-2' } },
+    ])
+    expect(llamadas.at(-1)).toMatchObject({
+      method: 'GET',
+      url: `${ESCALAMIENTOS}?incident=49&pending=true`,
     })
     expect(screen.getByText('4 pendientes de llamada')).toBeInTheDocument()
     const aviso = screen.getByText('INC-000049 escalado a Nivel 2').closest('li')!
@@ -287,6 +344,59 @@ describe('IncidentsPage', () => {
 
     expect(await screen.findByText(/No se pudo escalar INC-000049/)).toBeInTheDocument()
     expect(within(row('INC-000049')).getByText('Nivel 1')).toBeInTheDocument()
+  })
+
+  it('al escalar a Nivel 3 lo registra como problema en Problemas y lo vincula', async () => {
+    const user = userEvent.setup()
+    const { llamadas, problemas, incidentes } = servidorFalso()
+    await renderCargado()
+
+    await user.click(screen.getByRole('button', { name: 'Escalar INC-000045' }))
+
+    await waitFor(() => expect(incidentes.get(45)?.problem_id).toBe('71'))
+    expect(problemas).toEqual([
+      expect.objectContaining({ origen: 'manual', titulo: expect.stringContaining('INC-000045') }),
+    ])
+    expect(llamadas.filter((l) => l.url.startsWith('/api/problems/'))).toEqual([
+      expect.objectContaining({ method: 'POST', url: PROBLEMAS }),
+      { method: 'POST', url: `${PROBLEMAS}71/incidentes/`, body: { incidente_id: '45' } },
+    ])
+    expect(llamadas.at(-1)).toEqual({
+      method: 'PATCH',
+      url: `${BASE}45/`,
+      body: { problem_id: '71' },
+    })
+    expect(within(row('INC-000045')).getByText('Problema #71')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Se registró en Problemas como el problema #71',
+    )
+  })
+
+  it('escalar a Nivel 2 no crea un problema', async () => {
+    const user = userEvent.setup()
+    const { problemas } = servidorFalso()
+    await renderCargado()
+
+    await user.click(screen.getByRole('button', { name: 'Escalar INC-000049' }))
+
+    await waitFor(() => expect(within(row('INC-000049')).getByText('Nivel 2')).toBeInTheDocument())
+    expect(problemas).toEqual([])
+  })
+
+  it('si Problemas falla, el escalamiento queda hecho y lo avisa', async () => {
+    const user = userEvent.setup()
+    servidorFalso({
+      fallar: ({ url }) =>
+        url.startsWith('/api/problems/')
+          ? json({ codigo: 'permiso_denegado', detalle: 'Sin permiso en Problemas.' }, 403)
+          : null,
+    })
+    await renderCargado()
+
+    await user.click(screen.getByRole('button', { name: 'Escalar INC-000045' }))
+
+    await waitFor(() => expect(within(row('INC-000045')).getByText('Nivel 3')).toBeInTheDocument())
+    expect(await screen.findByRole('status')).toHaveTextContent('No se pudo registrar en Problemas')
   })
 
   it('no deja escalar más allá del Nivel 3', async () => {
@@ -330,9 +440,9 @@ describe('IncidentsPage', () => {
     ])
   })
 
-  it('marca una llamada como realizada', async () => {
+  it('marca una llamada como realizada en el servicio', async () => {
     const user = userEvent.setup()
-    servidorFalso()
+    const { llamadas, escalamientos } = servidorFalso()
     await renderCargado()
 
     await user.click(
@@ -340,8 +450,41 @@ describe('IncidentsPage', () => {
     )
 
     const aviso = screen.getByText('INC-000045 escalado a Nivel 2').closest('li')!
-    expect(within(aviso).getByText('Llamada realizada')).toBeInTheDocument()
+    expect(await within(aviso).findByText('Llamada realizada')).toBeInTheDocument()
     expect(screen.getByText('2 pendientes de llamada')).toBeInTheDocument()
+    const esc = escalamientos.find((item) => item.incident_code === 'INC-000045')!
+    expect(llamadas.at(-1)).toEqual({
+      method: 'POST',
+      url: `${ESCALAMIENTOS}${esc.id}/mark-called/`,
+      body: {},
+    })
+    expect(esc.called_at).not.toBeNull()
+  })
+
+  it('muestra la atención vencida y los escalamientos automáticos del SLA', async () => {
+    const { incidentes, escalamientos } = servidorFalso()
+    incidentes.set(49, { ...incidentes.get(49)!, response_status: 'vencida' })
+    escalamientos[0].automatic = true
+    await renderCargado()
+
+    expect(within(row('INC-000049')).getByText('Atención vencida')).toBeInTheDocument()
+    expect(screen.getByText(/automático por SLA vencido/)).toBeInTheDocument()
+  })
+
+  it('si el servicio rechaza la llamada, lo avisa y la deja pendiente', async () => {
+    const user = userEvent.setup()
+    servidorFalso({
+      fallar: ({ url }) =>
+        url.endsWith('/mark-called/') ? json({ codigo: 'error_interno', detalle: 'x' }, 500) : null,
+    })
+    await renderCargado()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Marcar como llamado INC-000045 (Nivel 2)' }),
+    )
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/INC-000045|x/)
+    expect(screen.getByText('3 pendientes de llamada')).toBeInTheDocument()
   })
 
   it('filtra la tabla por estado y prioridad', async () => {
@@ -479,11 +622,16 @@ describe('IncidentsPage', () => {
       .mockResolvedValueOnce(
         pagina([incidente(48, { impact: 'bajo', urgency: 'baja', created_at: a(11, 0) })], null),
       )
+      .mockResolvedValueOnce(json({ count: 0, next: null, previous: null, results: [] }))
     render(<IncidentsPage />)
 
     expect(await screen.findByText('INC-000048')).toBeInTheDocument()
     expect(screen.getByText('INC-000049')).toBeInTheDocument()
-    expect(spy.mock.calls.map(([url]) => String(url))).toEqual([BASE, `${BASE}?page=2`])
+    expect(spy.mock.calls.map(([url]) => String(url))).toEqual([
+      BASE,
+      `${BASE}?page=2`,
+      ESCALAMIENTOS,
+    ])
   })
 
   it('sin incidentes muestra un estado vacío que invita a registrar el primero', async () => {
@@ -565,7 +713,7 @@ describe('IncidentsPage', () => {
     await user.keyboard('{Enter}')
 
     await waitFor(() => expect(within(row('INC-000049')).getByText('Nivel 2')).toBeInTheDocument())
-    expect(llamadas.at(-1)).toMatchObject({
+    expect(llamadas.filter((l) => l.method === 'PATCH').at(-1)).toMatchObject({
       method: 'PATCH',
       body: { assignment_group: 'nivel-2' },
     })
@@ -603,7 +751,7 @@ describe('IncidentsPage', () => {
 
     await user.click(within(tarjeta).getByRole('button', { name: 'Escalar INC-000049' }))
     await waitFor(() => expect(within(tarjeta).getByText('Nivel 2')).toBeInTheDocument())
-    expect(llamadas.at(-1)).toMatchObject({
+    expect(llamadas.filter((l) => l.method === 'PATCH').at(-1)).toMatchObject({
       method: 'PATCH',
       body: { assignment_group: 'nivel-2' },
     })

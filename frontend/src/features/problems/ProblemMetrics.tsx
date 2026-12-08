@@ -72,9 +72,9 @@ export function ProblemMetrics({ problemas, incidentes, errores }: ProblemMetric
         return (
           <Card key={indicador.label} className="flex items-start justify-between gap-3 p-5">
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase text-slate-500">{indicador.label}</p>
+              <p className="text-xs font-semibold uppercase text-slate-600">{indicador.label}</p>
               <p className={cn('mt-1 text-2xl font-bold', indicador.tone)}>{indicador.value}</p>
-              <p className={cn('mt-1 text-xs', indicador.detailTone ?? 'text-slate-500')}>
+              <p className={cn('mt-1 text-xs', indicador.detailTone ?? 'text-slate-600')}>
                 {indicador.detail}
               </p>
             </div>

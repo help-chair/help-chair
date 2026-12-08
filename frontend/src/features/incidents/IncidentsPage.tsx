@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Info, Inbox, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -14,6 +14,10 @@ import { useNow, useTickets } from './useTickets'
 interface IncidentsPageProps {
   /** ID del agente de la sesión: se asigna como responsable al cerrar un incidente sin agente. */
   agenteId?: string
+  /** Código de incidente a resaltar al llegar desde Eventos o Problemas. */
+  initialHighlightId?: string | null
+  /** Navega al detalle de un problema vinculado en Gestión de Problemas. */
+  onOpenProblem?: (problemId: number) => void
 }
 
 /**
@@ -21,24 +25,36 @@ interface IncidentsPageProps {
  * (frontend/docs/incidents/). Lee y modifica los incidentes en services/incidents
  * (contracts/incidents/openapi.yaml).
  */
-export function IncidentsPage({ agenteId }: IncidentsPageProps) {
+export function IncidentsPage({
+  agenteId,
+  initialHighlightId = null,
+  onOpenProblem,
+}: IncidentsPageProps) {
   const { tickets, escalations, carga, errorCarga, recargar, escalate, close, create, markCalled } =
     useTickets()
   const now = useNow()
   const [modalOpen, setModalOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
-  const [highlightId, setHighlightId] = useState<string | null>(null)
+  const [highlightId, setHighlightId] = useState<string | null>(initialHighlightId)
   const [busyId, setBusyId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (initialHighlightId) setHighlightId(initialHighlightId)
+  }, [initialHighlightId])
 
   async function handleEscalate(ticketId: string) {
     setBusyId(ticketId)
     const resultado = await escalate(ticketId)
     setBusyId(null)
-    setNotice(
-      resultado.ok
-        ? `${ticketId} escaló a Nivel ${resultado.valor}: Incidentes debe llamar ${CALL_TARGET[resultado.valor as Escalation['level']]}.`
-        : `No se pudo escalar ${ticketId}: ${resultado.detalle}`,
-    )
+    if (!resultado.ok) {
+      setNotice(`No se pudo escalar ${ticketId}: ${resultado.detalle}`)
+      return
+    }
+    const { nivel, problema, errorProblema } = resultado.valor
+    let aviso = `${ticketId} escaló a Nivel ${nivel}: Incidentes debe llamar ${CALL_TARGET[nivel as Escalation['level']]}.`
+    if (problema) aviso += ` Se registró en Problemas como el problema #${problema}.`
+    if (errorProblema) aviso += ` No se pudo registrar en Problemas: ${errorProblema}`
+    setNotice(aviso)
   }
 
   async function handleClose(ticketId: string) {
@@ -56,9 +72,13 @@ export function IncidentsPage({ agenteId }: IncidentsPageProps) {
     )
   }
 
-  function handleMarkCalled(escalation: Escalation) {
-    markCalled(escalation.id)
-    setNotice(`Se registró la llamada por ${escalation.ticketId} (Nivel ${escalation.level}).`)
+  async function handleMarkCalled(escalation: Escalation) {
+    const resultado = await markCalled(escalation)
+    setNotice(
+      resultado.ok
+        ? `Se registró la llamada por ${escalation.ticketId} (Nivel ${escalation.level}).`
+        : resultado.detalle,
+    )
   }
 
   async function handleCreate(input: NewTicketInput): Promise<string | null> {
@@ -163,8 +183,13 @@ export function IncidentsPage({ agenteId }: IncidentsPageProps) {
             now={now}
             onEscalate={(ticketId) => void handleEscalate(ticketId)}
             onClose={(ticketId) => void handleClose(ticketId)}
+            onOpenProblem={onOpenProblem}
           />
-          <EscalationPanel escalations={escalations} now={now} onMarkCalled={handleMarkCalled} />
+          <EscalationPanel
+            escalations={escalations}
+            now={now}
+            onMarkCalled={(escalation) => void handleMarkCalled(escalation)}
+          />
         </>
       )}
       <NewTicketModal

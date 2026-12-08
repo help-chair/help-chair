@@ -20,6 +20,7 @@ ROLES = [
             Permiso.TICKETS_VER,
             Permiso.TICKETS_ATENDER,
             Permiso.TICKETS_ESCALAR,
+            Permiso.TICKETS_RESOLVER,
             Permiso.EMPRESA_CONFIGURAR,
             Permiso.USUARIOS_ADMINISTRAR,
         ],
@@ -27,11 +28,12 @@ ROLES = [
     {
         "id": Rol.AGENTE_N2,
         "nombre": "Agente N2",
-        "descripcion": "Atiende lo escalado y participa en problemas.",
+        "descripcion": "Atiende lo escalado, resuelve problemas y publica conocimiento.",
         "permisos": [
             Permiso.TICKETS_VER,
             Permiso.TICKETS_ATENDER,
             Permiso.TICKETS_ESCALAR,
+            Permiso.TICKETS_RESOLVER,
         ],
     },
     {

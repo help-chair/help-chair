@@ -1,8 +1,11 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from django.core.management import call_command
 
 from events.clients import DestinationError, RemoteResult
 from events.models import (
+    BusinessService,
     ChangeType,
     EventCategory,
     EventHistory,
@@ -11,7 +14,10 @@ from events.models import (
     EventType,
     OutboxMessage,
     RoutingStatus,
+    SlaPolicy,
 )
+from events.models.choices import Destination
+from events.outbox.messages import routed_payload
 from events.services import dispatch, register_event
 from tests.factories import make_event
 
@@ -206,3 +212,34 @@ def test_retry_routing_command_runs_once(fake, settings, capsys):
     )
     call_command("retry_routing")
     assert "Reintentadas: 1" in capsys.readouterr().out
+
+
+@pytest.mark.django_db
+def test_routed_payload_includes_sla_snapshot():
+    base_dt = datetime(2026, 12, 7, 14, 0, 0, tzinfo=UTC)
+    service = BusinessService.objects.create(code="pagos", name="Pagos", importance="CRITICAL")
+    policy = SlaPolicy.objects.create(
+        service=service,
+        priority="P1",
+        response_minutes=15,
+        resolution_minutes=60,
+        uses_business_hours=False,
+    )
+    event = make_event(
+        service=service,
+        priority="P1",
+        sla_policy=policy,
+        first_seen_at=base_dt,
+        last_seen_at=base_dt,
+        response_due_at=base_dt + timedelta(minutes=15),
+        resolution_due_at=base_dt + timedelta(minutes=60),
+    )
+
+    payload = routed_payload(event, destination=Destination.INCIDENTS, rule_code="R6")
+
+    assert payload["sla_policy_id"] == policy.id
+    assert payload["response_minutes"] == 15
+    assert payload["resolution_minutes"] == 60
+    assert payload["uses_business_hours"] is False
+    assert payload["response_due_at"] == "2026-12-07T14:15:00+00:00"
+    assert payload["resolution_due_at"] == "2026-12-07T15:00:00+00:00"

@@ -57,6 +57,7 @@ export function EscalationPanel({ escalations, now, onMarkCalled }: EscalationPa
                 <p className="text-xs text-slate-600">
                   Incidentes debe llamar {CALL_TARGET[escalation.level]} ·{' '}
                   {formatElapsed(escalation.escalatedAt, now)}
+                  {escalation.automatic && ' · automático por SLA vencido'}
                 </p>
               </div>
               {escalation.calledAt ? (

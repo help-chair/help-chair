@@ -16,6 +16,15 @@ pipeline {
       defaultValue: false,
       description: 'Ejecuta CI aunque no haya cambios en el servicio.'
     )
+    // #192. Apagado por omisión a propósito: `make integracion` necesita
+    // `podman compose` en el agente, y eso no está confirmado. Ningún servicio
+    // usa compose en CI todavía. Encenderlo cuando Plataforma confirme que el
+    // agente lo trae; mientras tanto la integración se corre en local.
+    booleanParam(
+      name: 'INTEGRACION',
+      defaultValue: false,
+      description: 'Levanta el compose del servicio y le corre el smoke encima (#192).'
+    )
   }
 
   stages {
@@ -55,6 +64,18 @@ pipeline {
           post {
             always {
               archiveArtifacts artifacts: '.ci-reports/access/coverage.txt', allowEmptyArchive: true
+            }
+          }
+        }
+
+        stage('Integración') {
+          when { expression { params.INTEGRACION == true } }
+          steps {
+            dir('services/access') {
+              sh '''
+                test -f .env || cp .env.example .env
+                make integracion
+              '''
             }
           }
         }

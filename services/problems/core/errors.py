@@ -28,6 +28,16 @@ NOT_FOUND_DETAIL = "No existe el recurso solicitado."
 NON_FIELD_KEY = "non_field_errors"
 
 
+class KnowledgeUnavailable(exceptions.APIException):
+    """503: Knowledge no pudo confirmar un artículo; no se guarda nada (#265)."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    error_code = "conocimiento_no_disponible"
+    default_detail = (
+        "No se pudo verificar el artículo en la Base de Conocimiento. Intenta más tarde."
+    )
+
+
 class Conflict(exceptions.APIException):
     """409 con un código de negocio propio (p. ej. ``transicion_invalida``)."""
 

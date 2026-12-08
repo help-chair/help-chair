@@ -88,9 +88,100 @@ def test_cerrar_dos_veces_no_truena(client, usuario):
 @pytest.mark.django_db
 def test_sin_el_campo_refresco_responde_400(client, usuario):
     acceso, _ = iniciar_sesion(client)
+    client.cookies.clear()
 
     respuesta = client.post(
         LOGOUT, {}, content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {acceso}"
     )
 
     assert respuesta.status_code == 400
+
+
+@pytest.mark.django_db
+def test_login_entrega_cookie_httponly_con_samesite_y_csrf(client, usuario, settings):
+    settings.REFRESH_COOKIE_SECURE = False
+    respuesta = client.post(
+        LOGIN, {"correo": CORREO, "password": PASSWORD}, content_type="application/json"
+    )
+
+    assert respuesta.status_code == 200
+    cookie_refresco = respuesta.cookies[settings.REFRESH_COOKIE_NAME]
+    assert cookie_refresco.value == respuesta.json()["refresco"]
+    assert cookie_refresco["httponly"] is True
+    assert cookie_refresco["samesite"] == settings.REFRESH_COOKIE_SAMESITE
+    assert cookie_refresco["path"] == settings.REFRESH_COOKIE_PATH
+
+    cookie_csrf = respuesta.cookies[settings.CSRF_COOKIE_NAME_ACCESS]
+    assert cookie_csrf.value
+    assert not cookie_csrf["httponly"]
+
+
+@pytest.mark.django_db
+def test_refresh_con_cookie_httponly_y_csrf_sobrevive_recarga(client, usuario, settings):
+    settings.REFRESH_COOKIE_SECURE = False
+    client.post(LOGIN, {"correo": CORREO, "password": PASSWORD}, content_type="application/json")
+    csrf = client.cookies[settings.CSRF_COOKIE_NAME_ACCESS].value
+
+    # Sin enviar `refresco` en el cuerpo: simula recarga de página en el navegador.
+    respuesta = client.post(
+        REFRESH,
+        {},
+        content_type="application/json",
+        HTTP_X_CSRF_TOKEN=csrf,
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["acceso"]
+    assert respuesta.json()["usuario"]["correo"] == CORREO
+
+
+@pytest.mark.django_db
+def test_refresh_con_cookie_sin_csrf_responde_401(client, usuario, settings):
+    settings.REFRESH_COOKIE_SECURE = False
+    client.post(LOGIN, {"correo": CORREO, "password": PASSWORD}, content_type="application/json")
+
+    respuesta = client.post(REFRESH, {}, content_type="application/json")
+
+    assert respuesta.status_code == 401
+    assert respuesta.json()["codigo"] == "csrf_invalido"
+
+
+@pytest.mark.django_db
+def test_logout_con_cookie_y_csrf_revoca_y_limpia_cookies(client, usuario, settings):
+    settings.REFRESH_COOKIE_SECURE = False
+    login = client.post(
+        LOGIN, {"correo": CORREO, "password": PASSWORD}, content_type="application/json"
+    )
+    acceso = login.json()["acceso"]
+    csrf = client.cookies[settings.CSRF_COOKIE_NAME_ACCESS].value
+
+    salida = client.post(
+        LOGOUT,
+        {},
+        content_type="application/json",
+        HTTP_AUTHORIZATION=f"Bearer {acceso}",
+        HTTP_X_CSRF_TOKEN=csrf,
+    )
+
+    assert salida.status_code == 204
+    assert salida.cookies[settings.REFRESH_COOKIE_NAME].value == ""
+    assert salida.cookies[settings.CSRF_COOKIE_NAME_ACCESS].value == ""
+
+
+@pytest.mark.django_db
+def test_logout_con_cookie_sin_csrf_responde_401(client, usuario, settings):
+    settings.REFRESH_COOKIE_SECURE = False
+    login = client.post(
+        LOGIN, {"correo": CORREO, "password": PASSWORD}, content_type="application/json"
+    )
+    acceso = login.json()["acceso"]
+
+    respuesta = client.post(
+        LOGOUT,
+        {},
+        content_type="application/json",
+        HTTP_AUTHORIZATION=f"Bearer {acceso}",
+    )
+
+    assert respuesta.status_code == 401
+    assert respuesta.json()["codigo"] == "csrf_invalido"

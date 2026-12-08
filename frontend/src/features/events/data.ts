@@ -4,10 +4,15 @@ import type { BadgeProps } from '@/components/ui/badge'
 import type {
   ClosureCode,
   Destination,
+  EventActorType,
   EventCategory,
+  EventHistoryChangeType,
+  EventSourceKind,
   EventState,
   EventType,
   Impact,
+  KbResponseStatus,
+  RecurrenceAction,
   ServiceImportance,
 } from './types'
 
@@ -71,6 +76,49 @@ export const IMPORTANCIA_SERVICIO_LABEL: Record<ServiceImportance, string> = {
   HIGH: 'Alta',
   MEDIUM: 'Media',
   LOW: 'Baja',
+}
+
+export const CAMBIO_HISTORIAL_LABEL: Record<EventHistoryChangeType, string> = {
+  STATE_CHANGE: 'Cambio de estado',
+  ASSIGNMENT: 'Asignación',
+  PRIORITY_CHANGE: 'Cambio de prioridad',
+  CLASSIFICATION: 'Clasificación',
+  ROUTING: 'Enrutamiento',
+  NOTE: 'Nota',
+  SYSTEM: 'Sistema',
+}
+
+export const ACTOR_LABEL: Record<EventActorType, string> = {
+  USER: 'Usuario',
+  SYSTEM: 'Sistema',
+  RULE: 'Regla',
+}
+
+export const KB_RESPUESTA_LABEL: Record<KbResponseStatus, string> = {
+  AWAITING_FEEDBACK: 'Esperando encuesta',
+  RESOLVED: 'Resuelto por la KB',
+  NOT_RESOLVED: 'No resolvió el problema',
+  EXPIRED: 'Encuesta vencida',
+}
+
+export const ACCION_RECURRENCIA_LABEL: Record<RecurrenceAction, string> = {
+  WATCH_ALERT: 'Vigilar y alertar',
+  CREATE_PROBLEM: 'Crear problema',
+}
+
+export const TIPO_FUENTE_LABEL: Record<EventSourceKind, string> = {
+  SERVICE: 'Servicio',
+  WEBHOOK: 'Webhook',
+  USER_FORM: 'Formulario de usuario',
+  INTERNAL: 'Interno',
+}
+
+/** «15 min», «4 h», «1 h 30 min» */
+export function formatearMinutos(minutos: number): string {
+  if (minutos < 60) return `${minutos} min`
+  const horas = Math.floor(minutos / 60)
+  const resto = minutos % 60
+  return resto === 0 ? `${horas} h` : `${horas} h ${resto} min`
 }
 
 /** «11:15» */

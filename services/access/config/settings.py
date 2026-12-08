@@ -44,6 +44,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "config.security.SecurityHeadersMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -104,6 +105,14 @@ REST_FRAMEWORK = {
 # tabla que haya que arrastrar en cada modelo.
 EMPRESA_ID = env("EMPRESA_ID", default="empresa-demo")
 
+# Resolución de empresa por dominio de correo (#193).
+# Se empareja con `POST /api/public/v1/lookup` del gateway de Plataforma.
+# Si GATEWAY_URL está vacío, usa EMPRESA_DOMINIOS (si se define) o EMPRESA_ID
+# como respaldo para desarrollo local y pruebas aisladas.
+GATEWAY_URL = env("GATEWAY_URL", default="")
+GATEWAY_TIMEOUT_SEGUNDOS = env.float("GATEWAY_TIMEOUT_SEGUNDOS", default=3.0)
+EMPRESA_DOMINIOS = env.list("EMPRESA_DOMINIOS", default=[])
+
 # El token se firma con RS256 para que los demás servicios validen con la llave
 # pública y nadie más pueda fabricar tokens. Ver config/llaves.py.
 JWT_LLAVE_PRIVADA = llaves.cargar_llave_privada(
@@ -128,6 +137,19 @@ SIMPLE_JWT = {
     "ISSUER": env("JWT_ISSUER", default="help-chair-access"),
 }
 
+# Cookie httpOnly para el token de refresco (#195).
+# Mantiene respaldo en el cuerpo JSON para compatibilidad con v1.
+# `REFRESH_COOKIE_DOMAIN` vacío deja la cookie acotada al subdominio exacto
+# de la empresa (`empresaN.help-chair.com`) para que el gateway/ingress la pase
+# sin exponerla a subdominios de otras empresas.
+REFRESH_COOKIE_NAME = env("REFRESH_COOKIE_NAME", default="hc_refresh")
+CSRF_COOKIE_NAME_ACCESS = env("CSRF_COOKIE_NAME_ACCESS", default="hc_csrf")
+REFRESH_COOKIE_PATH = env("REFRESH_COOKIE_PATH", default="/api/access/v1")
+REFRESH_COOKIE_DOMAIN = env("REFRESH_COOKIE_DOMAIN", default="") or None
+REFRESH_COOKIE_SAMESITE = env("REFRESH_COOKIE_SAMESITE", default="Lax")
+REFRESH_COOKIE_SECURE = env.bool("REFRESH_COOKIE_SECURE", default=not DEBUG)
+CSRF_HEADER_NAME_ACCESS = "HTTP_X_CSRF_TOKEN"
+
 # Broker de mensajes (NATS). Lo usa `manage.py publicar_eventos` para vaciar la
 # bandeja de salida; el servicio nunca lo toca al atender una petición.
 BROKER_URL = env("BROKER_URL", default="")
@@ -143,6 +165,23 @@ INTENTOS_ANTES_DE_BLOQUEAR = env.int("INTENTOS_ANTES_DE_BLOQUEAR", default=3)
 ACTIVACION_VIGENCIA_HORAS = env.int("ACTIVACION_VIGENCIA_HORAS", default=72)
 LONGITUD_MINIMA_CONTRASENA = 12
 LONGITUD_MAXIMA_CONTRASENA = 128
+
+# Correo electrónico (Mailpit en testing: EMAIL_HOST=mailpit, EMAIL_PORT=1025).
+# Si EMAIL_HOST queda vacío, el servicio opera en modo "sin SMTP" y devuelve el
+# enlace de activación una sola vez en la respuesta de invitación.
+EMAIL_HOST = env("EMAIL_HOST", default="")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_HOST
+    else "django.core.mail.backends.locmem.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default=f"noreply@{EMPRESA_ID}.help-chair.com")
+FRONTEND_URL = env("FRONTEND_URL", default="")
 
 # Secreto compartido con el aprovisionador para /internal/v1/bootstrap-admin.
 # Vacío a propósito: sin token configurado el endpoint rechaza todo, en vez de

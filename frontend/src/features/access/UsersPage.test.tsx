@@ -210,4 +210,28 @@ describe('UsersPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/no puede consultar/i)
   })
+
+  it('muestra tarjetas en móvil/tablet (< 1024 px) en lugar de la tabla', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+
+    mockAccesos()
+
+    render(<UsersPage usuario={admin} />)
+
+    expect(
+      await screen.findByRole('list', { name: 'Usuarios, roles y estado de su cuenta' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText('Daniela Ruiz')).toBeInTheDocument()
+
+    vi.unstubAllGlobals()
+  })
 })

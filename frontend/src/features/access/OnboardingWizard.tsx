@@ -47,10 +47,6 @@ const PASOS = [
  *
  * Se muestra una sola vez, cuando `GET /me` responde `onboarding_completed: false` y el rol
  * puede configurar la empresa. Al terminar llama a `PATCH /me/onboarding`.
- *
- * El catálogo de servicios y la matriz de SLA **no** están aquí a propósito: según
- * `docs/ARCHITECTURE.md` los guarda Eventos, y su contrato v1 los deja fuera de alcance
- * de forma explícita. Cuando ese servicio los exponga se agregan como pasos 2 y 3.
  */
 export function OnboardingWizard({ usuario, onCompletado, onOmitir }: OnboardingWizardProps) {
   const idBase = useId()
@@ -72,6 +68,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
   })
   const [errorInvitacion, setErrorInvitacion] = useState('')
   const [invitando, setInvitando] = useState(false)
+  const [ultimoEnlace, setUltimoEnlace] = useState<{ correo: string; url: string } | null>(null)
 
   const [terminando, setTerminando] = useState(false)
   const [errorFinal, setErrorFinal] = useState<string | null>(null)
@@ -145,6 +142,9 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
     try {
       const creado = await inviteUser({ nombre, correo, rol: invitacion.rol })
       setInvitados((actuales) => [...actuales, creado])
+      setUltimoEnlace(
+        creado.enlace_activacion ? { correo: creado.correo, url: creado.enlace_activacion } : null,
+      )
       setInvitacion({ nombre: '', correo: '', rol: 'usuario_final' })
     } catch (e) {
       setErrorInvitacion(mensajeDeError(e, 'No se pudo enviar la invitación.'))
@@ -205,7 +205,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                         estado === 'hecho' && 'border-primary bg-primary text-white',
                         estado === 'actual' &&
                           'border-primary bg-white text-primary ring-4 ring-indigo-100',
-                        estado === 'pendiente' && 'border-slate-200 bg-white text-slate-400',
+                        estado === 'pendiente' && 'border-slate-300 bg-white text-slate-600',
                       )}
                     >
                       {estado === 'hecho' ? <Check size={16} /> : <Icono size={16} />}
@@ -213,7 +213,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                     <span
                       className={cn(
                         'text-sm font-medium',
-                        estado === 'pendiente' ? 'text-slate-400' : 'text-slate-800',
+                        estado === 'pendiente' ? 'text-slate-600' : 'text-slate-800',
                       )}
                     >
                       {item.titulo}
@@ -291,9 +291,15 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                 </div>
 
                 {cargandoDepartamentos ? (
-                  <p className="py-6 text-center text-sm text-slate-500">Cargando departamentos…</p>
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className="py-6 text-center text-sm text-slate-600"
+                  >
+                    Cargando departamentos…
+                  </p>
                 ) : departamentos.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-slate-500">
+                  <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-slate-600">
                     Todavía no hay departamentos. Agrega al menos el área que atenderá el Service
                     Desk.
                   </p>
@@ -339,7 +345,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto] lg:items-end">
                   <Field label="Nombre" htmlFor={`${idBase}-nombre`}>
                     <Input
                       id={`${idBase}-nombre`}
@@ -408,8 +414,20 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                   </Button>
                 </div>
 
+                {ultimoEnlace && (
+                  <div
+                    role="status"
+                    className="space-y-1.5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900"
+                  >
+                    <p className="font-semibold">
+                      Enlace de activación único para {ultimoEnlace.correo}:
+                    </p>
+                    <p className="break-all font-mono text-emerald-800">{ultimoEnlace.url}</p>
+                  </div>
+                )}
+
                 {invitados.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-slate-500">
+                  <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-slate-600">
                     Aún no invitas a nadie. Puedes hacerlo después desde Gestión de Accesos.
                   </p>
                 ) : (
@@ -420,7 +438,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                           <p className="truncate text-sm font-medium text-slate-800">
                             {invitado.nombre}
                           </p>
-                          <p className="text-xs text-slate-500">{invitado.correo}</p>
+                          <p className="text-xs text-slate-600">{invitado.correo}</p>
                         </div>
                         <Badge variant="info">{nombreRol(invitado.rol)}</Badge>
                       </li>
@@ -444,27 +462,22 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
 
                 <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="rounded-lg border border-border bg-slate-50 p-4">
-                    <dt className="text-xs font-medium uppercase text-slate-500">Departamentos</dt>
+                    <dt className="text-xs font-medium uppercase text-slate-600">Departamentos</dt>
                     <dd className="mt-1 text-2xl font-bold text-slate-800">
                       {departamentos.length}
                     </dd>
-                    <dd className="mt-1 text-xs text-slate-500">
+                    <dd className="mt-1 text-xs text-slate-600">
                       {departamentos.map((d) => d.nombre).join(', ') || 'Ninguno'}
                     </dd>
                   </div>
                   <div className="rounded-lg border border-border bg-slate-50 p-4">
-                    <dt className="text-xs font-medium uppercase text-slate-500">Invitaciones</dt>
+                    <dt className="text-xs font-medium uppercase text-slate-600">Invitaciones</dt>
                     <dd className="mt-1 text-2xl font-bold text-slate-800">{invitados.length}</dd>
-                    <dd className="mt-1 text-xs text-slate-500">
+                    <dd className="mt-1 text-xs text-slate-600">
                       {invitados.length > 0 ? 'Pendientes de activar' : 'Ninguna'}
                     </dd>
                   </div>
                 </dl>
-
-                <p className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-700">
-                  El catálogo de servicios y la matriz de SLA se configuran aparte: los guarda el
-                  servicio de Eventos y su contrato v1 todavía no los expone.
-                </p>
 
                 {errorFinal && (
                   <p

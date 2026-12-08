@@ -1,4 +1,4 @@
-"""QA HTTP crítica; positivos solo con la política canónica315 en snapshot privado."""
+"""QA HTTP con JWT real y política editorial adoptada #255."""
 
 import json
 import time
@@ -61,14 +61,8 @@ def signed(settings, monkeypatch):
 
 
 @pytest.fixture
-def editor(signed, monkeypatch):
-    policy = pytest.importorskip("core.permissions", reason="Positivo requiere snapshot315")
-    from articles.access import ARTICLE_SCOPES
-
-    for operation in ("articles.publish", "articles.archive"):
-        monkeypatch.setitem(policy.OPERATION_PERMISSIONS, operation, frozenset({"tickets:atender"}))
-        monkeypatch.setitem(ARTICLE_SCOPES, operation, frozenset({"soporte"}))
-    return signed()
+def editor(signed):
+    return signed(permisos=["tickets:atender", "tickets:escalar", "tickets:resolver"])
 
 
 def draft():
@@ -122,31 +116,26 @@ def test_invalid_and_inactive_publication(editor):
     article.category.save()
     before = snapshot(article)
     response = editor.post(url(article), {}, format="json")
-    assert response.status_code == 400 and "categoria" in response.json()["campos"]
+    assert response.status_code == 409 and "categoria" in response.json()["campos"]
     assert snapshot(article) == before
     article.category.is_active = True
     article.category.save()
     Article.objects.filter(pk=article.pk).update(author_id=None)
     response = editor.post(url(article), {}, format="json")
-    assert response.status_code == 400 and "autor_id" in response.json()["campos"]
+    assert response.status_code == 409 and "autor_id" in response.json()["campos"]
 
 
-def test_reader_missing_and_hidden(editor, monkeypatch):
-    from articles.access import ARTICLE_SCOPES
-
+def test_reader_missing_and_hidden(editor, signed):
     article = draft()
-    for operation in ("articles.publish", "articles.archive"):
-        monkeypatch.setitem(ARTICLE_SCOPES, operation, frozenset({"empresa"}))
-    assert editor.post(url(article), {}, format="json").status_code == 403
-    monkeypatch.setitem(ARTICLE_SCOPES, "articles.publish", frozenset({"soporte"}))
+    reader = signed(rol="agente_n1", permisos=["tickets:ver", "tickets:atender", "tickets:escalar"])
+    assert reader.post(url(article), {}, format="json").status_code == 403
     missing = type("Missing", (), {"pk": uuid4()})()
     assert editor.post(url(missing), {}, format="json").status_code == 404
-    # Canonical filter: a denied scope cannot reveal a draft, even if directly queried.
     from articles.access import visible_articles
     from articles.editorial_api import policy_context
 
-    principal, view = policy_context(
-        type("Request", (), {"user": editor_user(editor)})(),
+    principal, _ = policy_context(
+        type("Request", (), {"user": editor_user(reader)})(),
         type("View", (), {"action": "archive"})(),
     )
     assert not visible_articles(principal, Article.objects.filter(pk=article.pk)).exists()

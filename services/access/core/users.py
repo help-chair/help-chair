@@ -9,7 +9,10 @@ todavía no manda el correo con el enlace de activación, porque el token vive e
 entrar por sí solo. Ver `docs/ROADMAP.md`, fase 3.
 """
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.mail import send_mail
+from django.db import transaction
 from django.db.models import Q
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status
@@ -18,8 +21,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import events
 from .auth import usuario_a_dict
-from .models import Departamento, EstadoUsuario, Permiso, Rol
+from .models import ActivationToken, Departamento, EstadoUsuario, Permiso, Rol
 from .permissions import requiere
 
 Usuario = get_user_model()
@@ -146,6 +150,33 @@ def dejaria_sin_administradores(usuario, nuevo_rol: str, nuevo_estado: str) -> b
 # --- Vistas ------------------------------------------------------------------
 
 
+def smtp_configurado() -> bool:
+    return bool((settings.EMAIL_HOST or "").strip())
+
+
+def construir_enlace_activacion(token: str) -> str:
+    base = (settings.FRONTEND_URL or "").strip().rstrip("/")
+    if base:
+        return f"{base}/activar?token={token}"
+    return f"https://{settings.EMPRESA_ID}.help-chair.com/activar?token={token}"
+
+
+def enviar_correo_invitacion(usuario, enlace: str) -> None:
+    send_mail(
+        subject="Invitación a Help Chair",
+        message=(
+            f"Hola {usuario.nombre},\n\n"
+            "Te invitaron a unirte a Help Chair. Activa tu cuenta y define tu "
+            f"contraseña en el siguiente enlace (válido por "
+            f"{settings.ACTIVACION_VIGENCIA_HORAS} horas):\n\n"
+            f"{enlace}\n"
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[usuario.correo],
+        fail_silently=False,
+    )
+
+
 class UserListCreateView(APIView):
     """`GET` y `POST /usuarios`."""
 
@@ -184,8 +215,9 @@ class UserListCreateView(APIView):
         operation_id="inviteUser",
         summary="Invita a un usuario",
         description=(
-            "Crea la cuenta en estado `invitado`, sin contraseña. El correo con el "
-            "enlace de activación todavía no se envía: depende de `/activate`."
+            "Crea la cuenta en estado `invitado`, emite un token de activación de "
+            "un solo uso y envía el enlace por correo. Si no hay servidor SMTP "
+            "configurado, devuelve `enlace_activacion` una sola vez en la respuesta."
         ),
         request=InvitacionSerializer,
         responses={201: UsuarioSerializer},
@@ -204,11 +236,22 @@ class UserListCreateView(APIView):
         nombre_departamento = (datos.get("departamento") or "").strip()
         departamento = departamento_o_error(nombre_departamento) if nombre_departamento else None
 
-        # Sin contraseña: el manager lo deja en estado `invitado`.
-        usuario = Usuario.objects.create_user(
-            correo=correo, nombre=datos["nombre"], rol=rol, departamento=departamento
-        )
-        return Response(usuario_a_dict(usuario), status=status.HTTP_201_CREATED)
+        with transaction.atomic():
+            usuario = Usuario.objects.create_user(
+                correo=correo, nombre=datos["nombre"], rol=rol, departamento=departamento
+            )
+            _, token_en_claro = ActivationToken.issue(usuario, settings.ACTIVACION_VIGENCIA_HORAS)
+            events.usuario_creado(usuario, creado_por=request.user)
+
+        enlace = construir_enlace_activacion(token_en_claro)
+        respuesta = usuario_a_dict(usuario)
+
+        if smtp_configurado():
+            enviar_correo_invitacion(usuario, enlace)
+        else:
+            respuesta["enlace_activacion"] = enlace
+
+        return Response(respuesta, status=status.HTTP_201_CREATED)
 
 
 class UserDetailView(APIView):

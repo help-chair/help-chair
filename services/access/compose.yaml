@@ -1,0 +1,85 @@
+# Solo Accesos, para pruebas de integración (#192). Mismo patrón que
+# services/problems/compose.yaml: lee .env con --env-file y environment inyecta
+# únicamente las variables declaradas.
+#
+# Uso: `make integracion`, que lo levanta, corre scripts/smoke.py contra el
+# servicio de verdad —con su PostgreSQL, no SQLite— y lo baja.
+x-runtime: &runtime
+  build: .
+  image: ${ACCESS_IMAGE:-ghcr.io/help-chair/hc-access:dev}
+  environment:
+    SECRET_KEY: ${SECRET_KEY:?SECRET_KEY}
+    DATABASE_URL: ${DATABASE_URL:?DATABASE_URL}
+    ALLOWED_HOSTS: ${ALLOWED_HOSTS:?ALLOWED_HOSTS}
+    EMPRESA_ID: ${EMPRESA_ID:?EMPRESA_ID}
+    DEBUG: ${DEBUG:-false}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    SERVICE_NAME: access
+    PORT: "8002"
+    WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    DATABASE_CONNECT_TIMEOUT: ${DATABASE_CONNECT_TIMEOUT:-5}
+    # Con DEBUG=true y sin llave se genera una de desarrollo. Fuera de
+    # desarrollo es obligatoria y viene del Secret `access-jwt`.
+    JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
+    ACCESS_TOKEN_MINUTOS: ${ACCESS_TOKEN_MINUTOS:-15}
+    REFRESH_TOKEN_DIAS: ${REFRESH_TOKEN_DIAS:-1}
+    INTENTOS_ANTES_DE_BLOQUEAR: ${INTENTOS_ANTES_DE_BLOQUEAR:-3}
+    ACTIVACION_VIGENCIA_HORAS: ${ACTIVACION_VIGENCIA_HORAS:-72}
+    # Vacío a propósito: sin broker, `publicar_eventos` avisa y los eventos se
+    # quedan en la bandeja de salida. La integración con Eventos se verifica
+    # aparte, contra el broker del compose de la plataforma (#190).
+    BROKER_URL: ${BROKER_URL:-}
+    PROVISIONER_TOKEN: ${PROVISIONER_TOKEN:-}
+  dns_opt:
+    - timeout:1
+    - attempts:1
+
+services:
+  access-db:
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-access}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-access}
+      POSTGRES_DB: ${POSTGRES_DB:-access}
+    # Sin puerto publicado a propósito: la app le habla por la red interna del
+    # compose, así que publicarlo solo sirve para conectarse a mano, y chocaba
+    # con el PostgreSQL del compose de la plataforma, que ya usa el 5442. Para
+    # mirar la base: docker compose exec access-db psql -U access access
+    volumes:
+      - access-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  access-migrate:
+    <<: *runtime
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    depends_on:
+      access-db:
+        condition: service_healthy
+    restart: "no"
+
+  # El catálogo de roles tiene que existir antes de que nada pida un token:
+  # sin él, el alta del administrador responde 503 catalogo_incompleto.
+  access-seed:
+    <<: *runtime
+    command: ["python", "manage.py", "seed"]
+    depends_on:
+      access-migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  access:
+    <<: *runtime
+    ports:
+      # 8012 y no 8002: así `make integracion` no pelea con `make run`.
+      - "127.0.0.1:${ACCESS_API_PORT:-8012}:8002"
+    depends_on:
+      access-seed:
+        condition: service_completed_successfully
+    stop_grace_period: ${ACCESS_STOP_GRACE_PERIOD:-40s}
+
+volumes:
+  access-data:

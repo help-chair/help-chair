@@ -194,8 +194,26 @@ def test_canonical_fixture_reloads_without_duplicates():
     call_command("loaddata", "kb_demo", verbosity=0)
     before = set(Article.objects.values_list("pk", flat=True))
     call_command("loaddata", "kb_demo", verbosity=0)
-    assert Category.objects.count() == 2
-    assert Article.objects.count() == 4
+    assert Category.objects.count() == 6
+    assert Article.objects.count() == 13
     assert set(Article.objects.values_list("pk", flat=True)) == before
     for article in Article.objects.all():
         article.full_clean()
+
+
+def test_demo_fixture_articles_read_as_step_by_step_guides():
+    # La KB del frontend toma la primera línea como resumen y cada línea siguiente como un paso.
+    from django.core.management import call_command
+
+    call_command("loaddata", "kb_demo", verbosity=0)
+    assert not Category.objects.filter(is_active=False).exists()
+    for article in Article.objects.all():
+        summary, _, steps = article.content.partition("\n\n")
+        lines = steps.splitlines()
+        assert article.title.strip() and article.category_id and summary.strip()
+        assert "\n" not in summary
+        assert len(lines) >= 3
+        assert all(line.startswith(f"{n}. ") for n, line in enumerate(lines, 1))
+    visible = Article.objects.filter(status="publicado", visibility="empresa")
+    assert visible.count() >= 8
+    assert visible.values("category").distinct().count() >= 5

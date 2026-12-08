@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import { Pencil, Plus, ServerCog, ShieldCheck, Trash2 } from 'lucide-react'
+import { Pencil, Plus, ServerCog, Trash2 } from 'lucide-react'
 import { ApiError, mensajeDeError } from '@/api/client'
 import {
   actualizarCeldaMatriz,
@@ -23,6 +23,9 @@ import type {
   ServiceImportance,
   Urgency,
 } from './types'
+import { EventSourcesSection } from './EventSourcesSection'
+import { RecurrencePoliciesSection } from './RecurrencePoliciesSection'
+import { SlaPoliciesSection } from './SlaPoliciesSection'
 import { useEsEscritorio } from './useEsEscritorio'
 
 const IMPACTOS: Impact[] = ['HIGH', 'MEDIUM', 'LOW']
@@ -499,21 +502,12 @@ export function EventsConfigPage() {
             </CardContent>
           </Card>
 
-          {/* Políticas SLA y Recurrencia (pendiente de #333) */}
-          <Card>
-            <CardHeader className="flex flex-row items-center gap-3">
-              <span className="p-2 bg-slate-100 text-slate-700 rounded-lg" aria-hidden="true">
-                <ShieldCheck size={18} />
-              </span>
-              <div>
-                <CardTitle>Políticas de SLA y Umbrales de Recurrencia</CardTitle>
-                <CardDescription className="text-slate-600">
-                  La edición de tiempos SLA (P1–P4) y umbrales N/T se habilitará en cuanto Eventos
-                  publique `/sla-policies` y `/recurrence-policies` (issue #333).
-                </CardDescription>
-              </div>
-            </CardHeader>
-          </Card>
+          {/* Políticas de SLA y Umbrales de Recurrencia (#333 / #156) */}
+          <SlaPoliciesSection servicios={servicios} />
+          <RecurrencePoliciesSection servicios={servicios} />
+
+          {/* Fuentes de Eventos y Claves de API (Contrato v1.3, #525) */}
+          <EventSourcesSection />
         </>
       )}
 
@@ -523,97 +517,102 @@ export function EventsConfigPage() {
         title={editando ? `Editar servicio: ${editando.name}` : 'Nuevo servicio de negocio'}
         description="Los cambios aplican al enrutamiento y cálculo de prioridad del tenant."
       >
-        <form onSubmit={guardarServicio} className="space-y-4">
-          {errorForm && (
-            <div
-              role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
-            >
-              {errorForm}
-            </div>
-          )}
-
-          <Field
-            label="Código"
-            htmlFor={codeId}
-            required={!editando}
-            hint={editando ? 'El código es inmutable una vez creado.' : 'Ejemplo: gateway-pagos'}
-            error={erroresCampo.code}
-          >
-            <Input
-              id={codeId}
-              data-autofocus={!editando || undefined}
-              value={form.code}
-              disabled={Boolean(editando)}
-              invalid={Boolean(erroresCampo.code)}
-              aria-describedby={`${codeId}-description`}
-              onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value }))}
-            />
-          </Field>
-
-          <Field label="Nombre" htmlFor={nameId} required error={erroresCampo.name}>
-            <Input
-              id={nameId}
-              data-autofocus={Boolean(editando) || undefined}
-              value={form.name}
-              invalid={Boolean(erroresCampo.name)}
-              aria-describedby={erroresCampo.name ? `${nameId}-description` : undefined}
-              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-            />
-          </Field>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Importancia" htmlFor={importanceId}>
-              <Select
-                id={importanceId}
-                value={form.importance}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, importance: e.target.value as ServiceImportance }))
-                }
+        <form onSubmit={guardarServicio} className="flex min-h-0 flex-1 flex-col">
+          <div className="space-y-4 overflow-y-auto p-5 sm:p-6">
+            {errorForm && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
               >
-                {IMPORTANCIAS.map((imp) => (
-                  <option key={imp} value={imp}>
-                    {IMPORTANCIA_SERVICIO_LABEL[imp]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+                {errorForm}
+              </div>
+            )}
 
-            <Field label="Departamento responsable" htmlFor={deptId}>
+            <Field
+              label="Código"
+              htmlFor={codeId}
+              required={!editando}
+              hint={editando ? 'El código es inmutable una vez creado.' : 'Ejemplo: gateway-pagos'}
+              error={erroresCampo.code}
+            >
               <Input
-                id={deptId}
-                value={form.owner_department_ref}
-                placeholder="Ej. finanzas"
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, owner_department_ref: e.target.value }))
-                }
+                id={codeId}
+                data-autofocus={!editando || undefined}
+                value={form.code}
+                disabled={Boolean(editando)}
+                invalid={Boolean(erroresCampo.code)}
+                aria-describedby={`${codeId}-description`}
+                onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value }))}
               />
             </Field>
+
+            <Field label="Nombre" htmlFor={nameId} required error={erroresCampo.name}>
+              <Input
+                id={nameId}
+                data-autofocus={Boolean(editando) || undefined}
+                value={form.name}
+                invalid={Boolean(erroresCampo.name)}
+                aria-describedby={erroresCampo.name ? `${nameId}-description` : undefined}
+                onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+              />
+            </Field>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field label="Importancia" htmlFor={importanceId}>
+                <Select
+                  id={importanceId}
+                  value={form.importance}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      importance: e.target.value as ServiceImportance,
+                    }))
+                  }
+                >
+                  {IMPORTANCIAS.map((imp) => (
+                    <option key={imp} value={imp}>
+                      {IMPORTANCIA_SERVICIO_LABEL[imp]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              <Field label="Departamento responsable" htmlFor={deptId}>
+                <Input
+                  id={deptId}
+                  value={form.owner_department_ref}
+                  placeholder="Ej. finanzas"
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, owner_department_ref: e.target.value }))
+                  }
+                />
+              </Field>
+            </div>
+
+            <Field label="Descripción" htmlFor={descId}>
+              <Textarea
+                id={descId}
+                rows={3}
+                value={form.description}
+                onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
+              />
+            </Field>
+
+            <div className="flex items-center gap-2">
+              <input
+                id={activeId}
+                type="checkbox"
+                checked={form.is_active}
+                onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
+                className="h-4 w-4 rounded border-border text-primary focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <label htmlFor={activeId} className="text-sm text-slate-700">
+                Servicio activo para recibir eventos
+              </label>
+            </div>
           </div>
 
-          <Field label="Descripción" htmlFor={descId}>
-            <Textarea
-              id={descId}
-              rows={3}
-              value={form.description}
-              onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
-            />
-          </Field>
-
-          <div className="flex items-center gap-2">
-            <input
-              id={activeId}
-              type="checkbox"
-              checked={form.is_active}
-              onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
-              className="h-4 w-4 rounded border-border text-primary focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <label htmlFor={activeId} className="text-sm text-slate-700">
-              Servicio activo para recibir eventos
-            </label>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-3 border-t border-border/50 p-5 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={() => setModalAbierto(false)}>
               Cancelar
             </Button>

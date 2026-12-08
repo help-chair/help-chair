@@ -153,13 +153,7 @@ def test_helpful_percentage_uses_current_feedback_only(helpful, unhelpful, expec
 
 
 @pytest.fixture
-def voter(reader, monkeypatch):
-    from articles.access import ARTICLE_SCOPES
-    from core.permissions import OPERATION_PERMISSIONS
-
-    # Asociación de ensayo, como en test_feedback_http: no es una matriz adoptada.
-    monkeypatch.setitem(OPERATION_PERMISSIONS, "articles.feedback", frozenset({"tickets:ver"}))
-    monkeypatch.setitem(ARTICLE_SCOPES, "articles.feedback", frozenset({"empresa"}))
+def voter(reader):
     return reader
 
 
@@ -338,19 +332,20 @@ def articles_by_audience():
     }
 
 
-def test_without_a_matrix_entry_no_article_is_visible(articles_by_audience):
-    # Producción: "articles.metrics" no existe en la matriz; falla cerrado.
+def test_reading_scope_alone_sees_no_metrics(articles_by_audience):
+    # Matriz productiva (#266): "articles.metrics" exige también tickets:atender.
     assert not metric_articles(metrics_request(identity())).exists()
 
 
-def test_support_scope_sees_every_article(articles_by_audience, monkeypatch):
+def test_support_scope_sees_every_article(articles_by_audience, monkeypatch, settings):
     from articles.access import ARTICLE_SCOPES
     from core.permissions import OPERATION_PERMISSIONS
 
     # Asociación de ensayo exclusiva de esta prueba; no es una matriz acordada.
     monkeypatch.setitem(OPERATION_PERMISSIONS, "articles.metrics", frozenset({"tickets:ver"}))
     monkeypatch.setitem(ARTICLE_SCOPES, "articles.metrics", frozenset({"soporte"}))
-    request = metrics_request(identity())
+    settings.ACCESS_IDENTITY = {"company": COMPANY}
+    request = metrics_request(identity(("tickets:ver", "tickets:atender", "tickets:resolver")))
     assert set(metric_articles(request)) == set(articles_by_audience.values())
     assert request_company(request) == COMPANY
 

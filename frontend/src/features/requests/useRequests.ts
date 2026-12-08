@@ -5,9 +5,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { mensajeDeError } from '@/api/client'
 import type { SurveyInput } from '@/components/closure/options'
 import {
+  aprobarEnCola,
+  avanzarEstadoEnCola,
   cancelarPeticion,
   cargarPeticiones,
   reabrirPeticion,
+  rechazarEnCola,
   registrarPeticion,
   responderEncuestaPeticion,
 } from './api'
@@ -87,6 +90,48 @@ export function useRequests(
     )
   }
 
+  /** Aprueba una petición pendiente de aprobación desde la cola. */
+  async function aprobar(id: string): Promise<ServiceRequest> {
+    const actualizada = await aprobarEnCola(id, solicitanteId || 'agente', catalogo)
+    setRequests((actual) =>
+      actual.map((item) =>
+        item.id === id
+          ? { ...item, ...actualizada, requester: item.requester || actualizada.requester }
+          : item,
+      ),
+    )
+    return actualizada
+  }
+
+  /** Rechaza una petición pendiente de aprobación con motivo. */
+  async function rechazar(id: string, motivo: string): Promise<ServiceRequest> {
+    const actualizada = await rechazarEnCola(id, solicitanteId || 'agente', motivo, catalogo)
+    setRequests((actual) =>
+      actual.map((item) =>
+        item.id === id
+          ? { ...item, ...actualizada, requester: item.requester || actualizada.requester }
+          : item,
+      ),
+    )
+    return actualizada
+  }
+
+  /** Avanza una petición en la cola de atención (`en_proceso` o `resuelto`). */
+  async function atenderEnCola(
+    request: ServiceRequest,
+    siguiente: 'en_proceso' | 'resuelto',
+  ): Promise<ServiceRequest> {
+    const actualizada = await avanzarEstadoEnCola(request, siguiente, solicitanteId, catalogo)
+    setRequests((actual) =>
+      actual.map((item) =>
+        item.id === request.id
+          ? { ...item, ...actualizada, requester: item.requester || actualizada.requester }
+          : item,
+      ),
+    )
+    return actualizada
+  }
+
   return {
     carga,
     errorCarga,
@@ -96,5 +141,8 @@ export function useRequests(
     responderEncuesta,
     reabrir,
     cancelar,
+    aprobar,
+    rechazar,
+    atenderEnCola,
   }
 }

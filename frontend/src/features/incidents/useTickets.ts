@@ -1,10 +1,25 @@
 import { useCallback, useEffect, useReducer, useState } from 'react'
 import { mensajeDeError } from '@/api/client'
-import { cargarIncidentes, cerrarIncidente, escalarIncidente, registrarIncidente } from './api'
+import {
+  cargarIncidentes,
+  cerrarIncidente,
+  escalarIncidente,
+  NIVEL_PROBLEMA,
+  registrarComoProblema,
+  registrarIncidente,
+  registrarLlamada,
+} from './api'
 import type { Escalation, EscalationLevel, NewTicketInput, Ticket } from './types'
 
 // Estado del módulo: todo sale de services/incidents. Crear, escalar y cerrar esperan la respuesta
-// del servicio; solo «marcar llamada» vive en memoria porque el contrato no tiene ese dato.
+// del servicio, igual que «marcar llamada» (`/escalations/{id}/mark-called/` desde la v1).
+
+/** Resultado de escalar: nivel nuevo y, en el último nivel, el problema registrado. */
+export interface Escalado {
+  nivel: EscalationLevel
+  problema?: string
+  errorProblema?: string
+}
 
 export type EstadoCarga = 'cargando' | 'lista' | 'error'
 
@@ -91,22 +106,40 @@ export function useTickets(cargar = cargarIncidentes) {
     recargar()
   }, [recargar])
 
-  /** Sube el caso un nivel en el servicio y devuelve el nivel nuevo. */
-  async function escalate(ticketId: string): Promise<Resultado<EscalationLevel>> {
+  /**
+   * Sube el caso un nivel en el servicio. Al llegar a Nivel 3 lo registra además como problema
+   * en el servicio de Problemas; si eso falla, el escalamiento ya quedó hecho y se avisa aparte.
+   */
+  async function escalate(ticketId: string): Promise<Resultado<Escalado>> {
     const ticket = state.tickets.find((item) => item.id === ticketId)
     if (!ticket || ticket.status !== 'abierto' || ticket.level === 3) {
       return { ok: false, detalle: `${ticketId} ya no se puede escalar.` }
     }
     try {
-      const actualizado = await escalarIncidente(ticket)
-      const escalation: Escalation = {
+      const { ticket: actualizado, escalation: registrado } = await escalarIncidente(ticket)
+      const escalation: Escalation = registrado ?? {
         id: `ESC-${actualizado.id}-${actualizado.level}`,
         ticketId: actualizado.id,
         level: actualizado.level as Escalation['level'],
         escalatedAt: new Date().toISOString(),
       }
       dispatch({ type: 'replace', ticket: actualizado, escalation })
-      return { ok: true, valor: actualizado.level }
+      if (actualizado.level < NIVEL_PROBLEMA || actualizado.problemId) {
+        return { ok: true, valor: { nivel: actualizado.level, problema: actualizado.problemId } }
+      }
+      try {
+        const conProblema = await registrarComoProblema(actualizado)
+        dispatch({ type: 'replace', ticket: conProblema })
+        return { ok: true, valor: { nivel: conProblema.level, problema: conProblema.problemId } }
+      } catch (error) {
+        return {
+          ok: true,
+          valor: {
+            nivel: actualizado.level,
+            errorProblema: mensajeDeError(error, 'Problemas no respondió.'),
+          },
+        }
+      }
     } catch (error) {
       return { ok: false, detalle: mensajeDeError(error, `No se pudo escalar ${ticketId}.`) }
     }
@@ -142,8 +175,25 @@ export function useTickets(cargar = cargarIncidentes) {
     }
   }
 
-  function markCalled(escalationId: string) {
-    dispatch({ type: 'markCalled', escalationId, at: new Date().toISOString() })
+  /** Registra en el servicio que ya se llamó al cargo mayor. */
+  async function markCalled(escalation: Escalation): Promise<Resultado<null>> {
+    try {
+      const llamado = await registrarLlamada(escalation)
+      dispatch({
+        type: 'markCalled',
+        escalationId: escalation.id,
+        at: llamado.calledAt ?? new Date().toISOString(),
+      })
+      return { ok: true, valor: null }
+    } catch (error) {
+      return {
+        ok: false,
+        detalle: mensajeDeError(
+          error,
+          `No se pudo registrar la llamada de ${escalation.ticketId}.`,
+        ),
+      }
+    }
   }
 
   return { ...state, carga, errorCarga, recargar, escalate, close, create, markCalled }

@@ -3,7 +3,9 @@
 Job parametrizado con `platform/deploy/Jenkinsfile.provision`. Sustituye la
 instalación manual de #359 cuando está disponible. No sustituye verificación de
 correo, reserva de subdominio, cupo ni la entrega del administrador de #350.
-No marca una empresa como `active` por haber terminado Helm.
+No marca una empresa como `active` por haber terminado Helm. La invitación opcional
+del administrador se configura en [README-admin.md](README-admin.md); requiere
+el frontend compatible antes de habilitar `INITIALIZE_ADMIN`.
 
 ## Dependencias y configuración
 
@@ -169,3 +171,102 @@ no son tiempos del stack Django completo ni acreditan su meta de diez minutos.
 El render canónico se probó solo en composición privada con #351/#359. No se
 ejecutó el Jenkinsfile en Jenkins ni se notificó al gateway real. Recursos y
 clúster de prueba retirados; fuentes, respuestas y credenciales no versionadas.
+
+## Verificación del job real (#349)
+
+El pipeline comprueba uv y las herramientas del agente y fija Python 3.12 para
+el runner. Conserva el target de Make existente, que ya prepara PyYAML mediante
+uv. Requiere uv, Make, Helm, kubectl y OpenSSL; instalar solo herramientas ausentes.
+
+`tests/run_provisioning_e2e.py` dispara un job existente y comprueba su resultado
+contra el estado persistido de Kubernetes. Usar solo un laboratorio de testing
+autorizado, con job/agente propios; no configura Jenkins ni altera `casc.yaml`.
+La preparación de clúster, imágenes, credenciales y solicitudes es externa al repo.
+
+Preparar directorio privado 0700 y archivos regulares 0600:
+
+- Autenticación Jenkins: JSON con `username` y `password`; no usar credenciales
+  en URL ni argumentos. HTTP se permite únicamente para Jenkins en loopback.
+- Parámetros: JSON con los once nombres exactos del pipeline; cadenas y booleanos,
+  `AMBIENTE=testing`, contexto explícito e `IMAGE_TAG` igual al SHA probado.
+  Las credenciales de Kubernetes/administrador/SMTP siguen en Jenkins, no aquí.
+- Salida: ruta nueva en directorio privado. Solo incluye resultados, tiempos,
+  metadatos de recursos y revisiones; no incluye valores de Secrets ni consola.
+
+```bash
+python3 platform/deploy/cluster/tests/run_provisioning_e2e.py \
+  --jenkins-url http://localhost:8090 --job provision-349 \
+  --auth-file "$AUTH_FILE" --parameters-file "$PARAMETERS_FILE" \
+  --context "$KUBE_CONTEXT" --source-sha "$IMAGE_TAG" \
+  --expect ready --output "$RECEIPT_FILE"
+```
+
+Secuencia crítica: alta A; fallo controlado de B; recuperación de B con la misma
+solicitud y `RETRY=true`; replay de una solicitud lista. Para el fallo, añadir una
+ResourceQuota temporal que prohíba Services exclusivamente en el namespace de B,
+propiedad de esa solicitud. Retirar solo esa cuota antes de reintentar. No usar
+una imagen defectuosa y luego cambiar la configuración: dejaría de ser el mismo
+intento. El ejecutor no crea, elimina ni modifica recursos Kubernetes.
+
+Usar `--expect error` en el build fallido; `--baseline` con su recibo al recuperar
+B para comparar UID/resourceVersion de Secrets y UID de PVC existentes. En el
+replay añadir `--baseline` y `--replay`: tampoco puede cambiar la revisión Helm.
+Conservar los otros parámetros y el mismo SHA; cada ejecución usa una salida nueva.
+
+Un alta lista sin receptor produce `UNSTABLE` y conserva el outbox; un fallo de
+instalación produce `FAILURE`. `SUCCESS` requiere outbox vacío. Para `ready` se
+comprueban seis API, initContainers de migración completos y todos los Deployments
+listos. Esto no acredita aceptación del directorio, activación o APIs de negocio:
+esas evidencias se registran por separado. Nunca sustituir el receptor ausente por
+un ACK ficticio ni cerrar #349 por un resultado local.
+
+### Evidencia del job real — 5 de diciembre de 2026
+
+Se ejecutó el pipeline en Jenkins 2.580.2 LTS (`localhost:8090`), con controlador,
+agente y kind exclusivos. Fuentes e imágenes locales de las seis API y frontend:
+`c609c4109e33842214c9563ed4dfdee1f087842f`. Los archivos ejecutables del pipeline y
+verificador de esta revisión conservan los mismos blobs. Se reutilizaron Podman,
+Python 3.12, kind 0.26.0/Kubernetes 1.32.0, Helm 3.16.4 y kubectl 1.31.4; el
+laboratorio instaló Calico 3.30.3 y Traefik con chart 34.3.0. No se usaron clústeres,
+jobs o credenciales compartidos ni se modificó `casc.yaml`.
+
+| Ejecución | Jenkins | Estado durable | Job (s) | Disparo a recibo (s) |
+| --- | --- | --- | ---: | ---: |
+| Alta A, build 1 | UNSTABLE | ready, intento 1 | 446,625 | 493,607 |
+| B con cuota que impide Services, build 2 | FAILURE | error en install, intento 1 | 14,638 | 27,191 |
+| Recuperación B, build 3 | UNSTABLE | ready, intento 2 | 315,163 | 351,688 |
+| Replay A, build 4 | UNSTABLE | ready, intento 2 | 15,899 | 27,636 |
+
+En ambas instalaciones: seis API y seis PostgreSQL listos, migraciones completas,
+workers conservados y `migrate --check` correcto en los doce procesos de API.
+Se contrastaron los ID de imagen de aplicación e initContainer con las imágenes
+construidas. Eventos ejecutó `seed_defaults`: cuatro SLA y una política de
+recurrencia por empresa. Los initContainers no ejecutaron `seed_demo` ni `--reset`.
+No hubo UID de Secret/PVC compartidos entre empresas. La recuperación conservó
+UID/resourceVersion de los Secrets y UID de los PVC anteriores; el replay también
+conservó la revisión Helm. Las treinta pruebas críticas de aprovisionamiento,
+instalador y administrador pasaron; no se repitieron suites de negocio ajenas.
+
+Se reutilizó el flujo integrado de #350: un mensaje Mailpit por empresa; Chromium
+y Playwright 1.65.1 verificaron activación 204, login y `/me` 200, reutilización y
+token desconocido 400, y limpieza del fragmento. El ensayo HTTPS usó certificados
+privados del laboratorio: se verificaron CA/hostname y se fijó su clave pública
+en Chromium, sin instalar confianza global ni guardar trazas o credenciales.
+
+**Condiciones del ensayo:** imágenes precargadas, frontend y almacenamiento
+preparados por el operador. kind usó almacenamiento local; los PVC de backups
+requirieron consumidores temporales en A y selección de nodo en B. Se conservaron
+backups y workers del chart. Antes de otra alta, preparar volúmenes compatibles
+con `helm --wait`: los PVC de un CronJob con `WaitForFirstConsumer` no se enlazan
+hasta tener consumidor, y `Immediate` requiere soporte real del provisionador.
+También se configuraron la clase Traefik esperada, ExternalName y certificados.
+Estas condiciones e intervenciones son preparación de infraestructura; los tiempos
+anteriores incluyen las esperas del job, pero no construcción de imágenes ni
+creación del clúster. No acreditan la meta completa desde un entorno frío ni un
+alta sin intervención sobre un clúster que carezca de esas dependencias.
+
+El directorio real no recibió notificaciones: A conservó dos eventos y B cuatro.
+No se configuró un receptor ficticio ni se declaró SUCCESS. Falta acordar y
+comprobar receptor autenticado, ACK durable, orden/deduplicación y actualización
+real de empresa/errores. #349 sigue pendiente; no equivale a empresa activa o Done.
+Los recibos privados permanecen fuera de Git; solo se publica este resumen.

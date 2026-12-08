@@ -33,6 +33,23 @@ describe('ActivatePage', () => {
     expect(screen.getByLabelText(/^contraseña/i)).toBeInTheDocument()
   })
 
+  it('lee el fragmento, limpia la URL y conserva el token solo para activar', async () => {
+    window.history.pushState({}, '', '/activar?token=anterior#token=nuevo')
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
+    render(<ActivatePage />)
+    expect(window.location.search).toBe('')
+    expect(window.location.hash).toBe('')
+
+    await capturar(CLAVE)
+
+    expect(JSON.parse(spy.mock.calls[0][1]?.body as string)).toEqual({
+      token: 'nuevo',
+      password: CLAVE,
+    })
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText(/tu cuenta quedó activa/i)).toBeInTheDocument()
+  })
+
   it('valida la longitud mínima antes de llamar a la API', async () => {
     window.history.pushState({}, '', '/activar?token=abc')
     const spy = vi.spyOn(globalThis, 'fetch')

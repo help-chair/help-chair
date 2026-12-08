@@ -3,11 +3,16 @@
 import {
   actualizarIncidente,
   crearIncidente,
+  listarEscalamientos,
   listarIncidentes,
+  marcarLlamada,
   type Incident,
+  type IncidentEscalation,
   type IncidentPatchInput,
   type IncidentStatus,
 } from '@/api/incidents'
+import { crearProblema, vincularIncidenteProblema } from '@/api/problems'
+import type { Prioridad as PrioridadProblema } from '@/features/problems/types'
 import type { Escalation, EscalationLevel, NewTicketInput, Priority, Ticket } from './types'
 
 const PRIORIDAD: Record<Incident['priority'], Priority> = {
@@ -49,7 +54,9 @@ export function incidenteATicket(inc: Incident): Ticket {
     estadoItil,
     assignedTo: inc.assigned_to || undefined,
     affectedService: inc.affected_service || undefined,
+    problemId: inc.problem_id || undefined,
     slaDueAt: inc.sla_due_at ?? null,
+    responseStatus: inc.response_status,
     createdAt: inc.created_at,
     requesterId: inc.reported_by,
     requesterName: inc.reported_by || 'Sin nombre',
@@ -59,12 +66,47 @@ export function incidenteATicket(inc: Incident): Ticket {
     priority: PRIORIDAD[inc.priority] ?? 'media',
     impact: inc.impact,
     status: cerrado ? 'cerrado' : 'abierto',
-    level: nivelDe(inc.assignment_group),
+    level: inc.support_level ?? nivelDe(inc.assignment_group),
     closedAt: cerrado ? (inc.closed_at ?? inc.resolved_at ?? inc.updated_at) : undefined,
   }
 }
 
-/** Avisos de llamada de los incidentes abiertos que ya están en Nivel 2 o 3. */
+/** Escalamiento del servicio (`/escalations/`) en la forma de la vista. */
+export function escalamientoAAviso(esc: IncidentEscalation): Escalation {
+  return {
+    id: `ESC-${esc.id}`,
+    apiId: esc.id,
+    ticketId: esc.incident_code,
+    level: (esc.level > 1 ? esc.level : 2) as Escalation['level'],
+    escalatedAt: esc.escalated_at,
+    calledAt: esc.called_at ?? undefined,
+    automatic: esc.automatic,
+  }
+}
+
+/**
+ * Escalamientos reales de los incidentes abiertos. Si el servicio aún no expone `/escalations/`
+ * (versión anterior a la v1), se deducen del nivel de cada incidente como antes.
+ */
+async function cargarEscalamientos(
+  incidentes: Incident[],
+  tickets: Ticket[],
+): Promise<Escalation[]> {
+  try {
+    const abiertos = new Set(tickets.filter((t) => t.status === 'abierto').map((t) => t.id))
+    const avisos: Escalation[] = []
+    for (let page = 1; page <= MAX_PAGINAS; page++) {
+      const pagina = await listarEscalamientos({ page })
+      avisos.push(...pagina.results.map(escalamientoAAviso))
+      if (!pagina.next) break
+    }
+    return avisos.filter((aviso) => abiertos.has(aviso.ticketId))
+  } catch {
+    return avisosDeEscalamiento(incidentes, tickets)
+  }
+}
+
+/** Avisos de llamada deducidos del nivel de los incidentes abiertos (servicio sin v1). */
 function avisosDeEscalamiento(incidentes: Incident[], tickets: Ticket[]): Escalation[] {
   return tickets.flatMap((ticket, indice): Escalation[] =>
     ticket.status === 'abierto' && ticket.level > 1
@@ -98,7 +140,7 @@ export async function cargarIncidentes(): Promise<{
     if (!pagina.next) break
   }
   const tickets = incidentes.map(incidenteATicket)
-  return { tickets, escalations: avisosDeEscalamiento(incidentes, tickets) }
+  return { tickets, escalations: await cargarEscalamientos(incidentes, tickets) }
 }
 
 /** POST /incidents/: el servicio asigna el código, el estado «nuevo» y la prioridad. */
@@ -121,13 +163,62 @@ export async function registrarIncidente(input: NewTicketInput): Promise<Ticket>
   }
 }
 
-/** PATCH /incidents/{id}/: reasigna el incidente al grupo del nivel siguiente. */
-export async function escalarIncidente(ticket: Ticket): Promise<Ticket> {
+/**
+ * PATCH /incidents/{id}/: reasigna el incidente al grupo del nivel siguiente. El servicio sube
+ * `support_level` y registra el escalamiento; aquí se lee para tener su `id` real.
+ */
+export async function escalarIncidente(
+  ticket: Ticket,
+): Promise<{ ticket: Ticket; escalation?: Escalation }> {
   const nivel = (ticket.level + 1) as EscalationLevel
-  const actualizado = await actualizarIncidente(ticket.apiId, {
-    assignment_group: GRUPO_NIVEL[nivel],
+  const actualizado = conservarDatosDeSesion(
+    ticket,
+    incidenteATicket(
+      await actualizarIncidente(ticket.apiId, { assignment_group: GRUPO_NIVEL[nivel] }),
+    ),
+  )
+  try {
+    const { results } = await listarEscalamientos({ incident: ticket.apiId, pending: true })
+    const registrado = results.find((esc) => esc.level === actualizado.level) ?? results[0]
+    return { ticket: actualizado, escalation: registrado && escalamientoAAviso(registrado) }
+  } catch {
+    return { ticket: actualizado }
+  }
+}
+
+/** Nivel a partir del cual un incidente sin resolver se registra como problema. */
+export const NIVEL_PROBLEMA: EscalationLevel = 3
+
+const PRIORIDAD_PROBLEMA: Record<Priority, PrioridadProblema> = {
+  urgente: 'critica',
+  alta: 'alta',
+  media: 'media',
+  baja: 'baja',
+}
+
+/**
+ * Incidencias → Problemas al llegar al último nivel: crea el problema (`POST /problemas/`),
+ * le vincula el incidente (`POST /problemas/{id}/incidentes/`) y guarda su `problem_id`.
+ * Usa el JWT de quien escala: Problemas exige `tickets:escalar`, el mismo permiso de escalar.
+ */
+export async function registrarComoProblema(ticket: Ticket): Promise<Ticket> {
+  const problema = await crearProblema({
+    titulo: `${ticket.id} · ${ticket.description}`.slice(0, 200),
+    descripcion:
+      `Incidente ${ticket.id} escalado a Nivel ${ticket.level} sin resolver: ` +
+      `se investiga la causa raíz.\n\n${ticket.description}`,
+    prioridad: PRIORIDAD_PROBLEMA[ticket.priority],
+    origen: 'manual',
   })
+  await vincularIncidenteProblema(problema.id, String(ticket.apiId))
+  const actualizado = await actualizarIncidente(ticket.apiId, { problem_id: String(problema.id) })
   return conservarDatosDeSesion(ticket, incidenteATicket(actualizado))
+}
+
+/** POST /escalations/{id}/mark-called/. Sin `apiId` (servicio sin v1) solo queda en pantalla. */
+export async function registrarLlamada(aviso: Escalation): Promise<Escalation> {
+  if (aviso.apiId === undefined) return { ...aviso, calledAt: new Date().toISOString() }
+  return escalamientoAAviso(await marcarLlamada(aviso.apiId))
 }
 
 /**

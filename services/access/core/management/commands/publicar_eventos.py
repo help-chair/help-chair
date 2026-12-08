@@ -11,12 +11,15 @@ y el siguiente pase los manda.
 Publica con NATS a secas y confirma con `flush` antes de marcar cada mensaje:
 eso asegura que el servidor lo recibió.
 
-Falta el paso a `js.publish`, que además confirmaría que el mensaje quedó
-almacenado, y no se puede dar todavía: el único stream de JetStream que existe
-es `EVENTS`, y cubre `events.>`, no `access.>` (ver `services/events/docs/outbox.md`).
-Mientras no haya un stream que cubra nuestros subjects, un evento publicado sin
-nadie escuchando se descarta. Hay que acordar con Eventos de quién es ese stream
-antes de cambiar esta línea.
+El stream `ACCESS`, que cubre `access.>`, lo crea el consumidor de Eventos al
+arrancar, con retención de siete días; Accesos no lo declara. Verificado de
+punta a punta el 4 de diciembre: los eventos salen de aquí y llegan a Eventos
+clasificados (ver el #190).
+
+Queda pendiente pasar de `publish` a `js.publish`, que además confirmaría que
+el mensaje quedó almacenado en el stream y no solo que el servidor lo recibió.
+Hoy, si el publicador corre antes de que el consumidor de Eventos haya creado
+el stream, ese pase se pierde en silencio. Es el único hueco que queda.
 """
 
 from __future__ import annotations

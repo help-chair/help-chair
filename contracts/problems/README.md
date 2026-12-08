@@ -1,4 +1,16 @@
-# Errores de identidad de Problems — propuesta #255
+# Contrato de Problems
+
+## Matriz adoptada de autorización — #255
+
+La [política normativa única de Problems y KB](../knowledge/authorization.md)
+recoge la matriz adoptada por Pablo: permisos firmados de Accesos, empresa y
+condiciones del objeto. La etiqueta de rol se valida/audita sin conceder acceso.
+La revisión de tickets:resolver se entrega en PR536/537 y su matriz normativa. La implementación corresponde
+a una serie separada de PR; este contrato no acredita activación ni despliegue.
+No cambia rutas, DTO, scopes ni versiones. La evidencia y referencias a una
+matriz pendiente que aparecen más abajo son históricas y no sustituyen esta
+decisión. La política enlazada registra las contribuciones verificadas localmente
+y su orden de integración; el runtime depende de los PR y configuración desplegados.
 
 ## Contrato v1 — #277
 
@@ -36,14 +48,15 @@ parámetros y respuestas de dominio. A las doce operaciones existentes se añade
 
 Los cuerpos reutilizan `Error` (`codigo`, `detalle`, `campos` opcional) y contienen
 ejemplos sintéticos sin credenciales. Una indisponibilidad no se presenta como
-lista vacía o permiso concedido. La matriz actual deniega las doce operaciones;
-autorización y visibilidad requieren acuerdo externo.
+lista vacía o permiso concedido. El runtime cotejado deniega las doce operaciones;
+la autorización y visibilidad adoptadas se definen en el documento enlazado.
 
 Trazabilidad de implementación: activación Problems
 [`a7cb072`](https://github.com/help-chair/help-chair/commit/a7cb072fc990cb2db55b6803442bdf52867715c2),
 con validador canónico del [PR381](https://github.com/help-chair/help-chair/pull/381).
-Ese validador seguía abierto al preparar la activación; el contrato no acredita
-su integración ni despliegue. La evidencia local del 29 de noviembre distingue
+Ese validador seguía abierto al preparar la activación; PR381 y la activación
+PR392 ya están integrados. Eso no acredita despliegue ni ejecución de la matriz.
+La evidencia local del 29 de noviembre distingue
 26 verificaciones críticas sobre develop de 8 en copia privada combinada con
 el blob canónico381, sin skips. Incluye 401/503 y rechazo403 sin mutar PostgreSQL
 en las doce operaciones. Aquí se reutiliza esa evidencia, sin repetir backend.

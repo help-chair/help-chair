@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, Input, Select } from '@/components/ui/form'
+import { ESCRITORIO, useMediaQuery } from '@/lib/useMediaQuery'
 import { NOMBRE_ROL } from './roles'
 import type { Departamento, EstadoUsuario, Rol, RolId, Usuario, UsuarioActual } from './types'
 
@@ -54,6 +55,7 @@ function fechaCorta(valor?: string | null): string {
 
 /** Vista de Gestión de Accesos dentro del Service Desk: usuarios, roles RBAC y bloqueos. */
 export function UsersPage({ usuario }: UsersPageProps) {
+  const esEscritorio = useMediaQuery(ESCRITORIO)
   const puedeAdministrar = usuario.permisos.includes('usuarios:administrar')
 
   const [usuarios, setUsuarios] = useState<Usuario[]>([])
@@ -73,6 +75,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
     departamento: '',
   })
   const [errorInvitacion, setErrorInvitacion] = useState('')
+  const [enlaceDirecto, setEnlaceDirecto] = useState<{ correo: string; url: string } | null>(null)
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -142,6 +145,9 @@ export function UsersPage({ usuario }: UsersPageProps) {
       const nuevo = await inviteUser(datosInvitacion)
       setUsuarios((actuales) => [...actuales, nuevo])
       setInvitacion({ nombre: '', correo: '', rol: 'usuario_final', departamento: '' })
+      setEnlaceDirecto(
+        nuevo.enlace_activacion ? { correo: nuevo.correo, url: nuevo.enlace_activacion } : null,
+      )
       setAviso(`Invitación enviada a ${correo}.`)
     } catch (e) {
       setErrorInvitacion(
@@ -165,12 +171,12 @@ export function UsersPage({ usuario }: UsersPageProps) {
               Gestión de Accesos (Access Management)
             </h3>
           </div>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">
+          <p className="mt-1 max-w-3xl text-sm text-slate-600">
             Práctica ITIL v4 de Seguridad de la Información: quién entra al Service Desk, con qué
             rol y con qué permisos. Cada cambio publica un evento de seguridad hacia Eventos.
           </p>
         </div>
-        <Badge variant="info">Equipo 2</Badge>
+        <Badge variant="info">RBAC · Multi-tenant</Badge>
       </div>
 
       {error && (
@@ -189,17 +195,28 @@ export function UsersPage({ usuario }: UsersPageProps) {
           {aviso}
         </p>
       )}
+      {enlaceDirecto && (
+        <div
+          role="status"
+          className="space-y-1.5 rounded-lg border border-indigo-200 bg-indigo-50 p-4 text-xs text-indigo-900"
+        >
+          <p className="font-semibold">
+            Enlace de activación directa para {enlaceDirecto.correo} (un solo uso):
+          </p>
+          <p className="break-all font-mono text-indigo-800">{enlaceDirecto.url}</p>
+        </div>
+      )}
 
       {/* Resumen de roles */}
       {roles.length > 0 && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           {roles.map((rol) => (
             <Card key={rol.id} className="p-5">
-              <p className="text-xs font-semibold uppercase text-slate-500">{rol.nombre}</p>
+              <p className="text-xs font-semibold uppercase text-slate-600">{rol.nombre}</p>
               <p className="mt-1 text-2xl font-bold text-slate-800">
                 {usuarios.filter((u) => u.rol === rol.id).length}
               </p>
-              {rol.descripcion && <p className="mt-2 text-xs text-slate-500">{rol.descripcion}</p>}
+              {rol.descripcion && <p className="mt-2 text-xs text-slate-600">{rol.descripcion}</p>}
             </Card>
           ))}
         </div>
@@ -214,7 +231,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
               Se crea la cuenta sin contraseña y se envía el enlace de activación por correo.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto_auto_auto] sm:items-end">
+          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto_auto_auto] xl:items-end">
             <Field label="Nombre" htmlFor="invitar-nombre">
               <Input
                 id="invitar-nombre"
@@ -322,17 +339,19 @@ export function UsersPage({ usuario }: UsersPageProps) {
         </CardHeader>
 
         {cargando ? (
-          <p className="p-8 text-center text-sm text-slate-500">Cargando usuarios…</p>
+          <p role="status" aria-live="polite" className="p-8 text-center text-sm text-slate-600">
+            Cargando usuarios…
+          </p>
         ) : usuarios.length === 0 ? (
           <div className="p-10 text-center">
-            <KeyRound size={24} aria-hidden="true" className="mx-auto mb-2 text-slate-300" />
-            <p className="text-sm text-slate-500">No hay usuarios que coincidan con la búsqueda.</p>
+            <KeyRound size={24} aria-hidden="true" className="mx-auto mb-2 text-slate-400" />
+            <p className="text-sm text-slate-600">No hay usuarios que coincidan con la búsqueda.</p>
           </div>
-        ) : (
+        ) : esEscritorio ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[780px] text-left text-sm">
               <caption className="sr-only">Usuarios, roles y estado de su cuenta</caption>
-              <thead className="border-b border-border bg-slate-50 text-xs uppercase text-slate-500">
+              <thead className="border-b border-border bg-slate-50 text-xs uppercase text-slate-600">
                 <tr>
                   <th scope="col" className="px-6 py-3 font-semibold">
                     Usuario
@@ -364,7 +383,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
                     <tr key={fila.id} className="transition-colors hover:bg-slate-50">
                       <td className="px-6 py-4">
                         <p className="font-medium text-slate-800">{fila.nombre}</p>
-                        <p className="text-xs text-slate-500">{fila.correo}</p>
+                        <p className="text-xs text-slate-600">{fila.correo}</p>
                       </td>
                       <td className="px-6 py-4 text-slate-600">
                         {puedeAdministrar && departamentos.length > 0 ? (
@@ -421,13 +440,13 @@ export function UsersPage({ usuario }: UsersPageProps) {
                       <td className="px-6 py-4">
                         <Badge variant={estado.variant}>{estado.label}</Badge>
                       </td>
-                      <td className="px-6 py-4 text-xs text-slate-500">
+                      <td className="px-6 py-4 text-xs text-slate-600">
                         {fechaCorta(fila.ultimo_acceso)}
                       </td>
                       {puedeAdministrar && (
                         <td className="px-6 py-4">
                           {esYo ? (
-                            <span className="text-xs text-slate-400">Tu cuenta</span>
+                            <span className="text-xs text-slate-600">Tu cuenta</span>
                           ) : fila.estado === 'bloqueado' ? (
                             <Button
                               variant="outline"
@@ -483,6 +502,138 @@ export function UsersPage({ usuario }: UsersPageProps) {
               </tbody>
             </table>
           </div>
+        ) : (
+          <ul
+            aria-label="Usuarios, roles y estado de su cuenta"
+            className="divide-y divide-slate-100 border-t border-border"
+          >
+            {usuarios.map((fila) => {
+              const estado = ESTADO_BADGE[fila.estado]
+              const esYo = fila.id === usuario.id
+              return (
+                <li key={fila.id} className="space-y-3 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900">{fila.nombre}</p>
+                      <p className="truncate text-xs text-slate-600">{fila.correo}</p>
+                    </div>
+                    <Badge variant={estado.variant}>{estado.label}</Badge>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      {puedeAdministrar && departamentos.length > 0 ? (
+                        <Select
+                          aria-label={`Departamento de ${fila.nombre}`}
+                          className="h-9 w-full"
+                          value={fila.departamento ?? ''}
+                          onChange={(event) => {
+                            const elegido = event.target.value
+                            void accion(
+                              () => updateUser(fila.id, { departamento: elegido || null }),
+                              (u) =>
+                                u.departamento
+                                  ? `${u.nombre} quedó en ${u.departamento}.`
+                                  : `${u.nombre} quedó sin departamento.`,
+                            )
+                          }}
+                        >
+                          <option value="">Sin asignar</option>
+                          {departamentos.map((departamento) => (
+                            <option key={departamento.id} value={departamento.nombre}>
+                              {departamento.nombre}
+                            </option>
+                          ))}
+                        </Select>
+                      ) : (
+                        <p className="text-xs text-slate-600">
+                          Departamento: {fila.departamento ?? '—'}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      {puedeAdministrar && !esYo ? (
+                        <Select
+                          aria-label={`Rol de ${fila.nombre}`}
+                          className="h-9 w-full"
+                          value={fila.rol}
+                          onChange={(event) => {
+                            const rol = event.target.value as RolId
+                            void accion(
+                              () => updateUser(fila.id, { rol }),
+                              (u) => `${u.nombre} ahora es ${nombreRol(u.rol)}.`,
+                            )
+                          }}
+                        >
+                          {roles.map((rol) => (
+                            <option key={rol.id} value={rol.id}>
+                              {rol.nombre}
+                            </option>
+                          ))}
+                        </Select>
+                      ) : (
+                        <Badge variant="default">{nombreRol(fila.rol)}</Badge>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-xs text-slate-600">
+                      Último acceso: {fechaCorta(fila.ultimo_acceso)}
+                    </span>
+                    {puedeAdministrar &&
+                      (esYo ? (
+                        <span className="text-xs text-slate-600">Tu cuenta</span>
+                      ) : fila.estado === 'bloqueado' ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            void accion(
+                              () => unlockUser(fila.id),
+                              (u) => `Cuenta de ${u.nombre} reactivada.`,
+                            )
+                          }
+                        >
+                          <Unlock size={16} aria-hidden="true" />
+                          Desbloquear
+                        </Button>
+                      ) : fila.estado === 'suspendido' ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            void accion(
+                              () => updateUser(fila.id, { estado: 'activo' }),
+                              (u) => `Cuenta de ${u.nombre} reactivada.`,
+                            )
+                          }
+                        >
+                          <UserCheck size={16} aria-hidden="true" />
+                          Reactivar
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            void accion(
+                              () => updateUser(fila.id, { estado: 'suspendido' }),
+                              (u) => `Cuenta de ${u.nombre} suspendida.`,
+                            )
+                          }
+                        >
+                          {fila.estado === 'invitado' ? (
+                            <UserX size={16} aria-hidden="true" />
+                          ) : (
+                            <Lock size={16} aria-hidden="true" />
+                          )}
+                          Suspender
+                        </Button>
+                      ))}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
         )}
       </Card>
     </div>

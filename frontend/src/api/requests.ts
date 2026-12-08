@@ -47,6 +47,7 @@ export interface ServiceRequestCreateInput {
   descripcion: string
   solicitante_id: string
   aprobador_id?: string
+  evento_id?: string
 }
 
 export interface ServiceRequestPatchInput {
@@ -130,4 +131,33 @@ export function enviarEncuestaPeticion(
 export function listarServicios(incluirInactivos = false): Promise<CatalogItemContrato[]> {
   const qs = incluirInactivos ? '?incluir_inactivos=true' : ''
   return apiGet<CatalogItemContrato[]>(`/api/requests/v1/servicios/${qs}`)
+}
+
+/** POST /api/requests/v1/peticiones/{id}/asignar/ — asigna responsable a la petición. */
+export function asignarPeticion(
+  id: string,
+  asignado_a_id: string,
+): Promise<ServiceRequestContrato> {
+  return apiPost<ServiceRequestContrato>(`/api/requests/v1/peticiones/${id}/asignar/`, {
+    asignado_a_id,
+  })
+}
+
+/** POST /api/requests/v1/peticiones/{id}/aprobar/ — aprueba una solicitud pendiente. */
+export function aprobarPeticion(id: string, aprobador_id: string): Promise<ServiceRequestContrato> {
+  return apiPost<ServiceRequestContrato>(`/api/requests/v1/peticiones/${id}/aprobar/`, {
+    aprobador_id,
+  })
+}
+
+/** POST /api/requests/v1/peticiones/{id}/rechazar/ — rechaza una solicitud pendiente con motivo. */
+export function rechazarPeticion(
+  id: string,
+  aprobador_id: string,
+  motivo_rechazo: string,
+): Promise<ServiceRequestContrato> {
+  return apiPost<ServiceRequestContrato>(`/api/requests/v1/peticiones/${id}/rechazar/`, {
+    aprobador_id,
+    motivo_rechazo,
+  })
 }

@@ -238,4 +238,164 @@ describe('EventsPage', () => {
 
     delete (window as { matchMedia?: unknown }).matchMedia
   })
+
+  it('permite triage, transición de estado, historial y respuesta KB en el modal cuando tiene permiso', async () => {
+    const detalleConKb = {
+      ...DETALLE_1,
+      reporter_ref: 'usuario-01',
+      kb_response: {
+        status: 'AWAITING_FEEDBACK',
+        responded_at: '2026-11-28T18:11:00Z',
+        solution: {
+          article_ref: 'kb-art-1',
+          title: 'Reiniciar gateway de pagos',
+          content: '1. Verifica conectividad.\n2. Reinicia el servicio.',
+          author_ref: 'autor-01',
+        },
+        survey: {
+          question: '¿Te sirvió esta solución?',
+          expires_at: '2026-11-30T18:11:00Z',
+          answered_at: null,
+          resolved: null,
+        },
+        usage_registered: true,
+      },
+    }
+
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url.endsWith(`/events/${EVENTO_1.id}`) && method === 'GET') {
+        return Promise.resolve(json(detalleConKb))
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}`) && method === 'PATCH') {
+        return Promise.resolve(json({ ...detalleConKb, assigned_to_ref: 'agente-n2-99' }))
+      }
+      if (url.includes(`/events/${EVENTO_1.id}/history`)) {
+        return Promise.resolve(
+          json({
+            count: 1,
+            next: null,
+            previous: null,
+            results: [
+              {
+                id: 1,
+                changed_at: '2026-11-28T18:12:00Z',
+                change_type: 'STATE_CHANGE',
+                actor_type: 'USER',
+                actor_ref: 'agente-n2-01',
+                from_state: 'NEW',
+                to_state: 'ASSIGNED',
+                description: 'Asignado en triage inicial',
+              },
+            ],
+          }),
+        )
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}/transitions`) && method === 'GET') {
+        return Promise.resolve(json({ state: 'ASSIGNED', allowed: ['IN_PROGRESS', 'CLOSED'] }))
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}/transitions`) && method === 'POST') {
+        return Promise.resolve(json({ ...detalleConKb, state: 'IN_PROGRESS' }))
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}/kb-survey`) && method === 'POST') {
+        return Promise.resolve(
+          json({
+            ...detalleConKb,
+            state: 'CLOSED',
+            closure_code: 'KB_RESOLVED',
+            kb_response: { ...detalleConKb.kb_response, status: 'RESOLVED' },
+          }),
+        )
+      }
+      return Promise.resolve(json({ count: 1, next: null, previous: null, results: [EVENTO_1] }))
+    })
+
+    render(<EventsPage puedeGestionar usuarioId="usuario-01" />)
+    await screen.findByText('Timeout en Gateway de Pagos')
+
+    fireEvent.click(screen.getByRole('button', { name: `Ver detalle de ${EVENTO_1.title}` }))
+
+    await screen.findByText('Reiniciar gateway de pagos')
+    await screen.findByText('Asignado en triage inicial')
+
+    // Triage (PATCH /events/{id})
+    fireEvent.change(screen.getByLabelText('Responsable (ID / sub)'), {
+      target: { value: 'agente-n2-99' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar triage' }))
+    await screen.findByText('Cambios de triage guardados correctamente.')
+
+    // Transición (POST /events/{id}/transitions)
+    fireEvent.change(screen.getByLabelText('Motivo de transición'), {
+      target: { value: 'Iniciando atención' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar transición' }))
+    await screen.findByText('Estado actualizado a En proceso.')
+
+    // Encuesta KB (POST /events/{id}/kb-survey)
+    fireEvent.click(screen.getByRole('button', { name: 'Me sirvió' }))
+    await screen.findByText('Gracias por confirmar. El evento se cerró como resuelto por la KB.')
+
+    const patchCall = spy.mock.calls.find(
+      ([u, i]) => String(u).endsWith(`/events/${EVENTO_1.id}`) && i?.method === 'PATCH',
+    )
+    expect(patchCall).toBeDefined()
+  })
+
+  it('escala un evento hacia Incidencias vinculando source_event_id y navega al ticket', async () => {
+    const onOpenIncident = vi.fn()
+    let cuerpoIncidente: Record<string, unknown> | null = null
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url === '/api/incidents/v1/incidents/' && method === 'POST') {
+        cuerpoIncidente = JSON.parse(String(init?.body)) as Record<string, unknown>
+        return json({
+          id: 77,
+          code: 'INC-000077',
+          title: DETALLE_1.title,
+          description: DETALLE_1.message,
+          impact: 'alto',
+          urgency: 'alta',
+          priority: 'P1',
+          status: 'nuevo',
+          reported_by: 'usuario-01',
+          source_event_id: EVENTO_1.id,
+          created_at: '2026-11-28T18:15:00Z',
+          updated_at: '2026-11-28T18:15:00Z',
+        })
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}`) && method === 'GET') {
+        return json(DETALLE_1)
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}`) && method === 'PATCH') {
+        return json(DETALLE_1)
+      }
+      if (url.includes(`/events/${EVENTO_1.id}/history`)) {
+        return json({ count: 0, next: null, previous: null, results: [] })
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}/transitions`) && method === 'GET') {
+        return json({ state: 'NEW', allowed: ['ASSIGNED'] })
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}/transitions`) && method === 'POST') {
+        return json({ ...DETALLE_1, state: 'ASSIGNED' })
+      }
+      return json({ count: 1, next: null, previous: null, results: [EVENTO_1] })
+    })
+
+    render(<EventsPage puedeGestionar usuarioId="usuario-01" onOpenIncident={onOpenIncident} />)
+    await screen.findByText('Timeout en Gateway de Pagos')
+    fireEvent.click(screen.getByRole('button', { name: `Ver detalle de ${EVENTO_1.title}` }))
+
+    fireEvent.click(await screen.findByRole('button', { name: /escalar a incidencia/i }))
+    expect(
+      await screen.findByText(/evento escalado como incidencia INC-000077/i),
+    ).toBeInTheDocument()
+    expect(cuerpoIncidente).toMatchObject({ source_event_id: EVENTO_1.id })
+
+    fireEvent.click(screen.getByRole('button', { name: /abrir INC-000077/i }))
+    expect(onOpenIncident).toHaveBeenCalledWith('INC-000077')
+  })
 })

@@ -4,7 +4,7 @@ import { CheckCircle2, Circle, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { activateAccount } from '@/api/access'
 import { ApiError, mensajeDeError } from '@/api/client'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Field, Input } from '@/components/ui/form'
 import { clearQuery, navigate, queryParam } from '@/lib/routing'
 import { cn } from '@/lib/utils'
@@ -16,12 +16,14 @@ export const MAX_LENGTH = 128
 export const LOGIN_REDIRECT_SECONDS = 5
 
 /**
- * /activar?token=… en el subdominio de la empresa: el administrador (o un usuario invitado)
+ * /activar#token=… en el subdominio de la empresa: el administrador (o un usuario invitado)
  * define su contraseña (`POST /api/access/v1/activate`). El token es de un solo uso: se lee una
  * vez y se quita de la URL para que no quede en el historial.
  */
 export default function ActivatePage() {
-  const [token] = useState(() => queryParam('token'))
+  const [token] = useState(
+    () => new URLSearchParams(window.location.hash.slice(1)).get('token') ?? queryParam('token'),
+  )
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [ver, setVer] = useState(false)
@@ -82,12 +84,10 @@ export default function ActivatePage() {
     <main className="mx-auto max-w-md px-4 py-16">
       <Card>
         <CardHeader>
-          <CardTitle>
-            <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900">
-              <KeyRound size={20} aria-hidden="true" className="text-primary" />
-              Activa tu cuenta
-            </h1>
-          </CardTitle>
+          <h1 className="flex items-center gap-2 text-xl font-bold leading-none tracking-tight text-slate-900">
+            <KeyRound size={20} aria-hidden="true" className="text-primary" />
+            Activa tu cuenta
+          </h1>
           <CardDescription>
             Define tu contraseña para entrar al help desk de{' '}
             <strong className="text-slate-700">{window.location.host}</strong>.
@@ -130,7 +130,7 @@ export default function ActivatePage() {
                     type="button"
                     aria-label={ver ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                     onClick={() => setVer((v) => !v)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-500 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-600 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {ver ? (
                       <EyeOff size={16} aria-hidden="true" />
@@ -181,7 +181,7 @@ export default function ActivatePage() {
 function Regla({ cumple, children }: { cumple: boolean; children: ReactNode }) {
   const Icono = cumple ? CheckCircle2 : Circle
   return (
-    <li className={cn('flex items-center gap-1.5', cumple ? 'text-emerald-700' : 'text-slate-500')}>
+    <li className={cn('flex items-center gap-1.5', cumple ? 'text-emerald-700' : 'text-slate-600')}>
       <Icono size={14} aria-hidden="true" />
       {children}
       <span className="sr-only">{cumple ? ' (cumplido)' : ' (pendiente)'}</span>

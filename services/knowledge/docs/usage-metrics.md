@@ -1,19 +1,11 @@
-# Métricas de uso y valoración — parte A de #266
+# Métricas de uso y valoración — #266
 
-**Estado:** solo cálculo. `articles/metrics.py` agrega usos (#263) y valoraciones (#264),
-pero **no hay rutas ni vistas**, no cambia `contracts/knowledge/openapi.yaml` (v1.0.0) y
-no agrega ninguna operación a `OPERATION_PERMISSIONS` ni a `ARTICLE_SCOPES`.
-
-## Bloqueos para exponerlas
-
-1. **Contrato.** v1.0.0 está congelado y no tiene rutas de métricas. Agregarlas es un
-   cambio aditivo (rutas y esquemas nuevos, sin tocar operaciones existentes), pero
-   requiere publicar una **v1.1.0** con revisión de consumidores.
-2. **Matriz de permisos (#255).** La operación `articles.metrics` no existe en la matriz:
-   `metric_articles()` no devuelve ningún artículo y las métricas salen en cero. Abrirla
-   requiere que Accesos y KB acuerden un permiso; el enum de Accesos no tiene uno de
-   métricas y el contrato pide no inventar scopes. Las pruebas usan asociaciones
-   explícitas solo de ensayo, como el resto de KB.
+**Estado:** parte A (cálculo, `articles/metrics.py`) y parte B (HTTP,
+`articles/metrics_api.py`). Las dos rutas están en el contrato **v1.1.0**, aditivo sobre
+v1.0.0 y pendiente de revisión de consumidores. La operación `articles.metrics` está en
+la matriz de [authorization.md](../../../contracts/knowledge/authorization.md): **N2 y
+admin** con `tickets:ver` + `tickets:atender` de la empresa del stack. Reutiliza scopes
+existentes de Accesos; no crea uno de métricas. No acredita despliegue.
 
 ## Fuente de datos e idempotencia
 
@@ -61,7 +53,7 @@ no agrega ninguna operación a `OPERATION_PERMISSIONS` ni a `ARTICLE_SCOPES`.
   No se ofrecen personas únicas, desglose por actor ni series por artículo y día, que
   facilitarían reidentificar a alguien.
 
-## API propuesta para la parte B (no implementada)
+## API (parte B)
 
 | Ruta | Parámetros | Respuesta |
 |---|---|---|
@@ -96,15 +88,15 @@ es parcial e inconsistente. El costo dominante es el seq scan de `articles_artic
 en el join, no el filtro por fecha. Si el volumen real se acerca a estas cifras, conviene
 revisar primero esa consulta en la parte B.
 
-## Pendiente para la parte B
+**Pruebas HTTP** (`tests/test_metrics_http.py`, JWT RS256 con clave efímera y PostgreSQL):
+totales y serie con día vacío, orden y paginación, ausencia de identidades, admin y N2,
+403 para usuario final, N1 o scopes incompletos, 401 sin token o de otra empresa, 400 por
+parámetros desconocidos, repetidos o rango inválido, 404 de página y 405 en POST. El
+contrato se comprueba con `tests/test_contract.py` (schemathesis) y los esquemas
+`MetricasResumen`/`PaginaMetricasArticulos`.
 
-1. Propuesta de contrato **v1.1.0** (tag `metricas`, las dos rutas con
-   `x-implementation-status: implementada-acceso-denegado-sin-matriz`, parámetros
-   `Desde`/`Hasta`, esquemas, ejemplos sintéticos con días vacíos y `porcentaje_util: null`,
-   respuestas 400/401/403/404/503) con revisión de los consumidores.
-2. Vistas y rutas con `articles.metrics` cerrada (`None`) y pruebas de runtime contra el
-   contrato.
-3. Matriz de permisos de `articles.metrics` acordada con Accesos (#255).
-4. Medición con volumen real antes de decidir índices o reescribir el join.
+## Pendiente
 
-Referencia #266; no completa esa issue.
+1. Revisión de consumidores del contrato v1.1.0 y de la fila `articles.metrics`.
+2. Medición con volumen real antes de decidir índices o reescribir el join.
+3. Un panel de Frontend queda fuera de esta entrega (lo indica #266).

@@ -3,10 +3,13 @@
 // categorías ni campos adicionales. Si el servicio no responde, la pantalla muestra el error.
 
 import {
+  aprobarPeticion,
+  asignarPeticion,
   cambiarEstadoPeticion,
   crearPeticion,
   enviarEncuestaPeticion,
   listarPeticiones,
+  rechazarPeticion,
   type FiltrosPeticiones,
   type ServiceRequestContrato,
   type ServiceRequestCreateInput,
@@ -148,4 +151,47 @@ export async function cancelarPeticion(
   motivo: string,
 ): Promise<ServiceRequestContrato> {
   return cambiarEstadoPeticion(id, { estado: 'cancelado', motivo_cancelacion: motivo })
+}
+
+/** POST /api/requests/v1/peticiones/{id}/aprobar/ — aprueba una petición pendiente en cola. */
+export async function aprobarEnCola(
+  id: string,
+  aprobadorId: string,
+  catalogo: CatalogService[],
+): Promise<ServiceRequest> {
+  const actualizada = await aprobarPeticion(id, aprobadorId)
+  return peticionContratoAUI(actualizada, catalogo)
+}
+
+/** POST /api/requests/v1/peticiones/{id}/rechazar/ — rechaza una petición pendiente con motivo. */
+export async function rechazarEnCola(
+  id: string,
+  aprobadorId: string,
+  motivo: string,
+  catalogo: CatalogService[],
+): Promise<ServiceRequest> {
+  const actualizada = await rechazarPeticion(id, aprobadorId, motivo)
+  return peticionContratoAUI(actualizada, catalogo)
+}
+
+/**
+ * Avanza una petición desde la Cola de atención:
+ * - Si pasa a `en_proceso` y estaba en `nuevo`/`reabierto`, primero la asigna al agente si tiene ID.
+ * - Si pasa a `resuelto`, actualiza el estado para habilitar la encuesta del solicitante.
+ */
+export async function avanzarEstadoEnCola(
+  request: ServiceRequest,
+  siguienteEstado: 'en_proceso' | 'resuelto',
+  agenteId: string,
+  catalogo: CatalogService[],
+): Promise<ServiceRequest> {
+  if (
+    siguienteEstado === 'en_proceso' &&
+    agenteId &&
+    (request.status === 'nuevo' || request.status === 'reabierto')
+  ) {
+    await asignarPeticion(request.id, agenteId)
+  }
+  const actualizada = await cambiarEstadoPeticion(request.id, { estado: siguienteEstado })
+  return peticionContratoAUI(actualizada, catalogo)
 }

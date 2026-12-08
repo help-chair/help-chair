@@ -9,7 +9,10 @@ mailpit:
 ingress:
   enabled: true
   className: traefik
+  tls: {enabled: true, clusterIssuer: hc-selfsigned}
 networkPolicy:
   enabled: true
 quota:
   enabled: true
+backups:
+  enabled: false

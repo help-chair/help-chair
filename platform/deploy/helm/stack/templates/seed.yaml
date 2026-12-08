@@ -9,6 +9,7 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: seed-{{ $name }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" (dict "root" $ "name" (printf "seed-%s" $name) "component" "seed") | nindent 4 }}
   annotations:

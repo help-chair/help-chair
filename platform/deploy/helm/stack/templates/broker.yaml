@@ -11,6 +11,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: broker-data
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" $ctx | nindent 4 }}
 spec:
@@ -27,6 +28,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: broker
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" $ctx | nindent 4 }}
 spec:
@@ -106,6 +108,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: broker
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" $ctx | nindent 4 }}
 spec:

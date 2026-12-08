@@ -1,4 +1,4 @@
-Stack de la empresa "{{ .Values.global.tenantId }}" instalado en el namespace {{ .Release.Namespace }}.
+Stack de la empresa "{{ include "stack.tenantId" . }}" instalado en el namespace {{ .Release.Namespace }}.
 
 Estado:
   kubectl -n {{ .Release.Namespace }} get pods,svc,pvc
@@ -12,7 +12,7 @@ Servicios:
 {{- end }}
 {{- end }}
 {{ if .Values.ingress.enabled }}
-URL: {{ if .Values.ingress.tls.enabled }}https{{ else }}http{{ end }}://{{ default (printf "%s.%s" .Values.global.tenantId .Values.global.baseDomain) .Values.ingress.host }}
+URL: {{ if .Values.ingress.tls.enabled }}https{{ else }}http{{ end }}://{{ include "stack.host" . }}
 {{- end }}
 {{ if not .Values.secrets.create }}
 OJO: secrets.create=false. Cada servicio necesita el Secret "<servicio>-secret" con SECRET_KEY y

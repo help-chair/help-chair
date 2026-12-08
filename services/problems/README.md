@@ -288,6 +288,10 @@ El presupuesto de parada del motor debe superar graceful-timeout; verificar
 SIGTERM, ausencia de SIGKILL/OOM y persistencia al reiniciar conservando el volumen.
 No usar down -v, flush o borrado de recursos ajenos para demostrar persistencia.
 
+El [runbook de operación](docs/operation-runbook.md) (#269) reúne el procedimiento en el
+clúster: entorno, migraciones, probes, SIGTERM, cambio de imagen con vuelta atrás,
+recurrencia programada, recursos de #94 y la evidencia del ensayo.
+
 ### Contrato y límites de evidencia
 
 El [contrato en develop](https://github.com/help-chair/help-chair/blob/develop/contracts/problems/openapi.yaml)
@@ -417,6 +421,10 @@ contains method/status/duration without URL/query/headers/body or exception text
 Make/migrate/seed console output is operational. Verify SIGTERM with sufficient
 engine stop time, no SIGKILL/OOM, and persistence across API/DB restart without
 down -v, flush or deleting unrelated resources.
+
+The [operations runbook](docs/operation-runbook.md) (#269) covers cluster operation:
+environment, migrations, probes, SIGTERM, image change and rollback, scheduled
+recurrence, #94 resources and the rehearsal evidence.
 
 The [develop contract](https://github.com/help-chair/help-chair/blob/develop/contracts/problems/openapi.yaml)
 from #39/PR182 was updated by [merged PR223](https://github.com/help-chair/help-chair/pull/223):

@@ -242,6 +242,10 @@ DSN completos para diagnosticar errores. SIGTERM permite terminar peticiones;
 reservar al motor un tiempo superior al graceful-timeout. Tras reiniciar API/BD
 conservar el volumen y verificar IDs/recuentos; no usar `down -v` o flush.
 
+El [runbook de operación](docs/operation-runbook.md) (#269) reúne el procedimiento en el
+clúster: entorno, migraciones, probes, SIGTERM, cambio de imagen con vuelta atrás,
+recursos de #94 y la evidencia del ensayo.
+
 El esquema del PR #228 y el contrato del PR #230 ya están integrados en develop. Build/ejecución local no acreditan
 publicación de imagen, despliegue, pipeline o revisión de consumidores.
 Seguir [CONTRIBUTING](../../CONTRIBUTING.md) y CODEOWNERS para la entrega.
@@ -406,6 +410,10 @@ seed output is operational console output. Never dump environments or DSNs for
 diagnosis. SIGTERM permits in-flight work to finish; allow more time in the engine
 than graceful-timeout. Verify IDs/counts after restart while retaining the volume;
 do not use `down -v` or flush.
+
+The [operations runbook](docs/operation-runbook.md) (#269) covers cluster operation:
+environment, migrations, probes, SIGTERM, image change and rollback, #94 resources
+and the rehearsal evidence.
 
 The schema from PR #228 and contract from PR #230 are integrated in develop. Local build/run does not prove image publication,
 deployment, pipeline execution or consumer approval. Follow

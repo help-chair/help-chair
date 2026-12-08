@@ -100,8 +100,8 @@ paths:
               incompleto: { value: {} }
               contenido:
                 value:
-                  titulo: Ejemplo de consulta para la empresa
-                  contenido: Datos sintéticos para revisar el contrato.
+                  titulo: No tengo Wi-Fi o la conexión se corta
+                  contenido: "Pasos para recuperar la conexión Wi-Fi en la oficina."
                   categoria: red
                   visibilidad: empresa
       responses:
@@ -877,26 +877,26 @@ components:
           example: { codigo: servicio_no_disponible, detalle: Servicio temporalmente no disponible. }
   examples:
     Borrador:
-      summary: Fixture sintética canónica del PR #228; borrador incompleto.
+      summary: Borrador en revisión de la fixture kb_demo.json; datos sintéticos.
       value:
         id: 10900000-0000-4000-8000-000000000001
-        titulo: ''
-        contenido: ''
-        categoria: null
+        titulo: Configurar la firma de correo institucional
+        contenido: "Guía en revisión para poner la firma de correo con el formato de la empresa.\n\n1. Abre tu correo en la computadora y entra a Configuración > Firmas.\n2. Crea una firma nueva con tu nombre, puesto, área y extensión.\n3. Usa la fuente y el tamaño que indica Comunicación Interna.\n4. Pendiente: agregar la plantilla aprobada por Comunicación Interna antes de publicar."
+        categoria: correo
         estado: borrador
         visibilidad: soporte
-        autor_id: null
+        autor_id: 00000000-0000-4000-8000-000000000109
         creado_en: '2026-11-21T12:00:00Z'
         actualizado_en: '2026-11-21T13:00:00Z'
         publicado_en: null
         archivado_en: null
     PublicadoEmpresa:
-      summary: Fixture sintética; no instrucciones operativas ni identidad real.
+      summary: Artículo de la fixture kb_demo.json; autor sintético, sin identidad real.
       value:
         id: 10900000-0000-4000-8000-000000000002
-        titulo: Ejemplo de consulta para la empresa
-        contenido: "# Datos ficticios\n\nEjemplo para verificar el esquema; no son instrucciones operativas."
-        categoria: red
+        titulo: Los correos no salen y aparece un aviso de certificado
+        contenido: "Si al enviar un correo aparece un aviso de certificado o de conexión segura y el mensaje se queda en la bandeja de salida, es una falla conocida del servidor de correo.\n\n1. No aceptes ni instales el certificado que te pide el aviso.\n2. Deja el mensaje en la bandeja de salida: se enviará solo cuando el servicio se restablezca.\n3. Si el correo es urgente, envíalo desde el correo web.\n4. Revisa los avisos del Service Desk para saber cuándo queda resuelto."
+        categoria: correo
         estado: publicado
         visibilidad: empresa
         autor_id: 00000000-0000-4000-8000-000000000109
@@ -905,11 +905,11 @@ components:
         publicado_en: '2026-11-21T12:30:00Z'
         archivado_en: null
     PublicadoSoporte:
-      summary: Fixture sintética; requiere contexto de soporte autorizado.
+      summary: Artículo de la fixture kb_demo.json; requiere contexto de soporte autorizado.
       value:
         id: 10900000-0000-4000-8000-000000000003
-        titulo: Ejemplo reservado a soporte
-        contenido: Datos ficticios para demostrar audiencia separada del estado.
+        titulo: Reinstalar la app de videollamadas cuando no abre
+        contenido: "Procedimiento para soporte cuando la app de videollamadas (Teams, Zoom u otra) no abre o se cierra al iniciar y reiniciar el equipo no lo resolvió.\n\n1. Confirma con el usuario que ya cerró sesión y reinició el equipo.\n2. Conéctate al equipo con la herramienta de asistencia remota, con permiso del usuario.\n3. Desinstala la app desde Configuración > Aplicaciones y borra su carpeta de caché.\n4. Instala la versión aprobada desde el portal de software de la empresa.\n5. Pide al usuario que inicie sesión y haga una llamada de prueba antes de cerrar la incidencia."
         categoria: software
         estado: publicado
         visibilidad: soporte
@@ -919,11 +919,11 @@ components:
         publicado_en: '2026-11-21T12:30:00Z'
         archivado_en: null
     Archivado:
-      summary: Fixture sintética; conserva referencia y última publicación.
+      summary: Artículo de la fixture kb_demo.json; conserva referencia y última publicación.
       value:
         id: 10900000-0000-4000-8000-000000000004
-        titulo: Ejemplo archivado
-        contenido: Contenido ficticio conservado para mantener su referencia.
+        titulo: Instalar el cliente VPN anterior
+        contenido: "Archivado: este cliente VPN ya no se usa. Para conectarse ahora, consulta «Conectarte a la VPN desde casa».\n\n1. Descargar el instalador del cliente anterior desde la carpeta compartida de soporte.\n2. Instalarlo con permisos de administrador.\n3. Importar el perfil de conexión de la oficina."
         categoria: software
         estado: archivado
         visibilidad: soporte
@@ -967,9 +967,9 @@ components:
         previous: null
         results:
           - id: 10900000-0000-4000-8000-000000000002
-            titulo: Ejemplo de consulta para la empresa
-            contenido: "# Datos ficticios\n\nEjemplo para verificar el esquema; no son instrucciones operativas."
-            categoria: red
+            titulo: Los correos no salen y aparece un aviso de certificado
+            contenido: "Si al enviar un correo aparece un aviso de certificado o de conexión segura y el mensaje se queda en la bandeja de salida, es una falla conocida del servidor de correo.\n\n1. No aceptes ni instales el certificado que te pide el aviso.\n2. Deja el mensaje en la bandeja de salida: se enviará solo cuando el servicio se restablezca.\n3. Si el correo es urgente, envíalo desde el correo web.\n4. Revisa los avisos del Service Desk para saber cuándo queda resuelto."
+            categoria: correo
             estado: publicado
             visibilidad: empresa
             autor_id: 00000000-0000-4000-8000-000000000109
@@ -995,7 +995,7 @@ components:
         previous: null
         results:
           - articulo_id: 10900000-0000-4000-8000-000000000002
-            titulo: Ejemplo de consulta para la empresa
+            titulo: Los correos no salen y aparece un aviso de certificado
             estado: publicado
             usos: 3
             valoraciones: 2
@@ -1012,9 +1012,9 @@ components:
         previous: null
         results:
           - id: 10900000-0000-4000-8000-000000000002
-            titulo: Ejemplo de consulta para la empresa
-            contenido: "# Datos ficticios\n\nEjemplo para verificar el esquema; no son instrucciones operativas."
-            categoria: red
+            titulo: Los correos no salen y aparece un aviso de certificado
+            contenido: "Si al enviar un correo aparece un aviso de certificado o de conexión segura y el mensaje se queda en la bandeja de salida, es una falla conocida del servidor de correo.\n\n1. No aceptes ni instales el certificado que te pide el aviso.\n2. Deja el mensaje en la bandeja de salida: se enviará solo cuando el servicio se restablezca.\n3. Si el correo es urgente, envíalo desde el correo web.\n4. Revisa los avisos del Service Desk para saber cuándo queda resuelto."
+            categoria: correo
             estado: publicado
             visibilidad: empresa
             autor_id: 00000000-0000-4000-8000-000000000109

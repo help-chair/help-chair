@@ -152,7 +152,7 @@ de su API ni a aceptación de cada decisión por todos los consumidores.
 | published_at nullable y obligatorio si publicado | ArticuloPublicado lo exige no null; otros estados conservan posibilidad de null o última publicación | No inventa publicación histórica de un borrador o archivado |
 | archived_at exactamente cuando archivado | No null en ArticuloArchivado; null en Borrador/Publicado | La unicidad de estado y los CHECK se prueban también en PostgreSQL |
 | Publicación completa y fechas coherentes | Variante Publicado restringe campos; descripción conserva reglas de fechas | Categoría activa se valida en full_clean/admin; no hay CHECK entre tablas ni servicio de transición implementado |
-| Datos canónicos | Cuatro ejemplos de lectura reproducen kb_demo.json de 4f8573d | Son datos sintéticos de dominio; Creado/Editado son proyecciones previstas de API |
+| Datos canónicos | Cuatro ejemplos de lectura reproducen los UUID 0001–0004 de kb_demo.json | Son datos sintéticos de dominio; Creado/Editado son proyecciones previstas de API |
 
 Problemas conserva el vínculo autoritativo articulo_kb_id de texto hasta 64
 caracteres, compatible con el UUID canónico de KB. Varios errores pueden apuntar
@@ -170,8 +170,10 @@ no convertir este contraste en un acuerdo aprobado.
 ## Datos de ejemplo y verificación
 
 `articles/fixtures/kb_demo.json` es la fuente canónica sintética para #111:
-dos categorías y cuatro artículos (borrador, publicado empresa, publicado soporte,
-archivado), con UUID fijos y un autor ficticio explícito. No crea usuarios ni
+seis categorías y trece artículos con UUID fijos y un autor ficticio explícito.
+Los UUID 0001–0004 cubren borrador, publicado empresa, publicado soporte y
+archivado, y son los ejemplos de lectura del contrato. El resto son guías
+publicadas: primera línea de resumen y luego pasos numerados. No crea usuarios ni
 contraseñas. Recargar sobrescribe esos mismos ejemplos; usar solo en una BD de
 ensayo, no para reemplazar datos reales. `make seed CONFIRM_DEMO=1` reutiliza esta
 fixture con advertencia de recarga; sin opt-in no carga datos.

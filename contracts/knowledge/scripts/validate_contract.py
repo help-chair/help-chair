@@ -3,7 +3,6 @@
 import argparse
 import copy
 import json
-import subprocess
 from pathlib import Path
 
 import yaml
@@ -239,37 +238,46 @@ def negative_cases(document):
     return len(cases) + 2
 
 
+# Ejemplos de lectura que reproducen la fixture del seed, por UUID canónico.
+FIXTURE_EXAMPLES = {
+    "10900000-0000-4000-8000-000000000001": "Borrador",
+    "10900000-0000-4000-8000-000000000002": "PublicadoEmpresa",
+    "10900000-0000-4000-8000-000000000003": "PublicadoSoporte",
+    "10900000-0000-4000-8000-000000000004": "Archivado",
+}
+# Campos del modelo (inglés, desde #290) y su nombre en el contrato.
+FIXTURE_FIELDS = {
+    "title": "titulo",
+    "content": "contenido",
+    "category": "categoria",
+    "status": "estado",
+    "visibility": "visibilidad",
+    "author_id": "autor_id",
+    "created_at": "creado_en",
+    "updated_at": "actualizado_en",
+    "published_at": "publicado_en",
+    "archived_at": "archivado_en",
+}
+
+
 def compare_fixture(document, repo):
-    # git show is read-only and pins the source independently of the active checkout.
-    result = subprocess.run(
-        [
-            "git",
-            "--no-optional-locks",
-            "-C",
-            str(repo),
-            "show",
-            f"{MODEL_COMMIT}:services/knowledge/articles/fixtures/kb_demo.json",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    rows = json.loads(result.stdout)
-    names = {"borrador": "Borrador", "archivado": "Archivado"}
+    # Lectura de la fixture vigente del checkout: el commit fijado antes ya no existe en el
+    # historial tras los squash merges. Solo se comparan los cuatro artículos canónicos.
+    fixture = repo / "services/knowledge/articles/fixtures/kb_demo.json"
+    rows = json.loads(fixture.read_text(encoding="utf-8"))
     checked = 0
     for row in rows:
-        if row["model"] != "articles.articulo":
+        name = FIXTURE_EXAMPLES.get(row["pk"])
+        if row["model"] != "articles.article" or name is None:
             continue
         fields = row["fields"]
-        name = names.get(
-            fields["estado"], "Publicado" + fields["visibilidad"].capitalize()
-        )
-        expected = {"id": row["pk"], **fields}
+        expected = {"id": row["pk"]}
+        expected.update({FIXTURE_FIELDS[key]: value for key, value in fields.items()})
         actual = document["components"]["examples"][name]["value"]
         require(actual == expected, "Canonical fixture example drifted")
         require(len(actual["id"]) <= 64, "Problems external reference too short")
         checked += 1
-    require(checked == 4, "Canonical article examples are missing")
+    require(checked == len(FIXTURE_EXAMPLES), "Canonical article examples are missing")
     return checked
 
 
@@ -281,7 +289,7 @@ def main():
         default=Path(__file__).resolve().parents[1] / "openapi.yaml",
     )
     parser.add_argument(
-        "--repo", type=Path, help="Optional checkout for read-only pinned fixture check"
+        "--repo", type=Path, help="Optional checkout for the read-only fixture check"
     )
     args = parser.parse_args()
     document = yaml.load(args.spec.read_text(encoding="utf-8"), Loader=UniqueLoader)
@@ -290,7 +298,7 @@ def main():
     fixtures = compare_fixture(document, args.repo) if args.repo else 0
     print(
         f"PASS OpenAPI 3.0.3; operations={operations}; examples={count}; "
-        f"negative_cases={negatives}; pinned_fixture_articles={fixtures}"
+        f"negative_cases={negatives}; fixture_articles={fixtures}"
     )
 
 

@@ -130,6 +130,11 @@ function EstadoIncidente({ ticket, now }: { ticket: Ticket; now: number }) {
           Atención vencida
         </Badge>
       )}
+      {ticket.problemId && (
+        <Badge variant="outline" className="whitespace-nowrap" title="Registrado en Problemas">
+          Problema #{ticket.problemId}
+        </Badge>
+      )}
     </>
   )
 }

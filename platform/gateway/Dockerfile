@@ -25,5 +25,5 @@ RUN SECRET_KEY=build-only python manage.py collectstatic --noinput \
  && chown -R app:app /app
 USER app
 EXPOSE 8080
-# exec => gunicorn es PID 1 y recibe SIGTERM (cierre con gracia)
-CMD ["sh", "-c", "exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT} --workers ${WEB_CONCURRENCY} --graceful-timeout 30"]
+# Ejecuta migraciones antes de arrancar gunicorn (evita HTTP 500 tras reinicios con SQLite o nueva revisión)
+CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT} --workers ${WEB_CONCURRENCY} --graceful-timeout 30"]

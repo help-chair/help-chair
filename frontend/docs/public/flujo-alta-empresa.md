@@ -150,16 +150,16 @@ Cuando 1 a 6 estén listos, la prueba manual en testing es:
 3. Ver el avance en `/estado/:id`.
 4. Seguir el enlace de activación, definir la contraseña e iniciar sesión.
 
-## 8. Propuesta para el contrato: sub-paso del aprovisionamiento (#158)
+## 8. Sub-paso del aprovisionamiento en tiempo real (#158)
 
-Para marcar **cuál** sub-paso va en curso (base de datos, servicios o usuario inicial), el gateway tendría que informarlo. Propuesta para el Equipo 7 en `contracts/gateway/openapi.yaml`: un campo opcional en `CompanyStatus`.
+`GET /api/public/v1/companies/{id}/status` incluye el campo opcional `provisioning_step` en `CompanyStatus` (`contracts/gateway/openapi.yaml` y `platform/gateway/provisioning/public_services.py`):
 
 ```yaml
 provisioning_step:
   type: string
   nullable: true
   enum: [databases, services, admin_user]
-  description: Sub-paso en curso mientras `status` es `provisioning`; null en los demás estados.
+  description: Sub-paso en curso mientras `status` es `provisioning` (o el que falló en `error`); null en los demás estados.
 ```
 
-Con ese campo, `Subpasos` en `StatusPage.tsx` solo tendría que marcar el actual y los anteriores. Hasta que exista, la pantalla no inventa el avance.
+`Subpasos` en `StatusPage.tsx` marca en tiempo real cuál sub-paso va en curso, cuáles terminaron y cuál falló; si el gateway devuelve `null`, muestra la lista general sin inventar avance.

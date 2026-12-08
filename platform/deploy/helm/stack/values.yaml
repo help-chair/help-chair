@@ -212,7 +212,7 @@ seed:                             # empresa de demostración (solo dev y testing
               u.save(); u.desbloquear()
               print("admin demo: actualizado")
           PY
-    events:    {weight: 2, command: [python, manage.py, seed_priority]}
+    events:    {weight: 2, command: [sh, -c, "python manage.py seed_defaults && python manage.py seed_demo"]}
     requests:  {weight: 2, command: [python, manage.py, seed]}
     incidents: {weight: 2, command: [python, manage.py, loaddata, incidentes_ejemplo]}
     problems:  {weight: 2, command: [python, manage.py, seed_demo, --confirm-demo]}

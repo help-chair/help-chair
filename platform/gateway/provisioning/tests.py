@@ -476,3 +476,75 @@ class PublicRegistrationFlowTests(TestCase):
         )
         self.assertEqual(suspended.status_code, 403)
         self.assertEqual(suspended.json()["code"], "company_suspended")
+
+    @override_settings(
+        PROVISIONER_NOTIFY_TOKEN="secret-notify-token",
+        PUBLIC_ACTIVATE_ON_INFRA_READY=False,
+    )
+    def test_status_exposes_provisioning_step_progress_and_error_stage(self):
+        reg_resp = self.client.post(
+            "/api/public/v1/companies",
+            data=json.dumps(
+                {
+                    "company": {"name": "Gamma Tech", "subdomain": "gamma-tech"},
+                    "admin": {"name": "Gaby", "email": "gaby@gamma-tech.com"},
+                    "accepts_terms": True,
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(reg_resp.status_code, 202)
+        reg_id = reg_resp.json()["id"]
+        tracking_token = reg_resp.json()["tracking_token"]
+        CompanyRegistration.objects.filter(pk=reg_id).update(
+            status=CompanyRegistration.STATUS_PROVISIONING,
+            email_verified_at=timezone.now(),
+        )
+
+        def notify(seq: int, status: str, stage: str):
+            payload = {
+                "schema_version": 1,
+                "event_id": str(uuid.uuid4()),
+                "request_id": reg_id,
+                "sequence": seq,
+                "tenant_id": "gamma-tech",
+                "environment": "testing",
+                "namespace": "empresa-gamma-tech-testing",
+                "host": "gamma-tech.testing.local",
+                "image_tag": "a" * 40,
+                "status": status,
+                "stage": stage,
+                "duration_seconds": float(seq),
+            }
+            resp = self.client.post(
+                "/api/internal/v1/provisioning/notifications",
+                data=json.dumps(payload),
+                content_type="application/json",
+                HTTP_AUTHORIZATION="Bearer secret-notify-token",
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        def fetch_status():
+            resp = self.client.get(
+                f"/api/public/v1/companies/{reg_id}/status",
+                HTTP_X_TRACKING_TOKEN=tracking_token,
+            )
+            self.assertEqual(resp.status_code, 200)
+            return resp.json()
+
+        notify(1, "provisioning", "preparing")
+        self.assertEqual(fetch_status()["provisioning_step"], "databases")
+
+        notify(2, "provisioning", "install")
+        self.assertEqual(fetch_status()["provisioning_step"], "services")
+
+        notify(3, "ready", "ready")
+        # Sin PUBLIC_ACTIVATE_ON_INFRA_READY permanece en provisioning, paso admin_user
+        st_admin = fetch_status()
+        self.assertEqual(st_admin["status"], "provisioning")
+        self.assertEqual(st_admin["provisioning_step"], "admin_user")
+
+        with override_settings(PUBLIC_ACTIVATE_ON_INFRA_READY=True):
+            st_active = fetch_status()
+            self.assertEqual(st_active["status"], "active")
+            self.assertIsNone(st_active["provisioning_step"])

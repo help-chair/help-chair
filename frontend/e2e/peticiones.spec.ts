@@ -4,8 +4,9 @@ import { contraAmbiente, credenciales, iniciarSesion } from './sesion'
 
 /**
  * Peticiones de servicio de punta a punta (#20):
- * registrar una petición del catálogo → consultarla (Mis peticiones y Cola de atención) →
- * dar seguimiento a su estado (cancelarla con motivo) → comprobar que el servicio lo guardó.
+ * registrar una petición del catálogo → comprobar que el servicio guardó el mismo servicio que
+ * se eligió en pantalla → consultarla (Mis peticiones y Cola de atención) → dar seguimiento a su
+ * estado (cancelarla con motivo) → comprobar que el servicio lo guardó.
  *
  * - Con `E2E_BASE_URL` corre contra services/requests desplegado. El usuario de `E2E_USER` debe
  *   tener `tickets:atender` para ver la Cola de atención. La petición se crea con un texto único
@@ -25,6 +26,19 @@ async function abrirPeticiones(page: Page) {
   await expect(page.getByText('Cargando peticiones…')).toBeHidden()
 }
 
+/**
+ * Espera la respuesta de la API de Peticiones a `metodo` sobre `ruta`. Con `contiene`, solo la
+ * que incluya ese texto (otras pantallas también listan peticiones, con otros filtros).
+ */
+function respuestaDe(page: Page, metodo: string, ruta: string, contiene?: string) {
+  return page.waitForResponse(
+    async (r) =>
+      r.request().method() === metodo &&
+      new URL(r.url()).pathname === ruta &&
+      (!contiene || (await r.text()).includes(contiene)),
+  )
+}
+
 function seccion(page: Page, nombre: RegExp) {
   return page
     .getByRole('navigation', { name: 'Secciones de Peticiones' })
@@ -37,6 +51,7 @@ test('peticiones: registrar, consultar y dar seguimiento a su estado', async ({ 
   const descripcion = `[E2E] ${new Date().toISOString()} El monitor parpadea y necesito otro.`
   const tarjeta = page.getByRole('listitem').filter({ hasText: descripcion })
   let folio = ''
+  let idPerifericos = 0
 
   await test.step('Login', async () => {
     await iniciarSesion(page, correo, password)
@@ -49,7 +64,26 @@ test('peticiones: registrar, consultar y dar seguimiento a su estado', async ({ 
     await page.getByLabel(/^departamento/i).selectOption('Sistemas')
     await page.getByLabel(/^periférico/i).selectOption('Monitor')
     await page.getByLabel(/^descripción o justificación/i).fill(descripcion)
+
+    const alta = respuestaDe(page, 'POST', '/api/requests/v1/peticiones/')
     await page.getByRole('button', { name: /enviar petición/i }).click()
+
+    // El id que se guardó debe ser el de «Periféricos» en el catálogo del backend (sus ids no
+    // siguen el orden de la pantalla). Se consulta con el mismo token que usó la app.
+    const respuesta = await alta
+    const creada = (await respuesta.json()) as { servicio: number }
+    const autorizacion = respuesta.request().headers()['authorization'] ?? ''
+    const servicios = await page.evaluate(async (auth) => {
+      const r = await fetch('/api/requests/v1/servicios/', {
+        headers: auth ? { Authorization: auth } : {},
+      })
+      return (await r.json()) as { id: number; nombre: string }[]
+    }, autorizacion)
+    expect(
+      servicios.find((s) => s.id === creada.servicio)?.nombre,
+      'el servicio debe guardar el mismo servicio que se eligió en pantalla',
+    ).toBe('Periféricos')
+    idPerifericos = creada.servicio
 
     await expect(
       page.getByRole('status').filter({ hasText: '¡Listo! Tu petición fue enviada.' }),
@@ -93,8 +127,18 @@ test('peticiones: registrar, consultar y dar seguimiento a su estado', async ({ 
     await page.getByRole('button', { name: /salir/i }).click()
     await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
     await iniciarSesion(page, correo, password)
+    const lista = respuestaDe(page, 'GET', '/api/requests/v1/peticiones/', descripcion)
     await abrirPeticiones(page)
     await seccion(page, /mis peticiones/i).click()
+
+    const guardadas = (await (await lista).json()) as {
+      descripcion: string
+      servicio: number
+      estado: string
+    }[]
+    const guardada = guardadas.find((p) => p.descripcion === descripcion)
+    expect(guardada?.servicio, 'sigue guardada con el servicio Periféricos').toBe(idPerifericos)
+    expect(guardada?.estado).toBe('cancelado')
 
     await expect(tarjeta).toContainText(folio)
     await expect(tarjeta).toContainText('Cancelada')

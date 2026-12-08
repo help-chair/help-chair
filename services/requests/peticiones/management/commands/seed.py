@@ -3,11 +3,29 @@ from django.utils import timezone
 
 from peticiones.models import CatalogItem, ServiceRequest
 
+# Servicios que ofrece la pantalla de Peticiones (frontend/src/features/requests/data.ts).
+# El frontend busca cada uno por su nombre para mandar su id, así que los nombres deben
+# coincidir exactamente con los de esa lista.
+FRONTEND_CATALOG = [
+    ("Equipo de cómputo nuevo", "Laptop o computadora de escritorio para un colaborador."),
+    ("Periféricos", "Mouse, teclado, monitor, audífonos o cámara web."),
+    ("Instalación de programa", "Instalamos en tu equipo un programa autorizado por la empresa."),
+    ("Licencia de software", "Licencia de un programa de pago, como Office o Adobe."),
+    ("Acceso a servidor", "Permiso para entrar a un servidor de la empresa."),
+    ("Acceso a carpeta compartida", "Permiso para ver o editar una carpeta de la red."),
+    ("Cuenta de VPN", "Conéctate a la red de la empresa desde fuera de la oficina."),
+    (
+        "Línea o extensión telefónica",
+        "Alta de una extensión de oficina o de una línea móvil corporativa.",
+    ),
+]
+
 
 class Command(BaseCommand):
     help = "Carga datos de ejemplo idempotentes para catálogo y peticiones (dev/testing)."
 
     def handle(self, *args, **options):
+        # Los primeros cuatro conservan sus ids de siempre; los de la pantalla van después.
         catalog_specs = [
             {
                 "name": "Alta de correo corporativo",
@@ -29,6 +47,9 @@ class Command(BaseCommand):
                 "description": "Elemento inactivo para verificar filtros de catálogo.",
                 "is_active": False,
             },
+        ] + [
+            {"name": name, "description": description, "is_active": True}
+            for name, description in FRONTEND_CATALOG
         ]
 
         catalog_by_name = {}

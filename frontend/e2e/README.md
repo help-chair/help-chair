@@ -31,12 +31,12 @@ Además, **`el login rechaza credenciales incorrectas`** usa un correo inexisten
 
 | Paso | Qué hace | Qué comprueba |
 |---|---|---|
-| Registrar | Peticiones → «Solicitar Periféricos», llena el formulario con un texto único `[E2E] …` y lo envía | Aviso «¡Listo! Tu petición fue enviada.»; la tarjeta aparece como «Nueva» con su folio (`REQ-XXXXXXXX`) |
+| Registrar | Peticiones → «Solicitar Periféricos», llena el formulario con un texto único `[E2E] …` y lo envía | Aviso «¡Listo! Tu petición fue enviada.»; la tarjeta aparece como «Nueva» con su folio (`REQ-XXXXXXXX`); el `servicio` que guardó la API es el de «Periféricos» en `GET /servicios/` |
 | Consultar | Cola de atención → busca el folio | Un solo resultado, en la tabla, con el servicio y el estado «Nueva» |
 | Seguimiento | Mis peticiones → «Cancelar petición REQ-…» con el motivo «La registré por error» | La tarjeta pasa a «Cancelada» y muestra el motivo; ya no ofrece cancelar |
-| Persistencia | Sale, vuelve a entrar y abre Mis peticiones | Sigue cancelada con su motivo: el cambio quedó en `services/requests` |
+| Persistencia | Sale, vuelve a entrar y abre Mis peticiones | Sigue cancelada con su motivo y con el mismo servicio: el cambio quedó en `services/requests` |
 
-La petición termina cancelada, así que no deja trabajo pendiente en testing. El catálogo del frontend asocia cada servicio a un `servicio` numérico por su posición: «Periféricos» es el `2`, que existe y está activo con `make seed` de `services/requests`. El resto del ciclo (asignar, en proceso, resuelta, encuesta y cierre), que solo soporte puede hacer desde la API, lo cubre `services/requests/tests/test_flujo_peticion.py`.
+La petición termina cancelada, así que no deja trabajo pendiente en testing. El frontend busca por nombre, en el catálogo del backend (`GET /api/requests/v1/servicios/`), el id del servicio que se eligió en pantalla; `make seed` de `services/requests` da de alta los ocho servicios de la pantalla. La prueba revisa ese id contra el catálogo: los ids no siguen el orden de la pantalla (con la seed, el `2` es «Acceso a VPN corporativa»), así que mandar la posición haría fallar la prueba. El resto del ciclo (asignar, en proceso, resuelta, encuesta y cierre), que solo soporte puede hacer desde la API, lo cubre `services/requests/tests/test_flujo_peticion.py`.
 
 **Diseño responsivo** (`responsive.spec.ts`, #157): la misma prueba corre a 375 × 812 (móvil), 768 × 1024 (tablet) y 1280 × 800 (escritorio). Solo corre en local con la API simulada; contra testing se omite.
 

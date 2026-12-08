@@ -1,6 +1,7 @@
 // Integración del módulo de Peticiones con services/requests (contracts/requests/openapi.yaml).
-// El catálogo de servicios (CatalogService) sigue siendo estático: el contrato v1 no expone
-// categorías ni campos adicionales. Si el servicio no responde, la pantalla muestra el error.
+// El catálogo de la pantalla (CatalogService) sigue siendo estático porque el contrato v1 no
+// expone categorías ni campos adicionales; el id que se guarda se busca por nombre en el
+// catálogo del backend (GET /servicios/). Si el servicio no responde, la pantalla muestra el error.
 
 import {
   aprobarPeticion,
@@ -9,11 +10,14 @@ import {
   crearPeticion,
   enviarEncuestaPeticion,
   listarPeticiones,
+  listarServicios,
   rechazarPeticion,
+  type CatalogItemContrato,
   type FiltrosPeticiones,
   type ServiceRequestContrato,
   type ServiceRequestCreateInput,
 } from '@/api/requests'
+import { ApiError } from '@/api/client'
 import type { Rating, SurveyAnswer, SurveyInput } from '@/components/closure/options'
 import type {
   ApprovalStatus,
@@ -50,12 +54,28 @@ function normalizarAprobacion(estado: string): ApprovalStatus {
     : 'no_requerida'
 }
 
-/** Resuelve el ID numérico que espera el contrato a partir del catálogo estático (1-based). */
-export function idNumericoServicio(service: CatalogService, catalogo: CatalogService[]): number {
-  const numerico = Number(service.id)
-  if (Number.isInteger(numerico) && numerico > 0) return numerico
-  const idx = catalogo.findIndex((item) => item.id === service.id)
-  return idx >= 0 ? idx + 1 : 1
+/** Compara nombres sin distinguir mayúsculas, acentos ni espacios de más. */
+function mismoNombre(a: string, b: string): boolean {
+  const normalizar = (texto: string) =>
+    texto
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase()
+  return normalizar(a) === normalizar(b)
+}
+
+/**
+ * Busca en el catálogo del backend el servicio que el usuario eligió en pantalla.
+ * Se busca por nombre: los ids del backend dependen del orden en que se dieron de alta
+ * y no coinciden con la posición del servicio en el catálogo de la pantalla.
+ */
+export function servicioDelBackend(
+  service: CatalogService,
+  servicios: CatalogItemContrato[],
+): CatalogItemContrato | undefined {
+  return servicios.find((item) => item.activo && mismoNombre(item.nombre, service.name))
 }
 
 /** Adapta una petición del contrato al modelo de la UI. */
@@ -63,9 +83,10 @@ export function peticionContratoAUI(
   p: ServiceRequestContrato,
   catalogo: CatalogService[],
 ): ServiceRequest {
+  // Las peticiones que se registran desde la pantalla guardan el nombre del servicio como título.
   const servicio =
     catalogo.find((s) => String(s.id) === String(p.servicio)) ??
-    (p.servicio >= 1 && p.servicio <= catalogo.length ? catalogo[p.servicio - 1] : undefined)
+    catalogo.find((s) => mismoNombre(s.name, p.titulo ?? ''))
 
   return {
     id: p.id,
@@ -110,9 +131,19 @@ export async function registrarPeticion(
   solicitanteId: string,
   catalogo: CatalogService[] = [service],
 ): Promise<ServiceRequest> {
+  const delBackend = servicioDelBackend(service, await listarServicios())
+  if (!delBackend) {
+    // ApiError para que la pantalla muestre este mensaje y no uno genérico.
+    throw new ApiError(
+      404,
+      `El servicio «${service.name}» todavía no está dado de alta en el catálogo. ` +
+        'Avisa a un administrador para que lo agregue.',
+      'servicio_no_en_catalogo',
+    )
+  }
   const payload: ServiceRequestCreateInput = {
     tipo: 'servicio',
-    servicio: idNumericoServicio(service, catalogo),
+    servicio: delBackend.id,
     titulo: service.name,
     descripcion: input.description,
     solicitante_id: solicitanteId,

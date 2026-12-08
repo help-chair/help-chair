@@ -5,7 +5,7 @@ import type { Page, Route } from '@playwright/test'
  * Responde dentro del navegador con `page.route`, con la forma de los contratos:
  * contracts/access (login), contracts/events (lista), contracts/incidents (alta, lista y cambios,
  * con las transiciones de estado de services/incidents/incidents/models.py) y contracts/requests
- * (alta, lista, cambio de estado y encuesta, con las reglas de services/requests/peticiones).
+ * (catálogo, alta, lista, cambio de estado y encuesta, con las reglas de services/requests/peticiones).
  * Contra el ambiente de testing NO se usa: ahí responden los servicios reales.
  */
 
@@ -99,6 +99,41 @@ const TRANSICIONES_PETICION: Record<EstadoPeticion, EstadoPeticion[]> = {
   cerrado: [],
   cancelado: [],
 }
+
+interface ServicioCatalogo {
+  id: number
+  nombre: string
+  descripcion: string
+  activo: boolean
+  creado_en: string
+}
+
+/**
+ * Catálogo del backend con el mismo orden que `make seed` de services/requests: primero los
+ * cuatro servicios de ejemplo y después los de la pantalla. Así los ids NO coinciden con la
+ * posición en la pantalla (el 2 es «Acceso a VPN corporativa», no «Periféricos»), igual que
+ * en testing, y la prueba falla si el frontend manda la posición en vez del id real.
+ */
+const CATALOGO: ServicioCatalogo[] = [
+  ['Alta de correo corporativo', true],
+  ['Acceso a VPN corporativa', true],
+  ['Instalación de software autorizado', true],
+  ['Servicio legado descontinuado', false],
+  ['Equipo de cómputo nuevo', true],
+  ['Periféricos', true],
+  ['Instalación de programa', true],
+  ['Licencia de software', true],
+  ['Acceso a servidor', true],
+  ['Acceso a carpeta compartida', true],
+  ['Cuenta de VPN', true],
+  ['Línea o extensión telefónica', true],
+].map(([nombre, activo], i) => ({
+  id: i + 1,
+  nombre: String(nombre),
+  descripcion: '',
+  activo: Boolean(activo),
+  creado_en: '2026-11-01T00:00:00Z',
+}))
 
 function json(route: Route, cuerpo: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(cuerpo) })
@@ -224,6 +259,10 @@ export async function usarApiFalsa(page: Page) {
       }
 
       // --- Peticiones ---
+      if (metodo === 'GET' && ruta === '/api/requests/v1/servicios/') {
+        const inactivos = new URL(request.url()).searchParams.get('incluir_inactivos') === 'true'
+        return json(route, inactivos ? CATALOGO : CATALOGO.filter((s) => s.activo))
+      }
       if (ruta === '/api/requests/v1/peticiones/') {
         if (metodo === 'GET') {
           const solicitante = new URL(request.url()).searchParams.get('solicitante_id')
@@ -235,6 +274,9 @@ export async function usarApiFalsa(page: Page) {
         if (metodo === 'POST' && cuerpo) {
           if (!cuerpo.servicio || !cuerpo.titulo || !cuerpo.solicitante_id) {
             return json(route, { detail: 'Faltan servicio, titulo o solicitante_id.' }, 400)
+          }
+          if (!CATALOGO.some((s) => s.id === Number(cuerpo.servicio) && s.activo)) {
+            return json(route, { servicio: ['El servicio no existe o está inactivo.'] }, 400)
           }
           const ahora = new Date().toISOString()
           const tipo = cuerpo.tipo === 'cambio' ? 'cambio' : 'servicio'

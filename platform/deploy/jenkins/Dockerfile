@@ -4,7 +4,7 @@ FROM jenkins/jenkins:2.580.2-lts-jdk21
 # Herramientas que necesitan los Jenkinsfile de los servicios (make lint test)
 USER root
 ARG KUBECTL_VERSION=v1.35.0
-ARG HELM_VERSION=v4.3.1
+ARG HELM_VERSION=v3.16.4
 RUN set -eux; arch="$(dpkg --print-architecture)"; \
     apt-get update; \
     apt-get install -y --no-install-recommends make openssl ca-certificates gnupg xz-utils; \

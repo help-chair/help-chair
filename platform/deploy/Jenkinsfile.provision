@@ -24,6 +24,7 @@ pipeline {
     stage('Checkout') { steps { checkout scm } }
     stage('Validar') {
       steps {
+        sh 'set +x; helm version --short | grep -q "^v3[.]" || { echo "Se requiere Helm 3: el flujo no esta validado con Helm 4"; exit 1; }'
         sh 'set +x; set -eu; uv --version; command -v make >/dev/null; helm version --short; kubectl version --client; openssl version'
         sh 'make tenant-provision-check'
       }

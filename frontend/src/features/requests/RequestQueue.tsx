@@ -1,9 +1,20 @@
-import { useState } from 'react'
-import { Building2, CalendarDays, ClipboardList, Search, User } from 'lucide-react'
+import { useId, useState } from 'react'
+import {
+  Building2,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ClipboardList,
+  Play,
+  Search,
+  User,
+  XCircle,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/form'
+import { Field, Input, Textarea } from '@/components/ui/form'
+import { Modal } from '@/components/ui/modal'
 import { ESCRITORIO, useMediaQuery } from '@/lib/useMediaQuery'
 import {
   APPROVAL_BADGE,
@@ -18,6 +29,10 @@ import type { RequestStatus, ServiceRequest } from './types'
 
 interface RequestQueueProps {
   requests: ServiceRequest[]
+  busyId?: string | null
+  onApprove?: (request: ServiceRequest) => void | Promise<void>
+  onReject?: (request: ServiceRequest, reason: string) => void | Promise<void>
+  onAttend?: (request: ServiceRequest, next: 'en_proceso' | 'resuelto') => void | Promise<void>
 }
 
 const FILTROS: { id: RequestStatus | 'todas'; label: string }[] = [
@@ -30,10 +45,21 @@ const FILTROS: { id: RequestStatus | 'todas'; label: string }[] = [
  * todas las peticiones de la empresa, filtrables por estado y por texto.
  * En escritorio es una tabla; debajo de 1024 px, una lista de tarjetas (mismos datos).
  */
-export function RequestQueue({ requests }: RequestQueueProps) {
+export function RequestQueue({
+  requests,
+  busyId = null,
+  onApprove,
+  onReject,
+  onAttend,
+}: RequestQueueProps) {
   const [status, setStatus] = useState<RequestStatus | 'todas'>('todas')
   const [search, setSearch] = useState('')
+  const [rechazando, setRechazando] = useState<ServiceRequest | null>(null)
+  const [motivoRechazo, setMotivoRechazo] = useState('')
+  const [errorMotivo, setErrorMotivo] = useState('')
+  const motivoId = useId()
   const esEscritorio = useMediaQuery(ESCRITORIO)
+  const tieneAcciones = Boolean(onApprove || onReject || onAttend)
 
   const filtradas = requests.filter((request) => {
     const coincideEstado = status === 'todas' || request.status === status
@@ -102,10 +128,84 @@ export function RequestQueue({ requests }: RequestQueueProps) {
           <p className="text-sm text-slate-600">Ajusta los filtros o la búsqueda.</p>
         </Card>
       ) : esEscritorio ? (
-        <QueueTable requests={filtradas} />
+        <QueueTable
+          requests={filtradas}
+          busyId={busyId}
+          tieneAcciones={tieneAcciones}
+          onApprove={onApprove}
+          onOpenReject={(req) => {
+            setRechazando(req)
+            setMotivoRechazo('')
+            setErrorMotivo('')
+          }}
+          onAttend={onAttend}
+        />
       ) : (
-        <QueueCards requests={filtradas} />
+        <QueueCards
+          requests={filtradas}
+          busyId={busyId}
+          tieneAcciones={tieneAcciones}
+          onApprove={onApprove}
+          onOpenReject={(req) => {
+            setRechazando(req)
+            setMotivoRechazo('')
+            setErrorMotivo('')
+          }}
+          onAttend={onAttend}
+        />
       )}
+
+      <Modal
+        open={rechazando !== null}
+        onClose={() => setRechazando(null)}
+        title="Rechazar solicitud"
+        description={
+          rechazando ? `${displayId(rechazando.id)} · ${rechazando.serviceName}` : undefined
+        }
+      >
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!rechazando || !onReject) return
+            if (!motivoRechazo.trim()) {
+              setErrorMotivo('Indica el motivo del rechazo.')
+              return
+            }
+            const objetivo = rechazando
+            const motivo = motivoRechazo.trim()
+            setRechazando(null)
+            void onReject(objetivo, motivo)
+          }}
+        >
+          <div className="space-y-4 overflow-y-auto p-5 sm:p-6">
+            <Field label="Motivo del rechazo" htmlFor={motivoId} required error={errorMotivo}>
+              <Textarea
+                id={motivoId}
+                rows={3}
+                maxLength={255}
+                data-autofocus
+                value={motivoRechazo}
+                invalid={Boolean(errorMotivo)}
+                aria-describedby={errorMotivo ? `${motivoId}-description` : undefined}
+                placeholder="Explica por qué no procede esta solicitud…"
+                onChange={(e) => {
+                  setMotivoRechazo(e.target.value)
+                  if (errorMotivo) setErrorMotivo('')
+                }}
+              />
+            </Field>
+          </div>
+          <div className="flex flex-col-reverse gap-3 border-t border-border/50 p-5 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" onClick={() => setRechazando(null)}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="danger">
+              Confirmar rechazo
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </section>
   )
 }
@@ -121,7 +221,116 @@ function StatusBadges({ request }: { request: ServiceRequest }) {
   )
 }
 
-function QueueTable({ requests }: RequestQueueProps) {
+interface QueueItemsProps {
+  requests: ServiceRequest[]
+  busyId: string | null
+  tieneAcciones: boolean
+  onApprove?: (request: ServiceRequest) => void | Promise<void>
+  onOpenReject: (request: ServiceRequest) => void
+  onAttend?: (request: ServiceRequest, next: 'en_proceso' | 'resuelto') => void | Promise<void>
+}
+
+function QueueActions({
+  request,
+  busyId,
+  onApprove,
+  onOpenReject,
+  onAttend,
+}: Omit<QueueItemsProps, 'requests' | 'tieneAcciones'> & { request: ServiceRequest }) {
+  const ocupado = busyId === request.id
+  const folio = displayId(request.id)
+  const esperaAprobacion = request.status === 'nuevo' && request.approvalStatus === 'pendiente'
+
+  if (
+    request.status === 'resuelto' ||
+    request.status === 'cerrado' ||
+    request.status === 'cancelado'
+  ) {
+    return <span className="text-xs text-slate-600">Finalizada</span>
+  }
+
+  if (esperaAprobacion) {
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {onApprove && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={ocupado}
+            aria-label={`Aprobar ${folio}`}
+            onClick={() => void onApprove(request)}
+          >
+            <Check size={14} aria-hidden="true" />
+            Aprobar
+          </Button>
+        )}
+        {onOpenReject && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={ocupado}
+            aria-label={`Rechazar ${folio}`}
+            onClick={() => onOpenReject(request)}
+          >
+            <XCircle size={14} aria-hidden="true" />
+            Rechazar
+          </Button>
+        )}
+      </div>
+    )
+  }
+
+  if (!onAttend) return null
+
+  if (
+    request.status === 'nuevo' ||
+    request.status === 'asignado' ||
+    request.status === 'reabierto'
+  ) {
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={ocupado}
+        aria-label={`Atender ${folio}`}
+        onClick={() => void onAttend(request, 'en_proceso')}
+      >
+        <Play size={14} aria-hidden="true" />
+        Atender
+      </Button>
+    )
+  }
+
+  if (request.status === 'en_proceso') {
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant="primary"
+        disabled={ocupado}
+        aria-label={`Resolver ${folio}`}
+        onClick={() => void onAttend(request, 'resuelto')}
+      >
+        <CheckCircle2 size={14} aria-hidden="true" />
+        Resolver
+      </Button>
+    )
+  }
+
+  return null
+}
+
+function QueueTable({
+  requests,
+  busyId,
+  tieneAcciones,
+  onApprove,
+  onOpenReject,
+  onAttend,
+}: QueueItemsProps) {
   return (
     <Card className="overflow-hidden">
       <div className="overflow-x-auto">
@@ -149,6 +358,11 @@ function QueueTable({ requests }: RequestQueueProps) {
               <th scope="col" className="px-6 py-3 font-semibold">
                 Estado
               </th>
+              {tieneAcciones && (
+                <th scope="col" className="px-6 py-3 font-semibold text-right">
+                  Acciones
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -181,6 +395,17 @@ function QueueTable({ requests }: RequestQueueProps) {
                 <td className="px-6 py-3">
                   <StatusBadges request={request} />
                 </td>
+                {tieneAcciones && (
+                  <td className="whitespace-nowrap px-6 py-3 text-right">
+                    <QueueActions
+                      request={request}
+                      busyId={busyId}
+                      onApprove={onApprove}
+                      onOpenReject={onOpenReject}
+                      onAttend={onAttend}
+                    />
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -190,7 +415,14 @@ function QueueTable({ requests }: RequestQueueProps) {
   )
 }
 
-function QueueCards({ requests }: RequestQueueProps) {
+function QueueCards({
+  requests,
+  busyId,
+  tieneAcciones,
+  onApprove,
+  onOpenReject,
+  onAttend,
+}: QueueItemsProps) {
   return (
     <ul aria-label="Cola de atención de peticiones" className="space-y-3">
       {requests.map((request) => (
@@ -231,6 +463,17 @@ function QueueCards({ requests }: RequestQueueProps) {
                 <dd>{formatDate(request.createdAt)}</dd>
               </div>
             </dl>
+            {tieneAcciones && (
+              <div className="flex justify-end border-t border-border/50 pt-2">
+                <QueueActions
+                  request={request}
+                  busyId={busyId}
+                  onApprove={onApprove}
+                  onOpenReject={onOpenReject}
+                  onAttend={onAttend}
+                />
+              </div>
+            )}
           </Card>
         </li>
       ))}

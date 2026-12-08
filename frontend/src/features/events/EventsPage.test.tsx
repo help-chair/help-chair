@@ -342,4 +342,60 @@ describe('EventsPage', () => {
     )
     expect(patchCall).toBeDefined()
   })
+
+  it('escala un evento hacia Incidencias vinculando source_event_id y navega al ticket', async () => {
+    const onOpenIncident = vi.fn()
+    let cuerpoIncidente: Record<string, unknown> | null = null
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url === '/api/incidents/v1/incidents/' && method === 'POST') {
+        cuerpoIncidente = JSON.parse(String(init?.body)) as Record<string, unknown>
+        return json({
+          id: 77,
+          code: 'INC-000077',
+          title: DETALLE_1.title,
+          description: DETALLE_1.message,
+          impact: 'alto',
+          urgency: 'alta',
+          priority: 'P1',
+          status: 'nuevo',
+          reported_by: 'usuario-01',
+          source_event_id: EVENTO_1.id,
+          created_at: '2026-11-28T18:15:00Z',
+          updated_at: '2026-11-28T18:15:00Z',
+        })
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}`) && method === 'GET') {
+        return json(DETALLE_1)
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}`) && method === 'PATCH') {
+        return json(DETALLE_1)
+      }
+      if (url.includes(`/events/${EVENTO_1.id}/history`)) {
+        return json({ count: 0, next: null, previous: null, results: [] })
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}/transitions`) && method === 'GET') {
+        return json({ state: 'NEW', allowed: ['ASSIGNED'] })
+      }
+      if (url.endsWith(`/events/${EVENTO_1.id}/transitions`) && method === 'POST') {
+        return json({ ...DETALLE_1, state: 'ASSIGNED' })
+      }
+      return json({ count: 1, next: null, previous: null, results: [EVENTO_1] })
+    })
+
+    render(<EventsPage puedeGestionar usuarioId="usuario-01" onOpenIncident={onOpenIncident} />)
+    await screen.findByText('Timeout en Gateway de Pagos')
+    fireEvent.click(screen.getByRole('button', { name: `Ver detalle de ${EVENTO_1.title}` }))
+
+    fireEvent.click(await screen.findByRole('button', { name: /escalar a incidencia/i }))
+    expect(
+      await screen.findByText(/evento escalado como incidencia INC-000077/i),
+    ).toBeInTheDocument()
+    expect(cuerpoIncidente).toMatchObject({ source_event_id: EVENTO_1.id })
+
+    fireEvent.click(screen.getByRole('button', { name: /abrir INC-000077/i }))
+    expect(onOpenIncident).toHaveBeenCalledWith('INC-000077')
+  })
 })

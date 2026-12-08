@@ -37,9 +37,19 @@ interface EventsPageProps {
   puedeGestionar?: boolean
   /** `sub` del usuario autenticado (para encuesta KB si reportó el evento). */
   usuarioId?: string
+  /** Navegación directa tras escalar o derivar un evento hacia otro módulo. */
+  onOpenIncident?: (incidentCode: string) => void
+  onOpenProblem?: (problemId: number) => void
+  onOpenRequests?: () => void
 }
 
-export function EventsPage({ puedeGestionar = false, usuarioId }: EventsPageProps = {}) {
+export function EventsPage({
+  puedeGestionar = false,
+  usuarioId,
+  onOpenIncident,
+  onOpenProblem,
+  onOpenRequests,
+}: EventsPageProps = {}) {
   const [eventos, setEventos] = useState<EventListItem[]>([])
   const [total, setTotal] = useState(0)
   const [carga, setCarga] = useState<EstadoCarga>('cargando')
@@ -508,6 +518,9 @@ export function EventsPage({ puedeGestionar = false, usuarioId }: EventsPageProp
           usuarioId={usuarioId}
           onActualizado={cargar}
           onClose={() => setEventoSeleccionado(null)}
+          onOpenIncident={onOpenIncident}
+          onOpenProblem={onOpenProblem}
+          onOpenRequests={onOpenRequests}
         />
       )}
     </div>

@@ -3,6 +3,7 @@ import { Info, Plus, ShieldAlert, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
+import { cargarArticulos } from '@/features/knowledge/api'
 import { AVANCES, codigoError, codigoProblema, siguienteEstado } from './data'
 import { KnownErrorList } from './KnownErrorList'
 import { ProblemDetail } from './ProblemDetail'
@@ -27,6 +28,10 @@ interface ProblemsPageProps {
   /** Para pruebas: reemplaza la carga desde services/problems. */
   usuario: SesionProblemas
   cargarDatos?: () => Promise<DatosProblemas>
+  /** Abre directamente el detalle de un problema al navegar desde Eventos o Incidencias. */
+  initialProblemId?: number | null
+  onOpenIncident?: (incidentId: string) => void
+  onOpenArticle?: (articleId: string) => void
 }
 
 /**
@@ -34,12 +39,21 @@ interface ProblemsPageProps {
  * frontend/docs/problems/. Lee y modifica los datos en services/problems
  * (contracts/problems/openapi.yaml).
  */
-export function ProblemsPage({ cargarDatos, usuario }: ProblemsPageProps) {
+export function ProblemsPage({
+  cargarDatos,
+  usuario,
+  initialProblemId = null,
+  onOpenIncident,
+  onOpenArticle,
+}: ProblemsPageProps) {
   const modulo = useProblemas(cargarDatos)
-  const [vista, setVista] = useState<Vista>({ nombre: 'lista' })
+  const [vista, setVista] = useState<Vista>(() =>
+    initialProblemId ? { nombre: 'detalle', problemaId: initialProblemId } : { nombre: 'lista' },
+  )
   const [dialogo, setDialogo] = useState<Dialogo>(null)
   const [aviso, setAviso] = useState<string | null>(null)
-  const [resaltadoId, setResaltadoId] = useState<number | null>(null)
+  const [resaltadoId, setResaltadoId] = useState<number | null>(initialProblemId)
+  const [articulosKb, setArticulosKb] = useState<{ id: string; titulo: string }[]>([])
   const inicioRef = useRef<HTMLDivElement>(null)
   const vigenteRef = useRef(true)
   useEffect(() => {
@@ -48,6 +62,32 @@ export function ProblemsPage({ cargarDatos, usuario }: ProblemsPageProps) {
       vigenteRef.current = false
     }
   }, [])
+
+  useEffect(() => {
+    if (initialProblemId) {
+      setVista({ nombre: 'detalle', problemaId: initialProblemId })
+      setResaltadoId(initialProblemId)
+    }
+  }, [initialProblemId])
+
+  useEffect(() => {
+    if (cargarDatos) return
+    let activo = true
+    cargarArticulos()
+      .then((lista) => {
+        if (activo) {
+          setArticulosKb(
+            lista
+              .filter((item) => item.estado === 'publicado')
+              .map((item) => ({ id: item.id, titulo: item.titulo })),
+          )
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      activo = false
+    }
+  }, [cargarDatos])
 
   // Al cambiar entre la lista y el detalle, vuelve arriba para que se vea el inicio y el aviso.
   useEffect(() => {
@@ -260,6 +300,8 @@ export function ProblemsPage({ cargarDatos, usuario }: ProblemsPageProps) {
             onAvanzar={() => void avanzar(seleccionado)}
             onVincular={() => setDialogo({ tipo: 'vincular', problema: seleccionado })}
             onDesvincular={(incidenteId) => void desvincular(seleccionado, incidenteId)}
+            onOpenIncident={onOpenIncident}
+            onOpenArticle={onOpenArticle}
           />
         ) : modulo.problemas.length === 0 ? (
           <Card className="flex flex-col items-center justify-center p-8 text-center">
@@ -328,6 +370,7 @@ export function ProblemsPage({ cargarDatos, usuario }: ProblemsPageProps) {
             ? problemaDialogo('error')
             : null
         }
+        articulosKb={articulosKb}
         onClose={() => setDialogo(null)}
         onPublicar={async (entrada) => {
           const problema = problemaDialogo('error')

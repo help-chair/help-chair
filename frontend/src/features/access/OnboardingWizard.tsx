@@ -68,6 +68,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
   })
   const [errorInvitacion, setErrorInvitacion] = useState('')
   const [invitando, setInvitando] = useState(false)
+  const [ultimoEnlace, setUltimoEnlace] = useState<{ correo: string; url: string } | null>(null)
 
   const [terminando, setTerminando] = useState(false)
   const [errorFinal, setErrorFinal] = useState<string | null>(null)
@@ -141,6 +142,9 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
     try {
       const creado = await inviteUser({ nombre, correo, rol: invitacion.rol })
       setInvitados((actuales) => [...actuales, creado])
+      setUltimoEnlace(
+        creado.enlace_activacion ? { correo: creado.correo, url: creado.enlace_activacion } : null,
+      )
       setInvitacion({ nombre: '', correo: '', rol: 'usuario_final' })
     } catch (e) {
       setErrorInvitacion(mensajeDeError(e, 'No se pudo enviar la invitación.'))
@@ -409,6 +413,18 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                     Enviar invitación
                   </Button>
                 </div>
+
+                {ultimoEnlace && (
+                  <div
+                    role="status"
+                    className="space-y-1.5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900"
+                  >
+                    <p className="font-semibold">
+                      Enlace de activación único para {ultimoEnlace.correo}:
+                    </p>
+                    <p className="break-all font-mono text-emerald-800">{ultimoEnlace.url}</p>
+                  </div>
+                )}
 
                 {invitados.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-slate-600">

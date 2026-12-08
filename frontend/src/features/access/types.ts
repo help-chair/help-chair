@@ -8,6 +8,7 @@ export type Permiso =
   | 'tickets:ver'
   | 'tickets:atender'
   | 'tickets:escalar'
+  | 'tickets:resolver'
   | 'empresa:configurar'
   | 'usuarios:administrar'
 
@@ -33,6 +34,8 @@ export interface Usuario {
   estado: EstadoUsuario
   ultimo_acceso?: string | null
   creado_en?: string
+  /** Devuelto una sola vez por Accesos cuando no hay servidor SMTP configurado. */
+  enlace_activacion?: string
 }
 
 /** GET /api/access/v1/me: el usuario de la sesión, con sus permisos efectivos. */

@@ -28,6 +28,14 @@ export default function App() {
   /** Permite seguir al Service Desk sin terminar el asistente; vuelve a salir al siguiente ingreso. */
   const [onboardingOmitido, setOnboardingOmitido] = useState(false)
 
+  // Vínculos cruzados entre módulos del Service Desk
+  const [focoIncidente, setFocoIncidente] = useState<string | null>(null)
+  const [focoProblema, setFocoProblema] = useState<number | null>(null)
+  const [focoArticulo, setFocoArticulo] = useState<string | null>(null)
+  const [vistaPeticiones, setVistaPeticiones] = useState<'catalogo' | 'mis-peticiones' | 'cola'>(
+    'catalogo',
+  )
+
   useEffect(() => subscribeSession(setSesion), [])
 
   // Hooks MUST be called unconditionally (before any early return).
@@ -76,18 +84,46 @@ export default function App() {
     [...sesion.usuario.permisos].sort(),
   ])
 
+  function navegarASeccion(tab: TabKey) {
+    setFocoIncidente(null)
+    setFocoProblema(null)
+    setFocoArticulo(null)
+    setVistaPeticiones('catalogo')
+    setActiveTab(tab)
+  }
+
+  function abrirIncidente(codigo: string) {
+    setFocoIncidente(codigo)
+    setActiveTab('incidents')
+  }
+
+  function abrirProblema(id: number) {
+    setFocoProblema(id)
+    setActiveTab('problems')
+  }
+
+  function abrirArticulo(id: string) {
+    setFocoArticulo(id)
+    setActiveTab('knowledge')
+  }
+
+  function abrirColaPeticiones() {
+    setVistaPeticiones(sesion?.usuario.permisos.includes('tickets:atender') ? 'cola' : 'catalogo')
+    setActiveTab('requests')
+  }
+
   function salir() {
     if (sesion) void cerrarSesionEnAccesos(sesion.refresco).catch(() => undefined)
     setAccessToken(null)
     setRefreshToken(null)
     setSesion(null)
-    setActiveTab('dashboard')
+    navegarASeccion('dashboard')
   }
 
   return (
     <ServiceDeskLayout
       activeTab={tabActual}
-      onSelectTab={setActiveTab}
+      onSelectTab={navegarASeccion}
       usuario={{
         nombre: sesion.usuario.nombre,
         rol: NOMBRE_ROL[sesion.usuario.rol],
@@ -97,12 +133,21 @@ export default function App() {
       onLogout={salir}
     >
       {tabActual === 'dashboard' && (
-        <DashboardPage onNavigate={setActiveTab} secciones={secciones} rolId={sesion.usuario.rol} />
+        <DashboardPage
+          onNavigate={navegarASeccion}
+          secciones={secciones}
+          rolId={sesion.usuario.rol}
+          usuarioId={sesion.usuario.id}
+          onOpenArticle={abrirArticulo}
+        />
       )}
       {tabActual === 'events' && (
         <EventsPage
           puedeGestionar={sesion.usuario.permisos.includes('tickets:atender')}
           usuarioId={sesion.usuario.id}
+          onOpenIncident={abrirIncidente}
+          onOpenProblem={abrirProblema}
+          onOpenRequests={abrirColaPeticiones}
         />
       )}
       {tabActual === 'requests' &&
@@ -110,6 +155,7 @@ export default function App() {
           <RequestsPage
             puedeGestionar={sesion.usuario.permisos.includes('tickets:atender')}
             solicitanteId={sesion.usuario.id}
+            initialView={vistaPeticiones}
           />
         ) : (
           <div className="p-4 text-center text-red-600">
@@ -125,12 +171,37 @@ export default function App() {
             No tienes permiso para configurar la empresa.
           </div>
         ))}
-      {tabActual === 'incidents' && <IncidentsPage agenteId={sesion.usuario.id} />}
-      {tabActual === 'problems' && <ProblemsPage key={authorizationKey} usuario={sesion.usuario} />}
+      {tabActual === 'incidents' && (
+        <IncidentsPage
+          agenteId={sesion.usuario.id}
+          initialHighlightId={focoIncidente}
+          onOpenProblem={abrirProblema}
+        />
+      )}
+      {tabActual === 'problems' && (
+        <ProblemsPage
+          key={authorizationKey}
+          usuario={sesion.usuario}
+          initialProblemId={focoProblema}
+          onOpenIncident={abrirIncidente}
+          onOpenArticle={abrirArticulo}
+        />
+      )}
       {tabActual === 'knowledge' && (
         <KnowledgePage
           key={authorizationKey}
           esSoporte={sesion.usuario.permisos.includes('tickets:atender')}
+          puedePublicar={
+            sesion.usuario.permisos.includes('tickets:atender') &&
+            sesion.usuario.permisos.includes('tickets:escalar') &&
+            (sesion.usuario.permisos.includes('tickets:resolver') ||
+              sesion.usuario.rol === 'administrador' ||
+              sesion.usuario.rol === 'agente_n2')
+          }
+          initialArticleId={focoArticulo}
+          onRequestSupport={() =>
+            navegarASeccion(secciones.includes('requests') ? 'requests' : 'incidents')
+          }
         />
       )}
     </ServiceDeskLayout>

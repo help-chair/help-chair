@@ -56,9 +56,13 @@ export function IncidentsPage({ agenteId }: IncidentsPageProps) {
     )
   }
 
-  function handleMarkCalled(escalation: Escalation) {
-    markCalled(escalation.id)
-    setNotice(`Se registró la llamada por ${escalation.ticketId} (Nivel ${escalation.level}).`)
+  async function handleMarkCalled(escalation: Escalation) {
+    const resultado = await markCalled(escalation)
+    setNotice(
+      resultado.ok
+        ? `Se registró la llamada por ${escalation.ticketId} (Nivel ${escalation.level}).`
+        : resultado.detalle,
+    )
   }
 
   async function handleCreate(input: NewTicketInput): Promise<string | null> {
@@ -164,7 +168,11 @@ export function IncidentsPage({ agenteId }: IncidentsPageProps) {
             onEscalate={(ticketId) => void handleEscalate(ticketId)}
             onClose={(ticketId) => void handleClose(ticketId)}
           />
-          <EscalationPanel escalations={escalations} now={now} onMarkCalled={handleMarkCalled} />
+          <EscalationPanel
+            escalations={escalations}
+            now={now}
+            onMarkCalled={(escalation) => void handleMarkCalled(escalation)}
+          />
         </>
       )}
       <NewTicketModal

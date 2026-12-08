@@ -121,6 +121,15 @@ function EstadoIncidente({ ticket, now }: { ticket: Ticket; now: number }) {
       {ticket.status === 'abierto' && ticket.slaDueAt && (
         <SlaLabel venceEn={ticket.slaDueAt} now={now} />
       )}
+      {ticket.status === 'abierto' && ticket.responseStatus === 'vencida' && (
+        <Badge
+          variant="warning"
+          className="whitespace-nowrap"
+          title="Nadie ha atendido el incidente dentro del SLA de atención"
+        >
+          Atención vencida
+        </Badge>
+      )}
     </>
   )
 }

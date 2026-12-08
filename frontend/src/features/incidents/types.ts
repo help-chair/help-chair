@@ -26,6 +26,8 @@ export interface Ticket {
   affectedService?: string
   /** Vencimiento del SLA (`sla_due_at`); `null` mientras el servicio no lo calcule. */
   slaDueAt?: string | null
+  /** SLA de atención (v1): `vencida` = nadie lo ha atendido y ya pasó su límite. */
+  responseStatus?: 'sin_sla' | 'pendiente' | 'vencida' | 'cumplida' | 'incumplida'
   /** Fecha de registro en formato ISO 8601. */
   createdAt: string
   requesterId: string
@@ -46,12 +48,16 @@ export interface Ticket {
 /** Aviso para que Incidentes llame a un cargo mayor porque un nivel no resolvió el caso. */
 export interface Escalation {
   id: string
+  /** `id` numérico del escalamiento en el servicio (para «marcar como llamado»). */
+  apiId?: number
   ticketId: string
   level: Exclude<EscalationLevel, 1>
   /** Fecha del escalamiento en formato ISO 8601. */
   escalatedAt: string
   /** Fecha en que Incidentes hizo la llamada; vacía mientras siga pendiente. */
   calledAt?: string
+  /** Lo escaló el monitor de SLA, no una persona. */
+  automatic?: boolean
 }
 
 /**

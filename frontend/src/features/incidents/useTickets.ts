@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useReducer, useState } from 'react'
 import { mensajeDeError } from '@/api/client'
-import { cargarIncidentes, cerrarIncidente, escalarIncidente, registrarIncidente } from './api'
+import {
+  cargarIncidentes,
+  cerrarIncidente,
+  escalarIncidente,
+  registrarIncidente,
+  registrarLlamada,
+} from './api'
 import type { Escalation, EscalationLevel, NewTicketInput, Ticket } from './types'
 
 // Estado del módulo: todo sale de services/incidents. Crear, escalar y cerrar esperan la respuesta
-// del servicio; solo «marcar llamada» vive en memoria porque el contrato no tiene ese dato.
+// del servicio, igual que «marcar llamada» (`/escalations/{id}/mark-called/` desde la v1).
 
 export type EstadoCarga = 'cargando' | 'lista' | 'error'
 
@@ -98,8 +104,8 @@ export function useTickets(cargar = cargarIncidentes) {
       return { ok: false, detalle: `${ticketId} ya no se puede escalar.` }
     }
     try {
-      const actualizado = await escalarIncidente(ticket)
-      const escalation: Escalation = {
+      const { ticket: actualizado, escalation: registrado } = await escalarIncidente(ticket)
+      const escalation: Escalation = registrado ?? {
         id: `ESC-${actualizado.id}-${actualizado.level}`,
         ticketId: actualizado.id,
         level: actualizado.level as Escalation['level'],
@@ -142,8 +148,25 @@ export function useTickets(cargar = cargarIncidentes) {
     }
   }
 
-  function markCalled(escalationId: string) {
-    dispatch({ type: 'markCalled', escalationId, at: new Date().toISOString() })
+  /** Registra en el servicio que ya se llamó al cargo mayor. */
+  async function markCalled(escalation: Escalation): Promise<Resultado<null>> {
+    try {
+      const llamado = await registrarLlamada(escalation)
+      dispatch({
+        type: 'markCalled',
+        escalationId: escalation.id,
+        at: llamado.calledAt ?? new Date().toISOString(),
+      })
+      return { ok: true, valor: null }
+    } catch (error) {
+      return {
+        ok: false,
+        detalle: mensajeDeError(
+          error,
+          `No se pudo registrar la llamada de ${escalation.ticketId}.`,
+        ),
+      }
+    }
   }
 
   return { ...state, carga, errorCarga, recargar, escalate, close, create, markCalled }

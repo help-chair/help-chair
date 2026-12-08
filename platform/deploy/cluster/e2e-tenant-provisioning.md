@@ -33,7 +33,7 @@ python3 platform/deploy/cluster/tests/run_provisioning_e2e.py \
 ```
 
 ### Interpretación del resultado
-- status: "ready" significa que el release Helm (hc-stack-0.1.0), secretos, PVCs, migraciones y workloads se desplegaron correctamente.
+- status: "ready" significa que el release Helm (hc-stack-1.0.0), secretos, PVCs, migraciones y workloads se desplegaron correctamente.
 - result: "UNSTABLE" con notification_pending: true (pending_notifications: 2) ocurre cuando quedan eventos en state["outbox"] dentro del ConfigMap tenant-provision-state (por ejemplo, cuando DIRECTORY_NOTIFY_URL no está configurado). Reejecutar con DIRECTORY_NOTIFY_URL y directory-provisioner-token configurados permite que tenant_provision.py intente drenar outbox mediante flush().
 
 ## 3. Verificación del tenant (empresa-e2e-a-testing)

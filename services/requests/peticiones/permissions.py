@@ -6,9 +6,10 @@ así que agregar un rol nuevo no obliga a tocar este servicio.
 
 - ``tickets:ver``: todos los roles. Quien no tiene ``tickets:atender`` (el usuario
   final) solo ve y gestiona **sus** peticiones.
-- ``tickets:atender``: agentes y administradores; asignan, cambian estado y editan.
-- ``empresa:configurar``: administradores; editan el catálogo y aprueban o rechazan
-  cambios (hasta que el onboarding defina un aprobador, fase 4).
+- ``tickets:atender``: agentes y administradores; asignan, cambian estado, editan y
+  marcan un cambio como implementado.
+- ``empresa:configurar``: administradores; editan el catálogo, configuran el aprobador
+  por defecto de los cambios y aprueban o rechazan cambios.
 
 Sin ``JWT_AUTH_ENABLED`` (pruebas aisladas y Schemathesis) no se exige token.
 """
@@ -29,6 +30,14 @@ REQUESTER_STATUS_CHANGES = {"cancelado", "cerrado", "reabierto"}
 # Acciones de la API de peticiones reservadas a quien atiende.
 ATTEND_ACTIONS = {"assign", "update", "partial_update", "destroy"}
 APPROVAL_ACTIONS = {"approve", "reject"}
+IMPLEMENT_ACTIONS = {"implementar"}
+
+# Vistas de configuración: cualquiera con `tickets:ver` las lee; solo un administrador
+# (`empresa:configurar`) las modifica.
+CONFIG_VIEWS = {
+    "CatalogItemViewSet": "Solo un administrador puede editar el catálogo.",
+    "ChangeApproverConfigView": "Solo un administrador puede configurar el aprobador de cambios.",
+}
 
 
 class OptionalAccessJWTAuthentication(JWTStatelessUserAuthentication):
@@ -97,10 +106,11 @@ class RequestsServicePermission(BasePermission):
             self.message = "Tu rol no tiene permiso para usar Peticiones."
             return False
 
-        if view.__class__.__name__ == "CatalogItemViewSet":
+        config_message = CONFIG_VIEWS.get(view.__class__.__name__)
+        if config_message:
             if request.method in SAFE_METHODS:
                 return True
-            self.message = "Solo un administrador puede editar el catálogo."
+            self.message = config_message
             return COMPANY_CONFIGURE in permissions
 
         action_name = getattr(view, "action", None)
@@ -109,6 +119,9 @@ class RequestsServicePermission(BasePermission):
             return COMPANY_CONFIGURE in permissions
         if action_name in ATTEND_ACTIONS:
             self.message = "Solo soporte puede asignar, editar o borrar peticiones."
+            return TICKETS_ATTEND in permissions
+        if action_name in IMPLEMENT_ACTIONS:
+            self.message = "Solo soporte puede marcar un cambio como implementado."
             return TICKETS_ATTEND in permissions
 
         # Listar, consultar, crear y cambiar estado: el usuario final solo sobre las suyas

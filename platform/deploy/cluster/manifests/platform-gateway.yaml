@@ -1,0 +1,103 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: platform-gateway
+  namespace: platform-gateway
+  labels:
+    app.kubernetes.io/name: platform-gateway
+    app.kubernetes.io/part-of: help-chair
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: platform-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: platform-gateway
+        app.kubernetes.io/part-of: help-chair
+    spec:
+      imagePullSecrets:
+        - name: ghcr-creds
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: platform-gateway
+          image: ghcr.io/help-chair/hc-platform-gateway:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: platform-gateway-env
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: platform-gateway
+  namespace: platform-gateway
+  labels:
+    app.kubernetes.io/name: platform-gateway
+    app.kubernetes.io/part-of: help-chair
+spec:
+  selector:
+    app.kubernetes.io/name: platform-gateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: platform-gateway
+  namespace: platform-gateway
+  labels:
+    app.kubernetes.io/name: platform-gateway
+    app.kubernetes.io/part-of: help-chair
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - help-chair.duckdns.org
+      secretName: platform-gateway-tls
+  rules:
+    - host: help-chair.duckdns.org
+      http:
+        paths:
+          - path: /api/public/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: platform-gateway
+                port:
+                  number: 8080
+          - path: /api/internal/v1/provisioning/notifications
+            pathType: Prefix
+            backend:
+              service:
+                name: platform-gateway
+                port:
+                  number: 8080

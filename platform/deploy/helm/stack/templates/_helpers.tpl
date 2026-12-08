@@ -22,10 +22,56 @@ Prioridad: defaults  <  services/<nombre>.yaml  <  serviceOverrides.<nombre>
 {{- toYaml $out -}}
 {{- end -}}
 
+{{/* Identificador de la empresa: empresa-<global.empresaId>, validando la plantilla por empresa, o global.tenantId */}}
+{{- define "stack.tenantId" -}}
+{{- $g := .Values.global -}}
+{{- if $g.empresaId -}}
+{{- $label := `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` -}}
+{{- $id := toString $g.empresaId -}}
+{{- if not (regexMatch $label $id) -}}
+{{- fail (printf "global.empresaId %q: usa solo minúsculas, números y guiones, sin guion al inicio ni al final" $id) -}}
+{{- end -}}
+{{- if hasPrefix "empresa-" $id -}}
+{{- fail (printf "global.empresaId %q: escribe solo el identificador, sin el prefijo empresa-" $id) -}}
+{{- end -}}
+{{- $sub := toString (required "global.subdomain es obligatorio junto con global.empresaId" $g.subdomain) -}}
+{{- if not (regexMatch `^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$` $sub) -}}
+{{- fail (printf "global.subdomain %q: no es un nombre DNS válido" $sub) -}}
+{{- end -}}
+{{- $tenant := printf "empresa-%s" $id -}}
+{{- $ns := $tenant -}}
+{{- if $g.environment -}}
+{{- if not (has (toString $g.environment) (list "dev" "testing" "production")) -}}
+{{- fail (printf "global.environment %q: debe ser dev, testing o production" (toString $g.environment)) -}}
+{{- end -}}
+{{- $ns = printf "%s-%s" $tenant $g.environment -}}
+{{- end -}}
+{{- if gt (len $ns) 53 -}}
+{{- fail (printf "el namespace %s pasa de 53 caracteres, el límite de Helm para el release que lleva su nombre: usa un global.empresaId más corto" $ns) -}}
+{{- end -}}
+{{- if ne .Release.Namespace $ns -}}
+{{- fail (printf "el stack de %s se instala en el namespace %s: usa -n %s (y --create-namespace la primera vez)" $tenant $ns $ns) -}}
+{{- end -}}
+{{- $tenant -}}
+{{- else -}}
+{{- $g.tenantId -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Host público: ingress.host o, si no, <global.subdomain>.<baseDomain> (con empresaId) o <tenantId>.<baseDomain> */}}
+{{- define "stack.host" -}}
+{{- $g := .Values.global -}}
+{{- $sub := include "stack.tenantId" . -}}
+{{- if $g.empresaId -}}
+{{- $sub = toString $g.subdomain -}}
+{{- end -}}
+{{- default (printf "%s.%s" $sub $g.baseDomain) .Values.ingress.host -}}
+{{- end -}}
+
 {{/* Etiquetas comunes. Parámetros: root, name, component */}}
 {{- define "stack.labels" -}}
 app.kubernetes.io/name: {{ .name }}
-app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
+app.kubernetes.io/instance: {{ include "stack.tenantId" .root | quote }}
 app.kubernetes.io/component: {{ .component }}
 app.kubernetes.io/part-of: help-chair
 app.kubernetes.io/managed-by: {{ .root.Release.Service }}
@@ -35,7 +81,7 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | quote }}
 {{/* Etiquetas del selector (inmutables). Parámetros: root, name */}}
 {{- define "stack.selector" -}}
 app.kubernetes.io/name: {{ .name }}
-app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
+app.kubernetes.io/instance: {{ include "stack.tenantId" .root | quote }}
 {{- end -}}
 
 {{/* Imagen del servicio: <registro>/<repositorio>:<etiqueta> */}}
@@ -55,10 +101,14 @@ app.kubernetes.io/instance: {{ .root.Values.global.tenantId | quote }}
 {{- define "stack.appConfig" -}}
 {{- $root := .root -}}
 {{- $svc := .svc -}}
-{{- $defaultHost := printf "%s.%s" $root.Values.global.tenantId $root.Values.global.baseDomain -}}
+{{- $tenant := include "stack.tenantId" $root -}}
+{{- $defaultHost := printf "%s.%s" $tenant $root.Values.global.baseDomain -}}
+{{- if $root.Values.global.empresaId -}}
+{{- $defaultHost = include "stack.host" $root -}}
+{{- end -}}
 {{- $rawHosts := ternary $defaultHost $svc.allowedHosts (eq $svc.allowedHosts "*") -}}
 {{- $hosts := printf "%s,%s,localhost,127.0.0.1" $rawHosts .name -}}
-{{- $cfg := dict "SERVICE_NAME" .name "PORT" (toString (int $svc.port)) "DEBUG" (toString $svc.debug) "LOG_LEVEL" $svc.logLevel "ALLOWED_HOSTS" $hosts "WEB_CONCURRENCY" (toString (int $svc.workers)) "TENANT_ID" $root.Values.global.tenantId "EMPRESA_ID" $root.Values.global.tenantId -}}
+{{- $cfg := dict "SERVICE_NAME" .name "PORT" (toString (int $svc.port)) "DEBUG" (toString $svc.debug) "LOG_LEVEL" $svc.logLevel "ALLOWED_HOSTS" $hosts "WEB_CONCURRENCY" (toString (int $svc.workers)) "TENANT_ID" $tenant "EMPRESA_ID" $tenant -}}
 {{- if $root.Values.broker.enabled -}}
 {{- $url := default "nats://broker:4222" $root.Values.broker.url -}}
 {{- if $root.Values.broker.tls.enabled -}}

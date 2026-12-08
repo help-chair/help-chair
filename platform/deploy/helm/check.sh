@@ -57,4 +57,6 @@ fi
 
 echo "== regresiones de aislamiento y presupuesto de cuotas"
 run_py -m unittest discover -s "$DIR/tests" -p test_isolation.py -v
+echo "== plantilla por empresa: dos empresas sin colisiones"
+run_py -m unittest discover -s "$DIR/tests" -p test_tenants.py -v
 echo "OK: el chart es válido en dev, testing y production."

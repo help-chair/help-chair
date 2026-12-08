@@ -4,6 +4,9 @@
 # Cómo agregar un servicio: README.md de esta carpeta.
 
 global:
+  empresaId: ""                   # stack por empresa: empresa-<empresaId>, su namespace y sus secretos (README.md)
+  subdomain: ""                   # obligatorio con empresaId: el stack responde en <subdomain>.<baseDomain>
+  environment: ""                 # opcional con empresaId (dev, testing o production): namespace empresa-<empresaId>-<environment>
   tenantId: empresa-demo          # identificador de la empresa; también va en EMPRESA_ID / TENANT_ID
   baseDomain: help-chair.com      # el stack responde en <tenantId>.<baseDomain>
   imageRegistry: ghcr.io/help-chair

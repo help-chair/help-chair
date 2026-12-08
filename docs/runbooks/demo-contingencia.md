@@ -2,7 +2,7 @@
 
 Qué hacer si falla internet o la nube durante la demo. Relacionado con el issue #375.
 
-> **Estado:** este plan reúne lo que ya está documentado en el repo. Falta grabar el video de respaldo y verificar `make up` en una máquina limpia con Fedora (ver "Pendientes").
+> **Estado:** el recorrido local (nivel C) se probó de punta a punta el 07/12/2026 con `make up`, `make demo-seed` y el frontend en modo desarrollo, y de esa prueba salió el video de respaldo. Falta verificar `make up` en una máquina limpia con Fedora y grabar el recorrido en producción cuando exista (ver "Pendientes").
 
 ## Tres niveles de respaldo
 
@@ -11,7 +11,7 @@ Qué hacer si falla internet o la nube durante la demo. Relacionado con el issue
 | A. Producción | Ambiente de producción en la nube | Es el plan normal |
 | B. Testing | Empresa de ejemplo `empresa-demo` en el clúster de testing | Si producción falla pero la nube responde |
 | C. Local | `make up` en una laptop, con datos de ejemplo | Si falla internet o la nube |
-| Video | Grabación del recorrido en producción | Si ninguno de los anteriores sirve |
+| Video | Grabación del recorrido (hoy: el local con datos de ejemplo) | Si ninguno de los anteriores sirve |
 
 **Regla de corte:** si el nivel actual no responde en 2 minutos, se pasa al siguiente sin intentar arreglarlo en vivo.
 
@@ -25,7 +25,8 @@ Qué hacer si falla internet o la nube durante la demo. Relacionado con el issue
 **Local**
 - [ ] Podman (o Docker) está encendido y las imágenes ya están construidas (la primera vez `make up` tarda varios minutos).
 - [ ] `make up` y luego `make health`: los 6 servicios devuelven 200.
-- [ ] Los datos de ejemplo están cargados (ver "Datos de ejemplo").
+- [ ] Los datos de ejemplo están cargados: `make demo-seed DEMO_ADMIN_PASSWORD=<clave>` (ver "Datos de ejemplo").
+- [ ] El Service Desk abre en http://empresa-demo.localhost:5173 con `cd frontend && npm ci && npm run dev` (ver "Nivel local paso a paso").
 - [ ] Mailpit abre en http://127.0.0.1:8025 si la demo incluye correos.
 
 **Respaldo de video y equipo**
@@ -47,28 +48,40 @@ Es el mismo en producción y testing (según el ROADMAP, la demo empieza en la l
 
 **Limitación del nivel local:** el gateway todavía no tiene contenedor en el compose (lo dice `platform/deploy/local/README.md`), así que el registro de empresas no se puede mostrar en local. En local se muestra el Service Desk con datos de ejemplo (pasos 5 y 6 y los tableros).
 
+### Nivel local paso a paso
+
+1. `make up` y `make health` (los 6 servicios en 200).
+2. `make demo-seed DEMO_ADMIN_PASSWORD=<clave>`. Carga el catálogo de roles, los SLA y eventos de Eventos, 4 incidentes, los problemas y la base de conocimiento de ejemplo, y crea `admin@demo.help-chair.test` como administrador. La clave se anota en un lugar privado, nunca en el repo. Es idempotente: repetirlo no duplica datos.
+3. Frontend: `cd frontend && npm ci && npm run dev`, y abrir **http://empresa-demo.localhost:5173**.
+
+   **No uses el contenedor `frontend` de `make up` (puerto 8080) para la demo:** su nginx solo sirve archivos y no reenvía `/api/...` a los servicios (en el clúster lo hace el ingress). El servidor de desarrollo de Vite sí reenvía `/api/<servicio>` a los puertos 8001 a 8006.
+4. Entrar con el administrador de demo y seguir el recorrido.
+
 ## Datos de ejemplo
 
 Cada servicio carga sus datos de ejemplo con su propio comando; las instrucciones están en el README de cada uno:
 
-- Eventos: `python manage.py seed_demo` (según `frontend/docs/events/README.md`).
-- Problemas: `make seed` en `services/problems` (requiere `CONFIRM_DEMO=1`).
-- Conocimiento: `make seed` en `services/knowledge` (requiere `CONFIRM_DEMO=1`).
-- Accesos: `make seed` carga el catálogo de roles.
+- **Todo junto en el stack local:** `make demo-seed DEMO_ADMIN_PASSWORD=<clave>` (desde la raíz, con `make up` corriendo).
+- Por servicio, si hace falta repetir uno:
+  - Eventos: `python manage.py seed_defaults` y `python manage.py seed_demo`.
+  - Incidencias: `make seed` en `services/incidents` (4 incidentes de ejemplo).
+  - Problemas: `make seed` en `services/problems` (requiere `CONFIRM_DEMO=1`).
+  - Conocimiento: `make seed` en `services/knowledge` (requiere `CONFIRM_DEMO=1`).
+  - Accesos: `make seed` carga el catálogo de roles.
 
-## Valores de prueba (reemplazar cuando exista el clúster)
+## Direcciones
 
-Para ensayar el plan antes de tener el clúster a la mano. Son valores de ejemplo; se cambian por los reales:
-
-| Dato | Valor de prueba | Valor real |
+| Nivel | Service Desk | Cuenta |
 |---|---|---|
-| IP de testing | `203.0.113.10` (IP de documentación) | La IP estática de la VM `hc-testing` |
-| URL de testing | `http://empresa-demo.203.0.113.10.sslip.io` | `http://empresa-demo.<IP real>.sslip.io` |
-| Namespace de la demo | `empresa-demo` | El mismo |
+| B. Testing | https://empresa-demo.testing.help-chair.duckdns.org (sitio público: https://testing.help-chair.duckdns.org) | `admin@demo.help-chair.test`; la clave está en el Secret `demo-admin` del namespace `empresa-demo` |
+| C. Local | http://empresa-demo.localhost:5173 | `admin@demo.help-chair.test`; la clave es la que se dio a `make demo-seed` |
+
+Detalles de testing (IP, certificados, encendido): `deploy-testing.md`, secciones 12 y 13. Si testing está apagado para ahorrar crédito, se enciende con `make testing-up`.
 
 ## Pendientes
 
-- [ ] Grabar el video corto del recorrido en producción y guardarlo (responsable: por definir).
+- [x] Video corto del recorrido (nivel local, datos de ejemplo): login, dashboard, crear un ticket P1, escalarlo a Nivel 2, cerrarlo y recorrer los tableros. Se guarda fuera del repo; el enlace va en el issue #375.
+- [ ] Regrabar el video en producción cuando exista ese ambiente.
 - [ ] Verificar `make up` en una máquina limpia con Fedora y los datos cargados; registrar el resultado en el issue #375.
-- [ ] Confirmar la URL y la IP de testing con Plataforma.
+- [x] URL de testing confirmada (sección "Direcciones").
 - [ ] Un ensayo completo del plan (mínimo 2 ensayos, según el ROADMAP).

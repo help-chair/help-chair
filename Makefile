@@ -15,7 +15,7 @@ export PODMAN_COMPOSE_WARNING_LOGS ?= false
 				testing-up testing-down testing-deploy testing-images testing-reset testing-tls testing-dns testing-verify \
 				tenant-provision tenant-provision-check tenant-admin-initialize tenant-admin-check tenant-create \
 				tenant-create-check tenant-suspend tenant-resume tenant-status tenant-suspend-check resource-check security-deps \
-				security-images security-zap testing-schedule
+				security-images security-zap testing-schedule demo-seed
 
 help: ## Muestra esta ayuda
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -46,6 +46,17 @@ reset: ## BORRA contenedores y datos de las BD y levanta de nuevo (pide confirma
 	fi
 	$(DC) down -v --remove-orphans
 	$(DC) up --build -d
+
+demo-seed: ## Datos de ejemplo de la demo en el stack local y administrador de demo (DEMO_ADMIN_PASSWORD obligatorio)
+	@test -n "$(DEMO_ADMIN_PASSWORD)" || { echo "Define DEMO_ADMIN_PASSWORD (no la guardes en el repo)."; exit 2; }
+	$(DC) exec -T access python manage.py seed
+	@$(DC) exec -T -e DEMO_ADMIN_EMAIL="$(or $(DEMO_ADMIN_EMAIL),admin@demo.help-chair.test)" -e DEMO_ADMIN_PASSWORD="$(DEMO_ADMIN_PASSWORD)" access \r
+	  python manage.py shell -c "import os; from core.models import Rol, Usuario; c=os.environ['DEMO_ADMIN_EMAIL']; u=Usuario.objects.filter(correo=c).first() or Usuario.objects.create_user(c, os.environ['DEMO_ADMIN_PASSWORD'], nombre='Administrador demo', rol_id=Rol.ADMINISTRADOR); u.set_password(os.environ['DEMO_ADMIN_PASSWORD']); u.rol_id=Rol.ADMINISTRADOR; u.save(); print('administrador de demo:', c)"
+	$(DC) exec -T events python manage.py seed_defaults
+	$(DC) exec -T events python manage.py seed_demo
+	$(DC) exec -T incidents python manage.py loaddata incidentes_ejemplo
+	$(DC) exec -T problems python manage.py seed_demo --confirm-demo
+	$(DC) exec -T knowledge python manage.py loaddata kb_demo
 
 health: ## Consulta /health/ready de cada servicio (requiere make up)
 	@for p in 8001:events 8002:access 8003:requests 8004:incidents 8005:problems 8006:knowledge; do \

@@ -30,10 +30,7 @@ export function N1AreaPanel({ onNavigate }: N1AreaPanelProps) {
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline">Rol: Agente N1 / Mesa de ayuda</Badge>
-          <Badge variant="outline">Vista previa · datos simulados</Badge>
-        </div>
+        <Badge variant="outline">Rol: Agente N1 / Mesa de ayuda</Badge>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

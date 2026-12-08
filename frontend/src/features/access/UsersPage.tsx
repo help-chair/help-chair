@@ -172,7 +172,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
             rol y con qué permisos. Cada cambio publica un evento de seguridad hacia Eventos.
           </p>
         </div>
-        <Badge variant="info">Equipo 2</Badge>
+        <Badge variant="info">RBAC · Multi-tenant</Badge>
       </div>
 
       {error && (
@@ -216,7 +216,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
               Se crea la cuenta sin contraseña y se envía el enlace de activación por correo.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto_auto_auto] sm:items-end">
+          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto_auto_auto] xl:items-end">
             <Field label="Nombre" htmlFor="invitar-nombre">
               <Input
                 id="invitar-nombre"

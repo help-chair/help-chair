@@ -376,138 +376,144 @@ export function RecurrencePoliciesSection({ servicios }: RecurrencePoliciesSecti
         }
         description="Un campo vacío significa «cualquiera»; la política activa más específica tiene prioridad."
       >
-        <form onSubmit={(e) => void guardar(e)} className="space-y-4">
-          {errorForm && (
-            <div
-              role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
-            >
-              {errorForm}
+        <form onSubmit={(e) => void guardar(e)} className="flex min-h-0 flex-1 flex-col">
+          <div className="space-y-4 overflow-y-auto p-5 sm:p-6">
+            {errorForm && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+              >
+                {errorForm}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Field label="Tipo de evento" htmlFor={tipoId}>
+                <Select
+                  id={tipoId}
+                  value={form.event_type}
+                  disabled={Boolean(editando)}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, event_type: e.target.value as EventType | '' }))
+                  }
+                >
+                  <option value="">Cualquiera</option>
+                  {TIPOS.map((t) => (
+                    <option key={t} value={t}>
+                      {TIPO_LABEL[t]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              <Field label="Categoría" htmlFor={categoriaId}>
+                <Select
+                  id={categoriaId}
+                  value={form.category}
+                  disabled={Boolean(editando)}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, category: e.target.value as EventCategory | '' }))
+                  }
+                >
+                  <option value="">Cualquiera</option>
+                  {CATEGORIAS.map((c) => (
+                    <option key={c} value={c}>
+                      {CATEGORIA_LABEL[c]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              <Field label="Servicio" htmlFor={servicioId}>
+                <Select
+                  id={servicioId}
+                  value={form.service_code}
+                  disabled={Boolean(editando)}
+                  onChange={(e) => setForm((prev) => ({ ...prev, service_code: e.target.value }))}
+                >
+                  <option value="">Todos los servicios</option>
+                  {servicios.map((s) => (
+                    <option key={s.id} value={s.code}>
+                      {s.name} ({s.code})
+                    </option>
+                  ))}
+                </Select>
+              </Field>
             </div>
-          )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Field label="Tipo de evento" htmlFor={tipoId}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field
+                label="Umbral de ocurrencias (N)"
+                htmlFor={umbralId}
+                required
+                error={erroresCampo.threshold_count}
+              >
+                <Input
+                  id={umbralId}
+                  type="number"
+                  min={1}
+                  value={form.threshold_count}
+                  invalid={Boolean(erroresCampo.threshold_count)}
+                  aria-describedby={
+                    erroresCampo.threshold_count ? `${umbralId}-description` : undefined
+                  }
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, threshold_count: e.target.value }))
+                  }
+                />
+              </Field>
+
+              <Field
+                label="Ventana de tiempo (días)"
+                htmlFor={ventanaId}
+                required
+                error={erroresCampo.window_days}
+              >
+                <Input
+                  id={ventanaId}
+                  type="number"
+                  min={1}
+                  value={form.window_days}
+                  invalid={Boolean(erroresCampo.window_days)}
+                  aria-describedby={
+                    erroresCampo.window_days ? `${ventanaId}-description` : undefined
+                  }
+                  onChange={(e) => setForm((prev) => ({ ...prev, window_days: e.target.value }))}
+                />
+              </Field>
+            </div>
+
+            <Field label="Acción al cruzar el umbral" htmlFor={accionId} required>
               <Select
-                id={tipoId}
-                value={form.event_type}
-                disabled={Boolean(editando)}
+                id={accionId}
+                value={form.action}
                 onChange={(e) =>
-                  setForm((prev) => ({ ...prev, event_type: e.target.value as EventType | '' }))
+                  setForm((prev) => ({ ...prev, action: e.target.value as RecurrenceAction }))
                 }
               >
-                <option value="">Cualquiera</option>
-                {TIPOS.map((t) => (
-                  <option key={t} value={t}>
-                    {TIPO_LABEL[t]}
+                {ACCIONES.map((a) => (
+                  <option key={a} value={a}>
+                    {ACCION_RECURRENCIA_LABEL[a]}
                   </option>
                 ))}
               </Select>
             </Field>
 
-            <Field label="Categoría" htmlFor={categoriaId}>
-              <Select
-                id={categoriaId}
-                value={form.category}
-                disabled={Boolean(editando)}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, category: e.target.value as EventCategory | '' }))
-                }
-              >
-                <option value="">Cualquiera</option>
-                {CATEGORIAS.map((c) => (
-                  <option key={c} value={c}>
-                    {CATEGORIA_LABEL[c]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            <Field label="Servicio" htmlFor={servicioId}>
-              <Select
-                id={servicioId}
-                value={form.service_code}
-                disabled={Boolean(editando)}
-                onChange={(e) => setForm((prev) => ({ ...prev, service_code: e.target.value }))}
-              >
-                <option value="">Todos los servicios</option>
-                {servicios.map((s) => (
-                  <option key={s.id} value={s.code}>
-                    {s.name} ({s.code})
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field
-              label="Umbral de ocurrencias (N)"
-              htmlFor={umbralId}
-              required
-              error={erroresCampo.threshold_count}
-            >
-              <Input
-                id={umbralId}
-                type="number"
-                min={1}
-                value={form.threshold_count}
-                invalid={Boolean(erroresCampo.threshold_count)}
-                aria-describedby={
-                  erroresCampo.threshold_count ? `${umbralId}-description` : undefined
-                }
-                onChange={(e) => setForm((prev) => ({ ...prev, threshold_count: e.target.value }))}
+            <div className="flex items-center gap-2">
+              <input
+                id={activaId}
+                type="checkbox"
+                checked={form.is_active}
+                onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
+                className="h-4 w-4 rounded border-border text-primary focus-visible:ring-2 focus-visible:ring-ring"
               />
-            </Field>
-
-            <Field
-              label="Ventana de tiempo (días)"
-              htmlFor={ventanaId}
-              required
-              error={erroresCampo.window_days}
-            >
-              <Input
-                id={ventanaId}
-                type="number"
-                min={1}
-                value={form.window_days}
-                invalid={Boolean(erroresCampo.window_days)}
-                aria-describedby={erroresCampo.window_days ? `${ventanaId}-description` : undefined}
-                onChange={(e) => setForm((prev) => ({ ...prev, window_days: e.target.value }))}
-              />
-            </Field>
+              <label htmlFor={activaId} className="text-sm text-slate-700">
+                Política activa para nuevos eventos
+              </label>
+            </div>
           </div>
 
-          <Field label="Acción al cruzar el umbral" htmlFor={accionId} required>
-            <Select
-              id={accionId}
-              value={form.action}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, action: e.target.value as RecurrenceAction }))
-              }
-            >
-              {ACCIONES.map((a) => (
-                <option key={a} value={a}>
-                  {ACCION_RECURRENCIA_LABEL[a]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          <div className="flex items-center gap-2">
-            <input
-              id={activaId}
-              type="checkbox"
-              checked={form.is_active}
-              onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
-              className="h-4 w-4 rounded border-border text-primary focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <label htmlFor={activaId} className="text-sm text-slate-700">
-              Política activa para nuevos eventos
-            </label>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-3 border-t border-border/50 p-5 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={() => setModalAbierto(false)}>
               Cancelar
             </Button>

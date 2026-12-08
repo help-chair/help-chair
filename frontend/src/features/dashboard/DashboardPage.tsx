@@ -306,7 +306,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
 
             <div className="pt-4 border-t border-border flex items-center justify-between text-xs text-slate-600">
               <span>Reglas ITIL v4 de clasificación activas</span>
-              <span>Stack Namespace: K8s multiempresa</span>
+              <span>Monitoreo multi-tenant activo</span>
             </div>
           </Card>
         ) : (

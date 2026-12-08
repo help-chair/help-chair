@@ -13,6 +13,8 @@ import { useArticulos } from './useArticulos'
 interface KnowledgePageProps {
   /** Para pruebas: reemplaza la carga desde services/knowledge. */
   cargarArticulos?: () => Promise<Articulo[]>
+  /** Muestra filtros editoriales y borradores solo a personal de soporte. */
+  esSoporte?: boolean
 }
 
 const ORDEN_ESTADOS: EstadoArticulo[] = ['publicado', 'borrador', 'archivado']
@@ -22,7 +24,7 @@ const ORDEN_ESTADOS: EstadoArticulo[] = ['publicado', 'borrador', 'archivado']
  * frontend/docs/knowledge/. Lee los artículos de services/knowledge
  * (contracts/knowledge/openapi.yaml).
  */
-export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
+export function KnowledgePage({ cargarArticulos, esSoporte = true }: KnowledgePageProps) {
   const modulo = useArticulos(cargarArticulos)
   const buscadorId = useId()
   const [texto, setTexto] = useState('')
@@ -180,7 +182,10 @@ export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
 
       {modulo.carga === 'lista' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <section aria-labelledby="kb-resultados" className="space-y-3 lg:col-span-2">
+          <section
+            aria-labelledby="kb-resultados"
+            className={cn('space-y-3', esSoporte ? 'lg:col-span-2' : 'lg:col-span-3')}
+          >
             <h4 id="kb-resultados" className="text-base font-semibold text-slate-800">
               {titulo}
             </h4>
@@ -196,7 +201,7 @@ export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
                 </p>
                 <p className="mb-4 text-sm text-slate-600">
                   {modulo.articulos.length === 0
-                    ? 'Los artículos que se escriban en services/knowledge aparecerán aquí.'
+                    ? 'Los artículos publicados por el equipo de soporte aparecerán aquí.'
                     : 'Prueba con otras palabras o quita los filtros.'}
                 </p>
                 {hayFiltros && (
@@ -210,81 +215,85 @@ export function KnowledgePage({ cargarArticulos }: KnowledgePageProps) {
             )}
           </section>
 
-          <aside className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Estado de los artículos</CardTitle>
-                <CardDescription>Filtra por el estado editorial del artículo</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-1" role="group" aria-label="Filtrar por estado">
-                  {(['todos', ...ORDEN_ESTADOS] as const).map((opcion) => {
-                    const activa = estado === opcion
-                    const total =
-                      opcion === 'todos'
-                        ? modulo.articulos.length
-                        : modulo.articulos.filter((articulo) => articulo.estado === opcion).length
-                    return (
-                      <li key={opcion}>
-                        <button
-                          type="button"
-                          aria-pressed={activa}
-                          onClick={() => setEstado(opcion)}
-                          className={cn(
-                            'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                            activa
-                              ? 'bg-indigo-50 font-semibold text-indigo-800'
-                              : 'text-slate-700 hover:bg-surface-muted',
-                          )}
-                        >
-                          <span>{opcion === 'todos' ? 'Todos' : ESTADOS[opcion].plural}</span>
-                          <span className="font-mono text-xs">{total}</span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </CardContent>
-            </Card>
-
-            <Card className="border-amber-200">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <FilePenLine size={16} aria-hidden="true" className="text-amber-800" />
-                  Borradores por revisar
-                </CardTitle>
-                <CardDescription>Todavía no los ven los usuarios de la empresa</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {borradores.length === 0 ? (
-                  <p className="text-sm text-slate-600">No hay borradores pendientes.</p>
-                ) : (
-                  <ul className="space-y-2">
-                    {borradores.map((articulo) => (
-                      <li
-                        key={articulo.id}
-                        className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setAbiertoId(articulo.id)}
-                          className="rounded text-left font-semibold text-amber-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          {articulo.titulo}
-                        </button>
-                        <p className="mt-1 text-xs text-amber-800">
-                          Actualizado el{' '}
-                          <time dateTime={articulo.actualizado_en}>
-                            {formatFecha(articulo.actualizado_en)}
-                          </time>
-                        </p>
-                      </li>
-                    ))}
+          {esSoporte && (
+            <aside className="space-y-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Estado de los artículos</CardTitle>
+                  <CardDescription>Filtra por el estado editorial del artículo</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ul className="space-y-1" role="group" aria-label="Filtrar por estado">
+                    {(['todos', ...ORDEN_ESTADOS] as const).map((opcion) => {
+                      const activa = estado === opcion
+                      const total =
+                        opcion === 'todos'
+                          ? modulo.articulos.length
+                          : modulo.articulos.filter((articulo) => articulo.estado === opcion).length
+                      return (
+                        <li key={opcion}>
+                          <button
+                            type="button"
+                            aria-pressed={activa}
+                            onClick={() => setEstado(opcion)}
+                            className={cn(
+                              'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              activa
+                                ? 'bg-indigo-50 font-semibold text-indigo-800'
+                                : 'text-slate-700 hover:bg-surface-muted',
+                            )}
+                          >
+                            <span>{opcion === 'todos' ? 'Todos' : ESTADOS[opcion].plural}</span>
+                            <span className="font-mono text-xs">{total}</span>
+                          </button>
+                        </li>
+                      )
+                    })}
                   </ul>
-                )}
-              </CardContent>
-            </Card>
-          </aside>
+                </CardContent>
+              </Card>
+
+              <Card className="border-amber-200">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <FilePenLine size={16} aria-hidden="true" className="text-amber-800" />
+                    Borradores por revisar
+                  </CardTitle>
+                  <CardDescription>
+                    Visibles únicamente para el equipo de soporte hasta publicarse
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {borradores.length === 0 ? (
+                    <p className="text-sm text-slate-600">No hay borradores pendientes.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {borradores.map((articulo) => (
+                        <li
+                          key={articulo.id}
+                          className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setAbiertoId(articulo.id)}
+                            className="rounded text-left font-semibold text-amber-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {articulo.titulo}
+                          </button>
+                          <p className="mt-1 text-xs text-amber-800">
+                            Actualizado el{' '}
+                            <time dateTime={articulo.actualizado_en}>
+                              {formatFecha(articulo.actualizado_en)}
+                            </time>
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            </aside>
+          )}
         </div>
       )}
     </div>

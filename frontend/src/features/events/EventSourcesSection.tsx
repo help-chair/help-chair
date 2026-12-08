@@ -446,75 +446,77 @@ export function EventSourcesSection() {
         title={editando ? `Editar fuente: ${editando.name}` : 'Nueva fuente de eventos'}
         description="Las fuentes Webhook y Servicio generan una clave X-API-Key única al crearse."
       >
-        <form onSubmit={(e) => void guardar(e)} className="space-y-4">
-          {errorForm && (
-            <div
-              role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+        <form onSubmit={(e) => void guardar(e)} className="flex min-h-0 flex-1 flex-col">
+          <div className="space-y-4 overflow-y-auto p-5 sm:p-6">
+            {errorForm && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+              >
+                {errorForm}
+              </div>
+            )}
+
+            <Field
+              label="Nombre de la fuente"
+              htmlFor={nombreId}
+              required
+              hint="Máximo 100 caracteres. Debe ser único en la empresa."
+              error={erroresCampo.name}
             >
-              {errorForm}
-            </div>
-          )}
+              <Input
+                id={nombreId}
+                maxLength={100}
+                value={form.name}
+                invalid={Boolean(erroresCampo.name)}
+                aria-describedby={`${nombreId}-description`}
+                placeholder="Ej. Prometheus Alertmanager"
+                onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+              />
+            </Field>
 
-          <Field
-            label="Nombre de la fuente"
-            htmlFor={nombreId}
-            required
-            hint="Máximo 100 caracteres. Debe ser único en la empresa."
-            error={erroresCampo.name}
-          >
-            <Input
-              id={nombreId}
-              maxLength={100}
-              value={form.name}
-              invalid={Boolean(erroresCampo.name)}
-              aria-describedby={`${nombreId}-description`}
-              placeholder="Ej. Prometheus Alertmanager"
-              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-            />
-          </Field>
-
-          <Field
-            label="Tipo de fuente"
-            htmlFor={tipoId}
-            required={!editando}
-            hint={
-              editando
-                ? 'El tipo de fuente no se puede cambiar al editar.'
-                : 'Webhook y Servicio reciben clave X-API-Key; Formulario e Interno no.'
-            }
-            error={erroresCampo.kind}
-          >
-            <Select
-              id={tipoId}
-              value={form.kind}
-              disabled={Boolean(editando)}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, kind: e.target.value as EventSourceKind }))
+            <Field
+              label="Tipo de fuente"
+              htmlFor={tipoId}
+              required={!editando}
+              hint={
+                editando
+                  ? 'El tipo de fuente no se puede cambiar al editar.'
+                  : 'Webhook y Servicio reciben clave X-API-Key; Formulario e Interno no.'
               }
+              error={erroresCampo.kind}
             >
-              {TIPOS_FUENTE.map((t) => (
-                <option key={t} value={t}>
-                  {TIPO_FUENTE_LABEL[t]}
-                </option>
-              ))}
-            </Select>
-          </Field>
+              <Select
+                id={tipoId}
+                value={form.kind}
+                disabled={Boolean(editando)}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, kind: e.target.value as EventSourceKind }))
+                }
+              >
+                {TIPOS_FUENTE.map((t) => (
+                  <option key={t} value={t}>
+                    {TIPO_FUENTE_LABEL[t]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
 
-          <div className="flex items-center gap-2">
-            <input
-              id={activaId}
-              type="checkbox"
-              checked={form.is_active}
-              onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
-              className="h-4 w-4 rounded border-border text-primary focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <label htmlFor={activaId} className="text-sm text-slate-700">
-              Fuente activa (desactivarla bloquea inmediatamente su clave de API)
-            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id={activaId}
+                type="checkbox"
+                checked={form.is_active}
+                onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
+                className="h-4 w-4 rounded border-border text-primary focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <label htmlFor={activaId} className="text-sm text-slate-700">
+                Fuente activa (desactivarla bloquea inmediatamente su clave de API)
+              </label>
+            </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-3 border-t border-border/50 p-5 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={() => setModalAbierto(false)}>
               Cancelar
             </Button>

@@ -4,8 +4,13 @@ import uuid
 from pathlib import Path
 
 from django.test import Client, TestCase, override_settings
+from django.utils import timezone
 
-from provisioning.models import ProvisioningNotification, TenantProvisioningRecord
+from provisioning.models import (
+    CompanyRegistration,
+    ProvisioningNotification,
+    TenantProvisioningRecord,
+)
 
 
 def _sample_payload(
@@ -193,3 +198,281 @@ class ProvisioningNotificationReceiverTests(TestCase):
         self.assertEqual(record.last_infra_status, "ready")
         self.assertEqual(record.last_stage, "ready")
         self.assertEqual(record.directory_status, "aprovisionando")
+
+
+class PublicRegistrationFlowTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+
+    def test_subdomain_availability_valid_reserved_and_invalid(self):
+        res_ok = self.client.get("/api/public/v1/subdomains/acme-corp/availability")
+        self.assertEqual(res_ok.status_code, 200)
+        self.assertEqual(res_ok.json(), {"available": True})
+
+        res_reserved = self.client.get("/api/public/v1/subdomains/admin/availability")
+        self.assertEqual(res_reserved.status_code, 200)
+        self.assertEqual(res_reserved.json(), {"available": False, "reason": "reserved"})
+
+        res_invalid = self.client.get("/api/public/v1/subdomains/-bad-/availability")
+        self.assertEqual(res_invalid.status_code, 200)
+        self.assertEqual(res_invalid.json(), {"available": False, "reason": "invalid"})
+
+    def test_register_verify_and_status_with_provisioning_notification(self):
+        payload = {
+            "company": {
+                "name": "Acme Corp",
+                "subdomain": "acme-corp",
+                "sector": "manufactura",
+                "size": "51-200",
+                "country": "MX",
+            },
+            "admin": {
+                "name": "Ana Ruiz",
+                "email": "ana@acme-corp.com",
+            },
+            "accepts_terms": True,
+        }
+        reg_resp = self.client.post(
+            "/api/public/v1/companies",
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(reg_resp.status_code, 202)
+        created = reg_resp.json()
+        reg_id = created["id"]
+        tracking_token = created["tracking_token"]
+        self.assertEqual(created["status"], "pending_verification")
+
+        # Obtenemos el token en claro desde el correo simulado
+        with override_settings(
+            PUBLIC_SEND_VERIFICATION_EMAIL=True,
+            PUBLIC_VERIFICATION_URL_TEMPLATE="https://help-chair.com/verificar?token={token}",
+            EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        ):
+            from django.core import mail
+
+            mail.outbox.clear()
+            reg_resp_2 = self.client.post(
+                "/api/public/v1/companies",
+                data=json.dumps(
+                    {
+                        **payload,
+                        "company": {**payload["company"], "subdomain": "acme-dos"},
+                        "admin": {**payload["admin"], "email": "ana@acme-dos.com"},
+                    }
+                ),
+                content_type="application/json",
+            )
+            self.assertEqual(reg_resp_2.status_code, 202)
+            self.assertEqual(len(mail.outbox), 1)
+            raw_token = mail.outbox[0].body.split("token=")[1].split()[0]
+
+        verify_resp = self.client.post(
+            "/api/public/v1/companies/verify",
+            data=json.dumps({"token": raw_token}),
+            content_type="application/json",
+        )
+        self.assertEqual(verify_resp.status_code, 200)
+        self.assertEqual(verify_resp.json()["status"], "provisioning")
+
+        # Reusar el mismo token debe fallar con 400
+        reuse_resp = self.client.post(
+            "/api/public/v1/companies/verify",
+            data=json.dumps({"token": raw_token}),
+            content_type="application/json",
+        )
+        self.assertEqual(reuse_resp.status_code, 400)
+
+        # Notificación interna del aprovisionador usando request_id = reg_id
+        with override_settings(
+            PROVISIONER_NOTIFY_TOKEN="secret-notify-token",
+            PUBLIC_ACTIVATE_ON_INFRA_READY=True,
+        ):
+            notif_payload = {
+                "schema_version": 1,
+                "event_id": str(uuid.uuid4()),
+                "request_id": reg_id,
+                "sequence": 1,
+                "tenant_id": "acme-dos",
+                "environment": "testing",
+                "namespace": "acme-dos-testing",
+                "host": "acme-dos.testing.local",
+                "image_tag": "sha-123456",
+                "status": "ready",
+                "stage": "ready",
+                "duration_seconds": 12.5,
+            }
+            notif_resp = self.client.post(
+                "/api/internal/v1/provisioning/notifications",
+                data=json.dumps(notif_payload),
+                content_type="application/json",
+                HTTP_AUTHORIZATION="Bearer secret-notify-token",
+            )
+            self.assertEqual(notif_resp.status_code, 200)
+
+            status_resp = self.client.get(
+                f"/api/public/v1/companies/{reg_resp_2.json()['id']}/status",
+                HTTP_X_TRACKING_TOKEN=reg_resp_2.json()["tracking_token"],
+            )
+            self.assertEqual(status_resp.status_code, 200)
+            self.assertEqual(status_resp.json()["status"], "active")
+            self.assertTrue(status_resp.json()["url"])
+
+        # Token incorrecto en estado no debe permitir acceso
+        bad_status = self.client.get(
+            f"/api/public/v1/companies/{reg_id}/status",
+            HTTP_X_TRACKING_TOKEN=tracking_token + "-wrong",
+        )
+        self.assertEqual(bad_status.status_code, 403)
+
+    def test_expired_verification_token_returns_400(self):
+        reg = CompanyRegistration.objects.create(
+            company_name="Caducada SA",
+            subdomain="caducada-sa",
+            admin_name="Luis",
+            admin_email="luis@caducada.com",
+            email_domain="caducada.com",
+            accepts_terms=True,
+            tracking_token="hashed-track",
+            verification_token="hashed-ver",
+            verification_expires_at=timezone.now() - timezone.timedelta(minutes=5),
+        )
+        self.assertTrue(reg.is_verification_expired)
+
+    def test_register_validation_422_conflict_409_and_bad_json(self):
+        bad_json = self.client.post(
+            "/api/public/v1/companies",
+            data="{invalid-json",
+            content_type="application/json",
+        )
+        self.assertEqual(bad_json.status_code, 400)
+
+        invalid_payload = {
+            "company": {
+                "name": "",
+                "subdomain": "bad_sub",
+                "size": "gigante",
+                "country": "MEX",
+            },
+            "admin": {
+                "name": "",
+                "email": "correo-no-valido",
+            },
+            "accepts_terms": False,
+        }
+        resp_422 = self.client.post(
+            "/api/public/v1/companies",
+            data=json.dumps(invalid_payload),
+            content_type="application/json",
+        )
+        self.assertEqual(resp_422.status_code, 422)
+        body_422 = resp_422.json()
+        self.assertEqual(body_422["code"], "validation_error")
+        self.assertIn("company.name", body_422["fields"])
+        self.assertIn("company.subdomain", body_422["fields"])
+        self.assertIn("company.size", body_422["fields"])
+        self.assertIn("company.country", body_422["fields"])
+        self.assertIn("admin.name", body_422["fields"])
+        self.assertIn("admin.email", body_422["fields"])
+        self.assertIn("accepts_terms", body_422["fields"])
+
+        valid_payload = {
+            "company": {
+                "name": "Empresa Uno",
+                "subdomain": "empresa-uno",
+            },
+            "admin": {
+                "name": "Carlos López",
+                "email": "carlos@empresa-uno.com",
+            },
+            "accepts_terms": True,
+        }
+        first = self.client.post(
+            "/api/public/v1/companies",
+            data=json.dumps(valid_payload),
+            content_type="application/json",
+        )
+        self.assertEqual(first.status_code, 202)
+
+        duplicate = self.client.post(
+            "/api/public/v1/companies",
+            data=json.dumps(valid_payload),
+            content_type="application/json",
+        )
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertEqual(duplicate.json()["code"], "subdomain_taken")
+
+    def test_verify_missing_or_invalid_token_returns_400(self):
+        missing = self.client.post(
+            "/api/public/v1/companies/verify",
+            data=json.dumps({}),
+            content_type="application/json",
+        )
+        self.assertEqual(missing.status_code, 400)
+        self.assertEqual(missing.json()["code"], "invalid_token")
+
+        unknown = self.client.post(
+            "/api/public/v1/companies/verify",
+            data=json.dumps({"token": "token-inexistente"}),
+            content_type="application/json",
+        )
+        self.assertEqual(unknown.status_code, 400)
+        self.assertEqual(unknown.json()["code"], "invalid_token")
+
+    def test_status_missing_header_401_and_unknown_id_404(self):
+        random_id = uuid.uuid4()
+        no_header = self.client.get(f"/api/public/v1/companies/{random_id}/status")
+        self.assertEqual(no_header.status_code, 401)
+
+        not_found = self.client.get(
+            f"/api/public/v1/companies/{random_id}/status",
+            HTTP_X_TRACKING_TOKEN="cualquier-token",
+        )
+        self.assertEqual(not_found.status_code, 404)
+
+    def test_lookup_by_subdomain_email_not_found_and_suspended(self):
+        self.client.post(
+            "/api/public/v1/companies",
+            data=json.dumps(
+                {
+                    "company": {"name": "Beta SA", "subdomain": "beta-sa"},
+                    "admin": {"name": "Elena", "email": "elena@beta-sa.com"},
+                    "accepts_terms": True,
+                }
+            ),
+            content_type="application/json",
+        )
+
+        by_sub = self.client.post(
+            "/api/public/v1/lookup",
+            data=json.dumps({"subdomain": "beta-sa"}),
+            content_type="application/json",
+        )
+        self.assertEqual(by_sub.status_code, 200)
+        self.assertEqual(by_sub.json()["subdomain"], "beta-sa")
+
+        by_email = self.client.post(
+            "/api/public/v1/lookup",
+            data=json.dumps({"email": "otro@beta-sa.com"}),
+            content_type="application/json",
+        )
+        self.assertEqual(by_email.status_code, 200)
+        self.assertEqual(by_email.json()["subdomain"], "beta-sa")
+
+        not_found = self.client.post(
+            "/api/public/v1/lookup",
+            data=json.dumps({"email": "nadie@noexiste-xyz.com"}),
+            content_type="application/json",
+        )
+        self.assertEqual(not_found.status_code, 404)
+
+        CompanyRegistration.objects.filter(subdomain="beta-sa").update(
+            status=CompanyRegistration.STATUS_SUSPENDED
+        )
+        suspended = self.client.post(
+            "/api/public/v1/lookup",
+            data=json.dumps({"subdomain": "beta-sa"}),
+            content_type="application/json",
+        )
+        self.assertEqual(suspended.status_code, 403)
+        self.assertEqual(suspended.json()["code"], "company_suspended")

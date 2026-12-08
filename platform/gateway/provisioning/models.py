@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.utils import timezone
 
@@ -53,3 +55,62 @@ class TenantProvisioningRecord(models.Model):
 
     def __str__(self) -> str:
         return f"{self.tenant_id} [{self.directory_status}]"
+
+
+class CompanyRegistration(models.Model):
+    STATUS_PENDING_VERIFICATION = "pending_verification"
+    STATUS_PROVISIONING = "provisioning"
+    STATUS_ACTIVE = "active"
+    STATUS_SUSPENDED = "suspended"
+    STATUS_ERROR = "error"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company_name = models.CharField(max_length=120)
+    subdomain = models.SlugField(max_length=30, unique=True, db_index=True)
+    sector = models.CharField(max_length=60, blank=True, default="")
+    size = models.CharField(max_length=16, blank=True, default="")
+    country = models.CharField(max_length=2, blank=True, default="")
+
+    admin_name = models.CharField(max_length=120)
+    admin_email = models.EmailField(db_index=True)
+    email_domain = models.CharField(max_length=255, db_index=True)
+    accepts_terms = models.BooleanField(default=False)
+
+    status = models.CharField(max_length=32, default=STATUS_PENDING_VERIFICATION)
+    tracking_token = models.CharField(max_length=128, unique=True)
+    verification_token = models.CharField(max_length=128, unique=True)
+    verification_expires_at = models.DateTimeField()
+    email_verified_at = models.DateTimeField(null=True, blank=True)
+    service_url = models.URLField(blank=True, default="")
+    status_message = models.CharField(max_length=255, blank=True, default="")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="idx_comp_reg_status_created"),
+            models.Index(fields=["email_domain"], name="idx_comp_reg_email_domain"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["subdomain"],
+                name="uniq_company_registration_subdomain",
+            ),
+            models.UniqueConstraint(
+                fields=["tracking_token"],
+                name="uniq_company_registration_tracking_token",
+            ),
+            models.UniqueConstraint(
+                fields=["verification_token"],
+                name="uniq_company_registration_verification_token",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.subdomain} [{self.status}]"
+
+    @property
+    def is_verification_expired(self) -> bool:
+        return timezone.now() > self.verification_expires_at

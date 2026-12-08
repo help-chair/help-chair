@@ -22,6 +22,8 @@ export interface Ticket {
   estadoItil: IncidentStatus
   /** Agente asignado (`assigned_to`, ID de Accesos), si lo hay. */
   assignedTo?: string
+  /** Problema vinculado en el servicio de Problemas (`problem_id`), si ya se registró. */
+  problemId?: string
   /** Servicio del catálogo afectado (`affected_service`), si se indicó. */
   affectedService?: string
   /** Vencimiento del SLA (`sla_due_at`); `null` mientras el servicio no lo calcule. */

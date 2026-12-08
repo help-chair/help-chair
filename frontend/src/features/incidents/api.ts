@@ -11,6 +11,8 @@ import {
   type IncidentPatchInput,
   type IncidentStatus,
 } from '@/api/incidents'
+import { crearProblema, vincularIncidenteProblema } from '@/api/problems'
+import type { Prioridad as PrioridadProblema } from '@/features/problems/types'
 import type { Escalation, EscalationLevel, NewTicketInput, Priority, Ticket } from './types'
 
 const PRIORIDAD: Record<Incident['priority'], Priority> = {
@@ -52,6 +54,7 @@ export function incidenteATicket(inc: Incident): Ticket {
     estadoItil,
     assignedTo: inc.assigned_to || undefined,
     affectedService: inc.affected_service || undefined,
+    problemId: inc.problem_id || undefined,
     slaDueAt: inc.sla_due_at ?? null,
     responseStatus: inc.response_status,
     createdAt: inc.created_at,
@@ -181,6 +184,35 @@ export async function escalarIncidente(
   } catch {
     return { ticket: actualizado }
   }
+}
+
+/** Nivel a partir del cual un incidente sin resolver se registra como problema. */
+export const NIVEL_PROBLEMA: EscalationLevel = 3
+
+const PRIORIDAD_PROBLEMA: Record<Priority, PrioridadProblema> = {
+  urgente: 'critica',
+  alta: 'alta',
+  media: 'media',
+  baja: 'baja',
+}
+
+/**
+ * Incidencias → Problemas al llegar al último nivel: crea el problema (`POST /problemas/`),
+ * le vincula el incidente (`POST /problemas/{id}/incidentes/`) y guarda su `problem_id`.
+ * Usa el JWT de quien escala: Problemas exige `tickets:escalar`, el mismo permiso de escalar.
+ */
+export async function registrarComoProblema(ticket: Ticket): Promise<Ticket> {
+  const problema = await crearProblema({
+    titulo: `${ticket.id} · ${ticket.description}`.slice(0, 200),
+    descripcion:
+      `Incidente ${ticket.id} escalado a Nivel ${ticket.level} sin resolver: ` +
+      `se investiga la causa raíz.\n\n${ticket.description}`,
+    prioridad: PRIORIDAD_PROBLEMA[ticket.priority],
+    origen: 'manual',
+  })
+  await vincularIncidenteProblema(problema.id, String(ticket.apiId))
+  const actualizado = await actualizarIncidente(ticket.apiId, { problem_id: String(problema.id) })
+  return conservarDatosDeSesion(ticket, incidenteATicket(actualizado))
 }
 
 /** POST /escalations/{id}/mark-called/. Sin `apiId` (servicio sin v1) solo queda en pantalla. */

@@ -4,15 +4,25 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import type { TabKey } from '@/components/layout/ServiceDeskLayout'
 
+export interface N2Stats {
+  escaladasN2: number
+  problemasEnAnalisis: number
+  serviciosAfectados: string
+}
+
 interface N2AreaPanelProps {
   onNavigate: (tab: TabKey) => void
+  stats?: N2Stats
 }
 
 /**
  * Bloque del Agente N2 dentro del dashboard principal: incidentes escalados,
  * investigación de problemas y servicios afectados, con accesos rápidos.
  */
-export function N2AreaPanel({ onNavigate }: N2AreaPanelProps) {
+export function N2AreaPanel({ onNavigate, stats }: N2AreaPanelProps) {
+  const escaladas = stats?.escaladasN2 ?? 0
+  const enAnalisis = stats?.problemasEnAnalisis ?? 0
+  const servicios = stats?.serviciosAfectados || 'Sin afectación activa'
   return (
     <section aria-labelledby="n2-panel-titulo" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -40,7 +50,9 @@ export function N2AreaPanel({ onNavigate }: N2AreaPanelProps) {
             </p>
             <Flame size={18} className="text-red-600" />
           </div>
-          <p className="text-2xl font-bold text-slate-800 mt-2">2 Activos</p>
+          <p className="text-2xl font-bold text-slate-800 mt-2">
+            {escaladas} {escaladas === 1 ? 'Activo' : 'Activos'}
+          </p>
           <p className="text-xs text-slate-600 mt-1">Requieren atención técnica especializada</p>
         </Card>
 
@@ -51,7 +63,7 @@ export function N2AreaPanel({ onNavigate }: N2AreaPanelProps) {
             </p>
             <AlertTriangle size={18} className="text-amber-600" />
           </div>
-          <p className="text-2xl font-bold text-slate-800 mt-2">1 En Análisis</p>
+          <p className="text-2xl font-bold text-slate-800 mt-2">{enAnalisis} En Análisis</p>
           <p className="text-xs text-slate-600 mt-1">Causa raíz pendiente de identificación</p>
         </Card>
 
@@ -60,7 +72,9 @@ export function N2AreaPanel({ onNavigate }: N2AreaPanelProps) {
             <p className="text-xs font-semibold uppercase text-slate-600">Servicios Afectados</p>
             <Layers size={18} className="text-indigo-600" />
           </div>
-          <p className="text-2xl font-bold text-slate-800 mt-2">Sistemas & BD</p>
+          <p className="truncate text-2xl font-bold text-slate-800 mt-2" title={servicios}>
+            {servicios}
+          </p>
           <p className="text-xs text-slate-600 mt-1">Componentes en monitoreo activo</p>
         </Card>
       </div>

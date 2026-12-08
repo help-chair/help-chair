@@ -415,9 +415,15 @@ interface ErrorConocidoModalProps {
   problema: Problema | null
   onClose: () => void
   onPublicar: (entrada: ErrorConocidoCrear) => Envio
+  articulosKb?: { id: string; titulo: string }[]
 }
 
-export function ErrorConocidoModal({ problema, onClose, onPublicar }: ErrorConocidoModalProps) {
+export function ErrorConocidoModal({
+  problema,
+  onClose,
+  onPublicar,
+  articulosKb = [],
+}: ErrorConocidoModalProps) {
   return (
     <Modal
       open={problema !== null}
@@ -427,7 +433,12 @@ export function ErrorConocidoModal({ problema, onClose, onPublicar }: ErrorConoc
       icon={<Wrench size={20} aria-hidden="true" />}
     >
       {problema && (
-        <ErrorConocidoForm problema={problema} onCancelar={onClose} onPublicar={onPublicar} />
+        <ErrorConocidoForm
+          problema={problema}
+          articulosKb={articulosKb}
+          onCancelar={onClose}
+          onPublicar={onPublicar}
+        />
       )}
     </Modal>
   )
@@ -435,10 +446,12 @@ export function ErrorConocidoModal({ problema, onClose, onPublicar }: ErrorConoc
 
 function ErrorConocidoForm({
   problema,
+  articulosKb,
   onCancelar,
   onPublicar,
 }: {
   problema: Problema
+  articulosKb: { id: string; titulo: string }[]
   onCancelar: () => void
   onPublicar: (entrada: ErrorConocidoCrear) => Envio
 }) {
@@ -462,6 +475,7 @@ function ErrorConocidoForm({
       setIntentos((n) => n + 1)
       return
     }
+    const kbLimpio = articulo.trim()
     void enviarAlServicio(() =>
       onPublicar({
         problema_id: problema.id,
@@ -469,7 +483,9 @@ function ErrorConocidoForm({
         descripcion: problema.descripcion,
         causa_raiz: problema.causa_raiz,
         workaround: workaround.trim(),
-        articulo_kb_id: articulo.trim().toUpperCase(),
+        articulo_kb_id: /^[0-9a-f-]{36}$/i.test(kbLimpio)
+          ? kbLimpio.toLowerCase()
+          : kbLimpio.toUpperCase(),
       }),
     )
   }
@@ -510,15 +526,35 @@ function ErrorConocidoForm({
         <Field
           label="Artículo de la Base de Conocimiento"
           htmlFor={articuloId}
-          hint="Opcional. Ej. KB-028"
+          hint={
+            articulosKb.length > 0
+              ? 'Opcional. Vincula un artículo publicado en la Base de Conocimiento.'
+              : 'Opcional. UUID del artículo publicado en la Base de Conocimiento.'
+          }
         >
-          <Input
-            id={articuloId}
-            value={articulo}
-            maxLength={64}
-            aria-describedby={`${articuloId}-description`}
-            onChange={(event) => setArticulo(event.target.value)}
-          />
+          {articulosKb.length > 0 ? (
+            <Select
+              id={articuloId}
+              value={articulo}
+              aria-describedby={`${articuloId}-description`}
+              onChange={(event) => setArticulo(event.target.value)}
+            >
+              <option value="">Sin artículo vinculado</option>
+              {articulosKb.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.titulo}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <Input
+              id={articuloId}
+              value={articulo}
+              maxLength={64}
+              aria-describedby={`${articuloId}-description`}
+              onChange={(event) => setArticulo(event.target.value)}
+            />
+          )}
         </Field>
       </div>
       <Acciones

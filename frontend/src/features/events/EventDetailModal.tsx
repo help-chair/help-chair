@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { BookOpen, CheckCircle2, History, SlidersHorizontal, X, XCircle } from 'lucide-react'
+import {
+  ArrowUpRight,
+  BookOpen,
+  CheckCircle2,
+  Flame,
+  History,
+  Inbox,
+  ShieldAlert,
+  SlidersHorizontal,
+  X,
+  XCircle,
+} from 'lucide-react'
 import { mensajeDeError } from '@/api/client'
 import {
   actualizarEvento,
@@ -9,6 +20,13 @@ import {
   responderEncuestaKb,
   transicionarEvento,
 } from '@/api/events'
+import {
+  crearIncidente,
+  type Impact as IncidentImpact,
+  type Urgency as IncidentUrgency,
+} from '@/api/incidents'
+import { crearProblema } from '@/api/problems'
+import { crearPeticion, listarServicios as listarServiciosPeticiones } from '@/api/requests'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select } from '@/components/ui/form'
@@ -47,11 +65,41 @@ interface EventDetailModalProps {
   usuarioId?: string
   /** Se invoca tras mutar el evento (triage, transición o encuesta KB) para refrescar el listado. */
   onActualizado?: () => void
+  onOpenIncident?: (incidentCode: string) => void
+  onOpenProblem?: (problemId: number) => void
+  onOpenRequests?: () => void
 }
 
 const CATEGORIAS = Object.keys(CATEGORIA_LABEL) as EventCategory[]
 const IMPACTOS: Impact[] = ['HIGH', 'MEDIUM', 'LOW']
 const CODIGOS_CIERRE = Object.keys(CIERRE_LABEL) as ClosureCode[]
+
+function mapearImpactoIncidente(impacto: Impact | null): IncidentImpact {
+  if (impacto === 'HIGH') return 'alto'
+  if (impacto === 'LOW') return 'bajo'
+  return 'medio'
+}
+
+function mapearUrgenciaIncidente(urgencia: Urgency | null): IncidentUrgency {
+  if (urgencia === 'HIGH') return 'alta'
+  if (urgencia === 'LOW') return 'baja'
+  return 'media'
+}
+
+function mapearPrioridadProblema(
+  prioridad: EventDetail['priority'],
+  tipo: EventDetail['event_type'],
+): 'critica' | 'alta' | 'media' | 'baja' {
+  if (prioridad === 'P1') return 'critica'
+  if (prioridad === 'P2' || tipo === 'EXCEPTION') return 'alta'
+  if (prioridad === 'P4') return 'baja'
+  return 'media'
+}
+
+type DestinoDerivado =
+  | { tipo: 'incident'; codigo: string }
+  | { tipo: 'problem'; id: number; etiqueta: string }
+  | { tipo: 'request'; folio: string }
 
 export function EventDetailModal({
   eventId,
@@ -59,6 +107,9 @@ export function EventDetailModal({
   puedeGestionar = false,
   usuarioId,
   onActualizado,
+  onOpenIncident,
+  onOpenProblem,
+  onOpenRequests,
 }: EventDetailModalProps) {
   const [detalle, setDetalle] = useState<EventDetail | null>(null)
   const [cargando, setCargando] = useState(true)
@@ -83,6 +134,10 @@ export function EventDetailModal({
 
   // Encuesta KB (POST /events/{id}/kb-survey)
   const [enviandoEncuesta, setEnviandoEncuesta] = useState(false)
+
+  // Escalamiento / derivación directa hacia Incidencias, Problemas o Peticiones
+  const [derivandoA, setDerivandoA] = useState<'incident' | 'problem' | 'request' | null>(null)
+  const [destinoDerivado, setDestinoDerivado] = useState<DestinoDerivado | null>(null)
 
   // Mensajes de acción
   const [mensajeExito, setMensajeExito] = useState('')
@@ -286,6 +341,80 @@ export function EventDetailModal({
     }
   }
 
+  async function registrarNotaEnEvento(nota: string) {
+    if (!detalle) return
+    try {
+      let actualizado = await actualizarEvento(eventId, { note: nota })
+      if (detalle.state === 'NEW' && transicionesPermitidas.includes('ASSIGNED')) {
+        actualizado = await transicionarEvento(eventId, {
+          to_state: 'ASSIGNED',
+          reason: nota,
+        })
+      }
+      setDetalle((prev) => (prev ? { ...prev, ...actualizado } : actualizado))
+      sincronizarFormularios(actualizado)
+      void cargarSecundarios()
+      onActualizado?.()
+    } catch {
+      // Si el evento ya está en un estado que no admite nota/transición, el registro derivado ya quedó creado.
+    }
+  }
+
+  async function derivarEvento(destino: 'incident' | 'problem' | 'request') {
+    if (!detalle || derivandoA) return
+    setErrorAccion('')
+    setMensajeExito('')
+    setDerivandoA(destino)
+    try {
+      const reportante = detalle.reporter_ref || usuarioId || 'eventos'
+      if (destino === 'incident') {
+        const creado = await crearIncidente({
+          title: detalle.title.slice(0, 200),
+          description: `${detalle.message || detalle.title}\n\nOrigen: Evento ${detalle.id}`,
+          impact: mapearImpactoIncidente(detalle.impact),
+          urgency: mapearUrgenciaIncidente(detalle.urgency),
+          reported_by: reportante,
+          assignment_group: 'nivel-1',
+          source_event_id: detalle.id,
+          ...(detalle.service_code ? { affected_service: detalle.service_code } : {}),
+        })
+        await registrarNotaEnEvento(`Escalado a Incidencias (${creado.code}).`)
+        setDestinoDerivado({ tipo: 'incident', codigo: creado.code })
+        setMensajeExito(`Evento escalado como incidencia ${creado.code}.`)
+      } else if (destino === 'problem') {
+        const creado = await crearProblema({
+          titulo: detalle.title.slice(0, 200),
+          descripcion: `${detalle.message || detalle.title}\n\nDerivado desde evento ${detalle.id} (${detalle.occurrence_count} ocurrencias).`,
+          prioridad: mapearPrioridadProblema(detalle.priority, detalle.event_type),
+          origen: detalle.occurrence_count > 1 ? 'patron' : 'manual',
+        })
+        const etiqueta = `PRB-${String(creado.id).padStart(3, '0')}`
+        await registrarNotaEnEvento(`Derivado a Problemas (${etiqueta}).`)
+        setDestinoDerivado({ tipo: 'problem', id: creado.id, etiqueta })
+        setMensajeExito(`Evento derivado a Problemas como ${etiqueta}.`)
+      } else {
+        const servicios = await listarServiciosPeticiones().catch(() => [])
+        const servicioId = Array.isArray(servicios) && servicios.length > 0 ? servicios[0].id : 1
+        const creada = await crearPeticion({
+          tipo: 'servicio',
+          servicio: servicioId,
+          titulo: detalle.title.slice(0, 150),
+          descripcion: detalle.message || detalle.title,
+          solicitante_id: reportante,
+          evento_id: detalle.id,
+        })
+        const folio = `REQ-${creada.id.slice(0, 8).toUpperCase()}`
+        await registrarNotaEnEvento(`Convertido en petición (${folio}).`)
+        setDestinoDerivado({ tipo: 'request', folio })
+        setMensajeExito(`Evento registrado en Peticiones (${folio}).`)
+      }
+    } catch (err: unknown) {
+      setErrorAccion(mensajeDeError(err, 'No se pudo derivar el evento al módulo seleccionado.'))
+    } finally {
+      setDerivandoA(null)
+    }
+  }
+
   const tienePayload = detalle && Object.keys(detalle.payload ?? {}).length > 0
   const puedeResponderEncuesta =
     Boolean(detalle?.kb_response) &&
@@ -364,9 +493,51 @@ export function EventDetailModal({
                 <div
                   role="status"
                   aria-live="polite"
-                  className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
                 >
-                  {mensajeExito}
+                  <span>{mensajeExito}</span>
+                  {destinoDerivado?.tipo === 'incident' && onOpenIncident && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        onClose()
+                        onOpenIncident(destinoDerivado.codigo)
+                      }}
+                    >
+                      Abrir {destinoDerivado.codigo}
+                      <ArrowUpRight size={14} aria-hidden="true" />
+                    </Button>
+                  )}
+                  {destinoDerivado?.tipo === 'problem' && onOpenProblem && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        onClose()
+                        onOpenProblem(destinoDerivado.id)
+                      }}
+                    >
+                      Abrir {destinoDerivado.etiqueta}
+                      <ArrowUpRight size={14} aria-hidden="true" />
+                    </Button>
+                  )}
+                  {destinoDerivado?.tipo === 'request' && onOpenRequests && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        onClose()
+                        onOpenRequests()
+                      }}
+                    >
+                      Ver en Peticiones
+                      <ArrowUpRight size={14} aria-hidden="true" />
+                    </Button>
+                  )}
                 </div>
               )}
 
@@ -525,6 +696,48 @@ export function EventDetailModal({
 
               {puedeGestionar && (
                 <div className="rounded-lg border border-border bg-slate-50/70 p-4 space-y-4">
+                  <div className="space-y-2 pb-3 border-b border-border">
+                    <p className="text-xs font-semibold uppercase text-slate-700">
+                      Escalar o Derivar Evento a otro Módulo ITIL
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      Crea el registro correspondiente vinculado a este evento y actualiza su
+                      seguimiento:
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={derivandoA !== null || detalle.state === 'CLOSED'}
+                        onClick={() => void derivarEvento('incident')}
+                      >
+                        <Flame size={14} className="text-red-600" aria-hidden="true" />
+                        {derivandoA === 'incident' ? 'Escalando…' : 'Escalar a Incidencia'}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={derivandoA !== null || detalle.state === 'CLOSED'}
+                        onClick={() => void derivarEvento('problem')}
+                      >
+                        <ShieldAlert size={14} className="text-amber-600" aria-hidden="true" />
+                        {derivandoA === 'problem' ? 'Derivando…' : 'Derivar a Problema'}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={derivandoA !== null || detalle.state === 'CLOSED'}
+                        onClick={() => void derivarEvento('request')}
+                      >
+                        <Inbox size={14} className="text-purple-600" aria-hidden="true" />
+                        {derivandoA === 'request' ? 'Creando…' : 'Convertir en Petición'}
+                      </Button>
+                    </div>
+                  </div>
+
                   <div className="flex items-center gap-2">
                     <SlidersHorizontal size={16} className="text-indigo-700" aria-hidden="true" />
                     <p className="text-xs font-semibold uppercase text-slate-700">

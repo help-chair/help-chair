@@ -75,6 +75,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
     departamento: '',
   })
   const [errorInvitacion, setErrorInvitacion] = useState('')
+  const [enlaceDirecto, setEnlaceDirecto] = useState<{ correo: string; url: string } | null>(null)
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -144,6 +145,9 @@ export function UsersPage({ usuario }: UsersPageProps) {
       const nuevo = await inviteUser(datosInvitacion)
       setUsuarios((actuales) => [...actuales, nuevo])
       setInvitacion({ nombre: '', correo: '', rol: 'usuario_final', departamento: '' })
+      setEnlaceDirecto(
+        nuevo.enlace_activacion ? { correo: nuevo.correo, url: nuevo.enlace_activacion } : null,
+      )
       setAviso(`Invitación enviada a ${correo}.`)
     } catch (e) {
       setErrorInvitacion(
@@ -190,6 +194,17 @@ export function UsersPage({ usuario }: UsersPageProps) {
         >
           {aviso}
         </p>
+      )}
+      {enlaceDirecto && (
+        <div
+          role="status"
+          className="space-y-1.5 rounded-lg border border-indigo-200 bg-indigo-50 p-4 text-xs text-indigo-900"
+        >
+          <p className="font-semibold">
+            Enlace de activación directa para {enlaceDirecto.correo} (un solo uso):
+          </p>
+          <p className="break-all font-mono text-indigo-800">{enlaceDirecto.url}</p>
+        </div>
       )}
 
       {/* Resumen de roles */}

@@ -1,5 +1,5 @@
 // API de Base de Conocimiento. Contrato: contracts/knowledge/openapi.yaml (Equipo 5).
-import { apiGet, apiPost } from './client'
+import { apiGet, apiPatch, apiPost, apiPut } from './client'
 
 const BASE = '/api/knowledge/v1'
 
@@ -34,6 +34,23 @@ export interface ArticuloCrearInput {
   visibilidad?: VisibilidadArticuloContrato
 }
 
+export type ArticuloActualizarInput = ArticuloCrearInput
+
+export interface UsoArticuloContrato {
+  id: number
+  interaccion_id: string
+  articulo_id: string
+  registrado_en: string
+}
+
+export interface ValoracionArticuloContrato {
+  articulo_id: string
+  interaccion_id: string
+  util: boolean
+  creado_en: string
+  actualizado_en: string
+}
+
 export function listarArticulos(
   filtros: {
     q?: string
@@ -56,4 +73,29 @@ export function listarArticulos(
 
 export function crearArticulo(entrada: ArticuloCrearInput) {
   return apiPost<ArticuloContrato>(`${BASE}/articulos/`, entrada)
+}
+
+export function actualizarArticulo(id: string, cambios: ArticuloActualizarInput) {
+  return apiPatch<ArticuloContrato>(`${BASE}/articulos/${encodeURIComponent(id)}/`, cambios)
+}
+
+export function publicarArticulo(id: string) {
+  return apiPost<ArticuloContrato>(`${BASE}/articulos/${encodeURIComponent(id)}/publicar/`, {})
+}
+
+export function archivarArticulo(id: string) {
+  return apiPost<ArticuloContrato>(`${BASE}/articulos/${encodeURIComponent(id)}/archivar/`, {})
+}
+
+export function registrarUsoArticulo(id: string, interaccion_id: string) {
+  return apiPost<UsoArticuloContrato>(`${BASE}/articulos/${encodeURIComponent(id)}/usos/`, {
+    interaccion_id,
+  })
+}
+
+export function valorarArticulo(id: string, interaccion_id: string, util: boolean) {
+  return apiPut<ValoracionArticuloContrato>(
+    `${BASE}/articulos/${encodeURIComponent(id)}/usos/${encodeURIComponent(interaccion_id)}/valoracion/`,
+    { util },
+  )
 }

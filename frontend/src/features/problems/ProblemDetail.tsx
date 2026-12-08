@@ -22,6 +22,8 @@ interface ProblemDetailProps {
   onAvanzar: () => void
   onVincular: () => void
   onDesvincular: (incidenteId: string) => void
+  onOpenIncident?: (incidentId: string) => void
+  onOpenArticle?: (articleId: string) => void
 }
 
 /** Detalle de un problema: ciclo de vida, análisis de causa raíz, incidencias y error conocido. */
@@ -37,6 +39,8 @@ export function ProblemDetail({
   onAvanzar,
   onVincular,
   onDesvincular,
+  onOpenIncident,
+  onOpenArticle,
 }: ProblemDetailProps) {
   const codigo = codigoProblema(problema.id)
   const destino = siguienteEstado(problema.estado)
@@ -194,7 +198,17 @@ export function ProblemDetail({
                     {incidentes.map((vinculo) => (
                       <tr key={vinculo.id}>
                         <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-slate-900">
-                          {vinculo.incidente_id}
+                          {onOpenIncident ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenIncident(vinculo.incidente_id)}
+                              className="rounded text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              {vinculo.incidente_id}
+                            </button>
+                          ) : (
+                            vinculo.incidente_id
+                          )}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                           <time dateTime={vinculo.vinculado_en}>
@@ -243,12 +257,24 @@ export function ProblemDetail({
                     Solución temporal (workaround)
                   </p>
                   <p className="text-sm text-slate-700">{errorConocido.workaround}</p>
-                  {errorConocido.articulo_kb_id && (
-                    <p className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
-                      <BookOpen size={16} aria-hidden="true" />
-                      Artículo {errorConocido.articulo_kb_id} en la Base de Conocimiento
-                    </p>
-                  )}
+                  {errorConocido.articulo_kb_id &&
+                    (onOpenArticle ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenArticle(errorConocido.articulo_kb_id)}
+                        className="flex w-full items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-left text-sm text-emerald-800 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <BookOpen size={16} aria-hidden="true" className="shrink-0" />
+                        <span className="truncate">
+                          Abrir artículo {errorConocido.articulo_kb_id} en Base de Conocimiento
+                        </span>
+                      </button>
+                    ) : (
+                      <p className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+                        <BookOpen size={16} aria-hidden="true" />
+                        Artículo {errorConocido.articulo_kb_id} en la Base de Conocimiento
+                      </p>
+                    ))}
                   <p className="text-xs text-slate-600">
                     Publicado el {formatFecha(errorConocido.creado_en)}
                   </p>

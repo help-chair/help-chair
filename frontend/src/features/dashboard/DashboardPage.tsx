@@ -12,6 +12,10 @@ import {
   ShieldAlert,
 } from 'lucide-react'
 import { mensajeDeError } from '@/api/client'
+import { listarEventos } from '@/api/events'
+import { listarIncidentes } from '@/api/incidents'
+import { listarProblemas } from '@/api/problems'
+import { listarPeticiones } from '@/api/requests'
 import type { TabKey } from '@/components/layout/ServiceDeskLayout'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -19,8 +23,11 @@ import type { RolId } from '@/features/access/types'
 import { cargarEventos } from '@/features/events/api'
 import { DESTINO_LABEL, ESTADO_LABEL, hora } from '@/features/events/data'
 import type { EventListItem } from '@/features/events/types'
-import { N1AreaPanel } from './N1AreaPanel'
-import { N2AreaPanel } from './N2AreaPanel'
+import { cargarArticulos } from '@/features/knowledge/api'
+import { nombreCategoria } from '@/features/knowledge/data'
+import type { Articulo } from '@/features/knowledge/types'
+import { N1AreaPanel, type N1Stats } from './N1AreaPanel'
+import { N2AreaPanel, type N2Stats } from './N2AreaPanel'
 
 interface DashboardPageProps {
   onNavigate: (tab: TabKey) => void
@@ -28,14 +35,196 @@ interface DashboardPageProps {
   secciones?: TabKey[]
   /** Rol de la sesión, para personalizar bloques (p. ej. el panel del N2). */
   rolId?: RolId
+  /** ID del usuario autenticado (para filtrar peticiones propias en rol usuario_final). */
+  usuarioId?: string
+  /** Abre un artículo específico en Base de Conocimiento. */
+  onOpenArticle?: (articleId: string) => void
 }
 
-export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPageProps) {
-  const puedeVer = (seccion: TabKey) => secciones === undefined || secciones.includes(seccion)
+interface DashboardKpis {
+  totalEventos: number
+  eventos24h: number
+  pctClasificados: number
+  incidenciasAbiertas: number
+  incidenciasP1: number
+  peticionesActivas: number
+  peticionesPorAprobar: number
+  totalGuias: number
+  articulosDestacados: Articulo[]
+  slaCumplimiento: string
+  n1: N1Stats
+  n2: N2Stats
+}
+
+const KPIS_INICIALES: DashboardKpis = {
+  totalEventos: 0,
+  eventos24h: 0,
+  pctClasificados: 100,
+  incidenciasAbiertas: 0,
+  incidenciasP1: 0,
+  peticionesActivas: 0,
+  peticionesPorAprobar: 0,
+  totalGuias: 0,
+  articulosDestacados: [],
+  slaCumplimiento: '100.0%',
+  n1: {
+    incidenciasActivas: 0,
+    sinClasificar: 0,
+    peticionesPorAprobar: 0,
+    peticionesEnProvision: 0,
+    slaPorVencer: 0,
+  },
+  n2: {
+    escaladasN2: 0,
+    problemasEnAnalisis: 0,
+    serviciosAfectados: 'Sin afectación activa',
+  },
+}
+
+const ESTADOS_INC_CERRADOS = new Set(['resuelto', 'cerrado', 'rechazado', 'cancelado'])
+const ESTADOS_REQ_INACTIVOS = new Set(['resuelto', 'cerrado', 'cancelado'])
+
+export function DashboardPage({
+  onNavigate,
+  secciones,
+  rolId,
+  usuarioId,
+  onOpenArticle,
+}: DashboardPageProps) {
+  const puedeVer = useCallback(
+    (seccion: TabKey) => secciones === undefined || secciones.includes(seccion),
+    [secciones],
+  )
 
   const isTecnico = puedeVer('events') || puedeVer('incidents')
   const esN1 = rolId === 'agente_n1'
   const esN2 = rolId === 'agente_n2'
+  const [kpis, setKpis] = useState<DashboardKpis>(KPIS_INICIALES)
+
+  useEffect(() => {
+    let vigente = true
+
+    async function cargarKpis() {
+      const ahora = Date.now()
+      const hace24h = ahora - 24 * 60 * 60 * 1000
+
+      const [eventosRes, incidentesRes, peticionesRes, problemasRes, articulosRes] =
+        await Promise.all([
+          puedeVer('events')
+            ? listarEventos({ ordering: '-last_seen_at', limit: 100, offset: 0 }).catch(() => null)
+            : Promise.resolve(null),
+          puedeVer('incidents')
+            ? listarIncidentes({ page: 1 }).catch(() => null)
+            : Promise.resolve(null),
+          puedeVer('requests')
+            ? listarPeticiones(!isTecnico && usuarioId ? { solicitante_id: usuarioId } : {}).catch(
+                () => null,
+              )
+            : Promise.resolve(null),
+          puedeVer('problems')
+            ? listarProblemas({ pagina: 1, tamanoPagina: 50 }).catch(() => null)
+            : Promise.resolve(null),
+          !isTecnico && puedeVer('knowledge')
+            ? cargarArticulos().catch(() => null)
+            : Promise.resolve(null),
+        ])
+
+      if (!vigente) return
+
+      const listaEventos = Array.isArray(eventosRes?.results) ? eventosRes.results : []
+      const totalEventos =
+        typeof eventosRes?.count === 'number' ? eventosRes.count : listaEventos.length
+      const eventos24h = listaEventos.filter((e) => Date.parse(e.last_seen_at) >= hace24h).length
+      const clasificados = listaEventos.filter((e) => e.state !== 'NEW').length
+      const pctClasificados =
+        listaEventos.length > 0 ? Math.round((clasificados / listaEventos.length) * 100) : 100
+
+      const listaInc = Array.isArray(incidentesRes?.results) ? incidentesRes.results : []
+      const abiertas = listaInc.filter((i) => !ESTADOS_INC_CERRADOS.has(i.status ?? ''))
+      const incidenciasP1 = abiertas.filter((i) => i.priority === 'P1').length
+      const sinClasificar = abiertas.filter((i) => i.status === 'nuevo').length
+      const escaladasN2 = abiertas.filter(
+        (i) =>
+          (i.support_level ?? 1) >= 2 ||
+          i.assignment_group === 'nivel-2' ||
+          i.assignment_group === 'nivel-3',
+      ).length
+      const slaPorVencer = abiertas.filter(
+        (i) =>
+          i.sla_status === 'por_vencer' ||
+          i.sla_status === 'vencido' ||
+          i.response_status === 'vencida' ||
+          (i.sla_due_at ? Date.parse(i.sla_due_at) - ahora <= 2 * 60 * 60 * 1000 : false),
+      ).length
+
+      const serviciosSet = Array.from(
+        new Set(abiertas.map((i) => i.affected_service?.trim()).filter(Boolean)),
+      ) as string[]
+      const serviciosAfectados =
+        serviciosSet.length > 0 ? serviciosSet.slice(0, 2).join(', ') : 'Sin afectación activa'
+
+      const listaReq = Array.isArray(peticionesRes) ? peticionesRes : []
+      const peticionesActivas = listaReq.filter((r) => !ESTADOS_REQ_INACTIVOS.has(r.estado)).length
+      const peticionesPorAprobar = listaReq.filter(
+        (r) => r.estado === 'nuevo' && r.estado_aprobacion === 'pendiente',
+      ).length
+      const peticionesEnProvision = listaReq.filter(
+        (r) => r.estado === 'asignado' || r.estado === 'en_proceso',
+      ).length
+
+      const listaProb = Array.isArray(problemasRes?.results) ? problemasRes.results : []
+      const problemasEnAnalisis = listaProb.filter(
+        (p) => p.estado === 'en_analisis' || p.estado === 'registrado',
+      ).length
+
+      const listaKb = Array.isArray(articulosRes) ? articulosRes : []
+      const publicados = listaKb.filter((a) => a.estado === 'publicado')
+
+      const conSla = listaInc.filter((i) => i.sla_status && i.sla_status !== 'sin_sla')
+      let slaCumplimiento = '100.0%'
+      if (conSla.length > 0) {
+        const cumplidos = conSla.filter(
+          (i) => i.sla_status !== 'vencido' && i.sla_status !== 'incumplido',
+        ).length
+        slaCumplimiento = `${((cumplidos / conSla.length) * 100).toFixed(1)}%`
+      } else if (listaInc.length > 0) {
+        const vencidos = abiertas.filter(
+          (i) => i.sla_due_at && Date.parse(i.sla_due_at) < ahora,
+        ).length
+        slaCumplimiento = `${(((listaInc.length - vencidos) / listaInc.length) * 100).toFixed(1)}%`
+      }
+
+      setKpis({
+        totalEventos,
+        eventos24h,
+        pctClasificados,
+        incidenciasAbiertas: abiertas.length,
+        incidenciasP1,
+        peticionesActivas,
+        peticionesPorAprobar,
+        totalGuias: publicados.length,
+        articulosDestacados: publicados.slice(0, 3),
+        slaCumplimiento,
+        n1: {
+          incidenciasActivas: abiertas.length,
+          sinClasificar,
+          peticionesPorAprobar,
+          peticionesEnProvision,
+          slaPorVencer,
+        },
+        n2: {
+          escaladasN2,
+          problemasEnAnalisis,
+          serviciosAfectados,
+        },
+      })
+    }
+
+    void cargarKpis()
+    return () => {
+      vigente = false
+    }
+  }, [puedeVer, isTecnico, usuarioId])
 
   return (
     <div className="space-y-6">
@@ -93,9 +282,11 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
               className="p-5 flex items-center justify-between cursor-pointer hover:border-indigo-300 transition-all hover:shadow-md"
             >
               <div>
-                <p className="text-xs font-semibold uppercase text-slate-600">Eventos (24h)</p>
-                <p className="text-2xl font-bold text-slate-800 mt-1">128</p>
-                <p className="text-xs text-emerald-600 font-medium mt-1">94% auto-clasificados</p>
+                <p className="text-xs font-semibold uppercase text-slate-600">Eventos</p>
+                <p className="text-2xl font-bold text-slate-800 mt-1">{kpis.totalEventos}</p>
+                <p className="text-xs text-emerald-700 font-medium mt-1">
+                  {kpis.eventos24h} en 24h · {kpis.pctClasificados}% clasificados
+                </p>
               </div>
               <div className="p-3 bg-blue-50 text-blue-600 rounded-lg">
                 <Activity size={24} />
@@ -111,8 +302,12 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                 <p className="text-xs font-semibold uppercase text-slate-600">
                   Incidencias Abiertas
                 </p>
-                <p className="text-2xl font-bold text-red-600 mt-1">4</p>
-                <p className="text-xs text-slate-600 mt-1">1 P1 Crítica activa</p>
+                <p className="text-2xl font-bold text-red-600 mt-1">{kpis.incidenciasAbiertas}</p>
+                <p className="text-xs text-slate-600 mt-1">
+                  {kpis.incidenciasP1 === 1
+                    ? '1 P1 Crítica activa'
+                    : `${kpis.incidenciasP1} P1 Críticas activas`}
+                </p>
               </div>
               <div className="p-3 bg-red-50 text-red-600 rounded-lg">
                 <Flame size={24} />
@@ -128,7 +323,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
             >
               <div>
                 <p className="text-xs font-semibold uppercase text-slate-600">Mis Peticiones</p>
-                <p className="text-2xl font-bold text-slate-800 mt-1">3</p>
+                <p className="text-2xl font-bold text-slate-800 mt-1">{kpis.peticionesActivas}</p>
                 <p className="text-xs text-indigo-600 font-medium mt-1">En curso y revisión</p>
               </div>
               <div className="p-3 bg-indigo-50 text-indigo-600 rounded-lg">
@@ -145,7 +340,9 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                 <p className="text-xs font-semibold uppercase text-slate-600">
                   Base de Conocimiento
                 </p>
-                <p className="text-2xl font-bold text-emerald-600 mt-1">14 Guías</p>
+                <p className="text-2xl font-bold text-emerald-700 mt-1">
+                  {kpis.totalGuias} {kpis.totalGuias === 1 ? 'Guía' : 'Guías'}
+                </p>
                 <p className="text-xs text-slate-600 mt-1">Artículos de autoservicio</p>
               </div>
               <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
@@ -161,9 +358,11 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
           className="p-5 flex items-center justify-between cursor-pointer hover:border-purple-300 transition-all hover:shadow-md"
         >
           <div>
-            <p className="text-xs font-semibold uppercase text-slate-600">Peticiones de Servicio</p>
-            <p className="text-2xl font-bold text-slate-800 mt-1">18</p>
-            <p className="text-xs text-purple-600 font-medium mt-1">3 en aprobación</p>
+            <p className="text-xs font-semibold uppercase text-slate-600">Peticiones Activas</p>
+            <p className="text-2xl font-bold text-slate-800 mt-1">{kpis.peticionesActivas}</p>
+            <p className="text-xs text-purple-700 font-medium mt-1">
+              {kpis.peticionesPorAprobar} en aprobación
+            </p>
           </div>
           <div className="p-3 bg-purple-50 text-purple-600 rounded-lg">
             <Inbox size={24} />
@@ -174,7 +373,7 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
         <Card className="p-5 flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold uppercase text-slate-600">Cumplimiento SLA</p>
-            <p className="text-2xl font-bold text-emerald-600 mt-1">98.2%</p>
+            <p className="text-2xl font-bold text-emerald-700 mt-1">{kpis.slaCumplimiento}</p>
             <p className="text-xs text-slate-600 mt-1">Meta mensual: 95.0%</p>
           </div>
           <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
@@ -184,8 +383,8 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
       </div>
 
       {/* Panel de Primera Línea (N1) o del Especialista (N2) */}
-      {esN1 && <N1AreaPanel onNavigate={onNavigate} />}
-      {esN2 && <N2AreaPanel onNavigate={onNavigate} />}
+      {esN1 && <N1AreaPanel onNavigate={onNavigate} stats={kpis.n1} />}
+      {esN2 && <N2AreaPanel onNavigate={onNavigate} stats={kpis.n2} />}
 
       {/* Resumen de Accesos Rápidos y Últimos Eventos */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -331,52 +530,38 @@ export function DashboardPage({ onNavigate, secciones, rolId }: DashboardPagePro
                 </Button>
               </div>
 
-              <div className="space-y-3">
-                <div
-                  onClick={() => onNavigate('knowledge')}
-                  className="p-3.5 rounded-lg border border-border bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between gap-3 text-sm"
-                >
-                  <div className="space-y-0.5">
-                    <span className="text-xs px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium border border-emerald-100">
-                      Conectividad & Red
-                    </span>
-                    <p className="font-medium text-slate-800 mt-1">
-                      ¿Cómo solicitar y configurar acceso a VPN para trabajo remoto?
-                    </p>
-                  </div>
-                  <ArrowRight size={16} className="text-slate-600 shrink-0" />
+              {kpis.articulosDestacados.length > 0 ? (
+                <div className="space-y-3">
+                  {kpis.articulosDestacados.map((art) => (
+                    <button
+                      key={art.id}
+                      type="button"
+                      onClick={() =>
+                        onOpenArticle ? onOpenArticle(art.id) : onNavigate('knowledge')
+                      }
+                      className="w-full p-3.5 rounded-lg border border-border bg-slate-50/50 hover:bg-slate-50 transition-colors text-left flex items-center justify-between gap-3 text-sm"
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <span className="text-xs px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium border border-emerald-100">
+                          {nombreCategoria(art.categoria)}
+                        </span>
+                        <p className="font-medium text-slate-800 mt-1 truncate">{art.titulo}</p>
+                      </div>
+                      <ArrowRight size={16} className="text-slate-600 shrink-0" />
+                    </button>
+                  ))}
                 </div>
-
-                <div
-                  onClick={() => onNavigate('knowledge')}
-                  className="p-3.5 rounded-lg border border-border bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between gap-3 text-sm"
-                >
-                  <div className="space-y-0.5">
-                    <span className="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium border border-blue-100">
-                      Cuentas y Seguridad
-                    </span>
-                    <p className="font-medium text-slate-800 mt-1">
-                      Guía para restablecer contraseña y activar verificación en dos pasos
-                    </p>
-                  </div>
-                  <ArrowRight size={16} className="text-slate-600 shrink-0" />
+              ) : (
+                <div className="rounded-lg border border-border p-6 text-center space-y-2">
+                  <p className="text-sm font-semibold text-slate-800">
+                    Explora los servicios y guías disponibles
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Consulta la Base de Conocimiento o levanta una solicitud en el Catálogo de
+                    Servicios.
+                  </p>
                 </div>
-
-                <div
-                  onClick={() => onNavigate('requests')}
-                  className="p-3.5 rounded-lg border border-border bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between gap-3 text-sm"
-                >
-                  <div className="space-y-0.5">
-                    <span className="text-xs px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-medium border border-purple-100">
-                      Equipamiento
-                    </span>
-                    <p className="font-medium text-slate-800 mt-1">
-                      Solicitud de cambio de periféricos, teclado y monitor secundario
-                    </p>
-                  </div>
-                  <ArrowRight size={16} className="text-slate-600 shrink-0" />
-                </div>
-              </div>
+              )}
             </div>
 
             <div className="pt-4 border-t border-border flex items-center justify-between text-xs text-slate-600">

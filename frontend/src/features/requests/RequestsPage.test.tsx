@@ -370,4 +370,48 @@ describe('RequestsPage', () => {
     await user.click(screen.getByRole('button', { name: /reintentar/i }))
     expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
+
+  it('aprueba, atiende y resuelve peticiones desde la Cola de atención', async () => {
+    const user = userEvent.setup()
+    stubEscritorio(true)
+    const llamadas: { url: string; method: string; body?: unknown }[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      llamadas.push({ url, method, body })
+
+      if (url.endsWith('/aprobar/')) {
+        return json({ ...peticionNuevaPendiente, estado_aprobacion: 'aprobado' })
+      }
+      if (url.endsWith('/asignar/')) {
+        return json({ ...peticionNuevaPendiente, estado: 'asignado', asignado_a_id: 'ag-1' })
+      }
+      if (url.endsWith('/cambiar-estado/')) {
+        return json({
+          ...peticionEnProceso,
+          id: url.includes('REQ-0015') ? 'REQ-0015' : 'REQ-0014',
+          estado: (body as { estado: string }).estado,
+        })
+      }
+      return json([peticionNuevaPendiente, peticionEnProceso])
+    })
+
+    render(<RequestsPage puedeGestionar solicitanteId="ag-1" />)
+    await user.click(await screen.findByRole('button', { name: /cola de atención/i }))
+
+    await user.click(await screen.findByRole('button', { name: 'Aprobar REQ-0015' }))
+    expect(await screen.findByText(/solicitud REQ-0015 aprobada/i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Resolver REQ-0014' }))
+    expect(
+      await screen.findByText(/marcada como resuelta\. El solicitante ya puede calificarla/i),
+    ).toBeInTheDocument()
+    expect(llamadas.some((l) => l.url.endsWith('/REQ-0015/aprobar/') && l.method === 'POST')).toBe(
+      true,
+    )
+    expect(
+      llamadas.some((l) => l.url.endsWith('/REQ-0014/cambiar-estado/') && l.method === 'POST'),
+    ).toBe(true)
+  })
 })

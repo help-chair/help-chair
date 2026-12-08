@@ -1,6 +1,6 @@
 [project]
 name = "hc-incidents"
-version = "0.1.0"
+version = "1.0.0"
 description = "Help Chair - servicio incidents"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -12,6 +12,9 @@ dependencies = [
     "gunicorn>=22.0",
     "psycopg[binary]>=3.2",
     "whitenoise>=6.7",
+    "nats-py>=2.6",
+    "pyjwt[crypto]>=2.10,<3",
+    "jsonschema>=4.23",
 ]
 
 [dependency-groups]

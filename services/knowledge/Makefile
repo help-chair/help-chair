@@ -52,10 +52,10 @@ format: ## ruff: corrige estilo y formatea
 build: ## Construye la imagen OCI (Podman o Docker)
 	$(CONTAINER) build -t $(IMAGE):$(TAG) .
 
-seed: ## Carga la fixture de ensayo; requiere CONFIRM_DEMO=1
+seed: ## Carga los artículos de ejemplo de la demo; requiere CONFIRM_DEMO=1
 	@test "$(CONFIRM_DEMO)" = "1" || { echo "Seed desactivado: requiere CONFIRM_DEMO=1 y una BD de ensayo."; exit 2; }
-	@echo "ADVERTENCIA: recargar kb_demo sobrescribe sus ejemplos. Solo para BD de ensayo."
-	$(RUN) python manage.py loaddata kb_demo
+	@echo "ADVERTENCIA: recargar kb_ejemplos sobrescribe sus ejemplos. Solo para BD de ensayo."
+	$(RUN) python manage.py loaddata kb_ejemplos
 
 openapi: ## Exporta solo el esquema runtime; requiere OPENAPI_OUTPUT fuera de contracts/
 	$(RUN) python scripts/export_schema.py

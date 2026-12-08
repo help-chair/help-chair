@@ -196,4 +196,13 @@ describe('KnowledgePage', () => {
     expect(await screen.findByRole('heading', { name: 'Todos los artículos' })).toBeInTheDocument()
     expect(cargar).toHaveBeenCalledTimes(2)
   })
+
+  it('oculta el panel editorial de borradores y estados cuando esSoporte es false', async () => {
+    render(
+      <KnowledgePage cargarArticulos={() => Promise.resolve(crearArticulos())} esSoporte={false} />,
+    )
+    expect(await screen.findByRole('heading', { name: 'Todos los artículos' })).toBeInTheDocument()
+    expect(screen.queryByText('Estado de los artículos')).not.toBeInTheDocument()
+    expect(screen.queryByText('Borradores por revisar')).not.toBeInTheDocument()
+  })
 })

@@ -146,10 +146,7 @@ export function RequestsPage({ puedeGestionar = false, solicitanteId = '' }: Req
 
   return (
     // `relative` mantiene los textos sr-only (posición absoluta) dentro del área con scroll.
-    <div
-      ref={topRef}
-      className="relative mx-auto w-full max-w-7xl scroll-mt-16 space-y-6 p-4 sm:p-8"
-    >
+    <div ref={topRef} className="relative mx-auto w-full max-w-7xl scroll-mt-16 space-y-6">
       {/* Bienvenida y resumen */}
       <Card className="flex flex-col gap-5 p-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-start gap-4">

@@ -47,10 +47,6 @@ const PASOS = [
  *
  * Se muestra una sola vez, cuando `GET /me` responde `onboarding_completed: false` y el rol
  * puede configurar la empresa. Al terminar llama a `PATCH /me/onboarding`.
- *
- * El catálogo de servicios y la matriz de SLA **no** están aquí a propósito: según
- * `docs/ARCHITECTURE.md` los guarda Eventos, y su contrato v1 los deja fuera de alcance
- * de forma explícita. Cuando ese servicio los exponga se agregan como pasos 2 y 3.
  */
 export function OnboardingWizard({ usuario, onCompletado, onOmitir }: OnboardingWizardProps) {
   const idBase = useId()
@@ -345,7 +341,7 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto] lg:items-end">
                   <Field label="Nombre" htmlFor={`${idBase}-nombre`}>
                     <Input
                       id={`${idBase}-nombre`}
@@ -466,11 +462,6 @@ export function OnboardingWizard({ usuario, onCompletado, onOmitir }: Onboarding
                     </dd>
                   </div>
                 </dl>
-
-                <p className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-700">
-                  El catálogo de servicios y la matriz de SLA se configuran aparte: los guarda el
-                  servicio de Eventos y su contrato v1 todavía no los expone.
-                </p>
 
                 {errorFinal && (
                   <p

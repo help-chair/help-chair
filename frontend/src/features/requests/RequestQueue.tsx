@@ -76,7 +76,7 @@ export function RequestQueue({ requests }: RequestQueueProps) {
         <div className="relative w-full lg:max-w-sm">
           <Search
             size={16}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-600"
             aria-hidden="true"
           />
           <Input
@@ -97,7 +97,7 @@ export function RequestQueue({ requests }: RequestQueueProps) {
 
       {filtradas.length === 0 ? (
         <Card className="flex flex-col items-center gap-2 p-10 text-center">
-          <ClipboardList size={24} className="text-slate-500" aria-hidden="true" />
+          <ClipboardList size={24} className="text-slate-600" aria-hidden="true" />
           <p className="text-sm font-semibold text-slate-800">No hay peticiones en esta cola</p>
           <p className="text-sm text-slate-600">Ajusta los filtros o la búsqueda.</p>
         </Card>

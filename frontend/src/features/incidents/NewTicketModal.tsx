@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Info, Mail, Phone, Ticket as TicketIcon, type LucideIcon } from 'lucide-react'
+import { Mail, Phone, Ticket as TicketIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/form'
 import { Modal } from '@/components/ui/modal'
@@ -287,12 +287,6 @@ function NewTicketForm({
             setErrors((current) => ({ ...current, evidence: error }))
           }}
         />
-
-        <p className="flex items-start gap-2 text-xs text-slate-600">
-          <Info size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
-          El canal, el nombre del solicitante y la evidencia todavía no se guardan en el servicio de
-          Incidencias: solo se ven durante esta sesión.
-        </p>
       </div>
 
       {submitError && (

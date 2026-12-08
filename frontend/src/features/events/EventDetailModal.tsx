@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { BookOpen, CheckCircle2, History, SlidersHorizontal, X, XCircle } from 'lucide-react'
 import { mensajeDeError } from '@/api/client'
 import {
@@ -160,6 +161,8 @@ export function EventDetailModal({
 
   useEffect(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const overflowPrevio = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     dialogRef.current?.focus()
 
     function onKeyDown(e: KeyboardEvent) {
@@ -190,6 +193,7 @@ export function EventDetailModal({
     window.addEventListener('keydown', onKeyDown)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = overflowPrevio
       previo?.focus()
     }
   }, [onClose])
@@ -289,9 +293,9 @@ export function EventDetailModal({
     Boolean(usuarioId) &&
     detalle?.reporter_ref === usuarioId
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="event-detail-title"
@@ -787,6 +791,7 @@ export function EventDetailModal({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

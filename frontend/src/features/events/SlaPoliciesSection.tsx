@@ -373,124 +373,128 @@ export function SlaPoliciesSection({ servicios }: SlaPoliciesSectionProps) {
         }
         description="Única por combinación de servicio y prioridad. Los eventos existentes conservan su SLA original."
       >
-        <form onSubmit={(e) => void guardar(e)} className="space-y-4">
-          {errorForm && (
-            <div
-              role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
-            >
-              {errorForm}
+        <form onSubmit={(e) => void guardar(e)} className="flex min-h-0 flex-1 flex-col">
+          <div className="space-y-4 overflow-y-auto p-5 sm:p-6">
+            {errorForm && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+              >
+                {errorForm}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field
+                label="Servicio"
+                htmlFor={servicioId}
+                hint={
+                  editando
+                    ? 'El servicio no se puede cambiar al editar.'
+                    : 'Deja vacío para política general.'
+                }
+                error={erroresCampo.service_code}
+              >
+                <Select
+                  id={servicioId}
+                  value={form.service_code}
+                  disabled={Boolean(editando)}
+                  onChange={(e) => setForm((prev) => ({ ...prev, service_code: e.target.value }))}
+                >
+                  <option value="">General (todos los servicios)</option>
+                  {servicios.map((s) => (
+                    <option key={s.id} value={s.code}>
+                      {s.name} ({s.code})
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              <Field
+                label="Prioridad"
+                htmlFor={prioridadId}
+                required={!editando}
+                hint={editando ? 'La prioridad no se puede cambiar al editar.' : undefined}
+                error={erroresCampo.priority}
+              >
+                <Select
+                  id={prioridadId}
+                  value={form.priority}
+                  disabled={Boolean(editando)}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, priority: e.target.value as Priority }))
+                  }
+                >
+                  {PRIORIDADES.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
             </div>
-          )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field
-              label="Servicio"
-              htmlFor={servicioId}
-              hint={
-                editando
-                  ? 'El servicio no se puede cambiar al editar.'
-                  : 'Deja vacío para política general.'
-              }
-              error={erroresCampo.service_code}
-            >
-              <Select
-                id={servicioId}
-                value={form.service_code}
-                disabled={Boolean(editando)}
-                onChange={(e) => setForm((prev) => ({ ...prev, service_code: e.target.value }))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field
+                label="Tiempo de respuesta (minutos)"
+                htmlFor={respuestaId}
+                required
+                error={erroresCampo.response_minutes}
               >
-                <option value="">General (todos los servicios)</option>
-                {servicios.map((s) => (
-                  <option key={s.id} value={s.code}>
-                    {s.name} ({s.code})
-                  </option>
-                ))}
-              </Select>
-            </Field>
+                <Input
+                  id={respuestaId}
+                  type="number"
+                  min={1}
+                  value={form.response_minutes}
+                  invalid={Boolean(erroresCampo.response_minutes)}
+                  aria-describedby={
+                    erroresCampo.response_minutes ? `${respuestaId}-description` : undefined
+                  }
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, response_minutes: e.target.value }))
+                  }
+                />
+              </Field>
 
-            <Field
-              label="Prioridad"
-              htmlFor={prioridadId}
-              required={!editando}
-              hint={editando ? 'La prioridad no se puede cambiar al editar.' : undefined}
-              error={erroresCampo.priority}
-            >
-              <Select
-                id={prioridadId}
-                value={form.priority}
-                disabled={Boolean(editando)}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, priority: e.target.value as Priority }))
-                }
+              <Field
+                label="Tiempo de resolución (minutos)"
+                htmlFor={resolucionId}
+                required
+                error={erroresCampo.resolution_minutes}
               >
-                {PRIORIDADES.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
+                <Input
+                  id={resolucionId}
+                  type="number"
+                  min={1}
+                  value={form.resolution_minutes}
+                  invalid={Boolean(erroresCampo.resolution_minutes)}
+                  aria-describedby={
+                    erroresCampo.resolution_minutes ? `${resolucionId}-description` : undefined
+                  }
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, resolution_minutes: e.target.value }))
+                  }
+                />
+              </Field>
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field
-              label="Tiempo de respuesta (minutos)"
-              htmlFor={respuestaId}
-              required
-              error={erroresCampo.response_minutes}
-            >
-              <Input
-                id={respuestaId}
-                type="number"
-                min={1}
-                value={form.response_minutes}
-                invalid={Boolean(erroresCampo.response_minutes)}
-                aria-describedby={
-                  erroresCampo.response_minutes ? `${respuestaId}-description` : undefined
-                }
-                onChange={(e) => setForm((prev) => ({ ...prev, response_minutes: e.target.value }))}
-              />
-            </Field>
-
-            <Field
-              label="Tiempo de resolución (minutos)"
-              htmlFor={resolucionId}
-              required
-              error={erroresCampo.resolution_minutes}
-            >
-              <Input
-                id={resolucionId}
-                type="number"
-                min={1}
-                value={form.resolution_minutes}
-                invalid={Boolean(erroresCampo.resolution_minutes)}
-                aria-describedby={
-                  erroresCampo.resolution_minutes ? `${resolucionId}-description` : undefined
-                }
+            <div className="flex items-center gap-2">
+              <input
+                id={horarioId}
+                type="checkbox"
+                checked={form.uses_business_hours}
                 onChange={(e) =>
-                  setForm((prev) => ({ ...prev, resolution_minutes: e.target.value }))
+                  setForm((prev) => ({ ...prev, uses_business_hours: e.target.checked }))
                 }
+                className="h-4 w-4 rounded border-border text-primary focus-visible:ring-2 focus-visible:ring-ring"
               />
-            </Field>
+              <label htmlFor={horarioId} className="text-sm text-slate-700">
+                Usar horario laboral (sin marcar = calendario 24×7)
+              </label>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <input
-              id={horarioId}
-              type="checkbox"
-              checked={form.uses_business_hours}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, uses_business_hours: e.target.checked }))
-              }
-              className="h-4 w-4 rounded border-border text-primary focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <label htmlFor={horarioId} className="text-sm text-slate-700">
-              Usar horario laboral (sin marcar = calendario 24×7)
-            </label>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-3 border-t border-border/50 p-5 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={() => setModalAbierto(false)}>
               Cancelar
             </Button>

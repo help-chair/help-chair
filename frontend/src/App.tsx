@@ -127,7 +127,12 @@ export default function App() {
         ))}
       {tabActual === 'incidents' && <IncidentsPage agenteId={sesion.usuario.id} />}
       {tabActual === 'problems' && <ProblemsPage key={authorizationKey} usuario={sesion.usuario} />}
-      {tabActual === 'knowledge' && <KnowledgePage key={authorizationKey} />}
+      {tabActual === 'knowledge' && (
+        <KnowledgePage
+          key={authorizationKey}
+          esSoporte={sesion.usuario.permisos.includes('tickets:atender')}
+        />
+      )}
     </ServiceDeskLayout>
   )
 }

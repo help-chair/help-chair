@@ -163,8 +163,8 @@ describe('OnboardingWizard', () => {
     const resumen = screen.getByRole('region', { name: /esto es lo que quedó configurado/i })
     expect(within(resumen).getByText('2')).toBeInTheDocument()
     expect(
-      within(resumen).getByText(/catálogo de servicios y la matriz de sla/i),
-    ).toBeInTheDocument()
+      within(resumen).queryByText(/catálogo de servicios y la matriz de sla/i),
+    ).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /terminar configuración/i }))
 

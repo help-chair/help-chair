@@ -1,4 +1,5 @@
 # Servicio incidents - Equipo 4 (Incidencias). Lo edita SOLO su equipo (CODEOWNERS). Guía: ../README.md
+# Qué corre y cómo verificarlo: services/incidents/README.md («Despliegue»).
 # El nombre del archivo debe coincidir con 'name'.
 name: incidents
 port: 8004                       # el mismo PORT del servicio (Makefile y .env.example)
@@ -6,3 +7,34 @@ image:
   repository: hc-incidents              # ghcr.io/help-chair/hc-incidents:<global.imageTag>
 ingress:
   path: /api/incidents                  # prefijo público del ingress (el servicio debe responder bajo /api/incidents/v1)
+
+migrate: true
+
+probes:
+  startup: {path: /health/live, periodSeconds: 5, failureThreshold: 30, timeoutSeconds: 3}
+  liveness: {path: /health/live, periodSeconds: 15, failureThreshold: 3, timeoutSeconds: 3}
+  readiness: {path: /health/ready, periodSeconds: 10, failureThreshold: 3, timeoutSeconds: 3}
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {cpu: 500m, memory: 256Mi}
+
+env:                             # EMPRESA_ID, BROKER_URL, EMAIL_HOST y EMAIL_PORT los pone el chart
+  JWT_JWKS_URL: http://access:8002/api/access/v1/.well-known/jwks.json
+  JWT_ISSUER: help-chair-access
+  INCIDENT_SLA_HOURS: "P1=4,P2=8,P3=24,P4=72"
+  INCIDENT_SLA_WARNING_PERCENT: "25"
+  INCIDENT_SLA_AUTO_ESCALATE: "true"
+  INCIDENT_OUTBOX_SUBJECT: incidents.incident.observed
+  INCIDENT_OUTBOX_STREAM: INCIDENTS
+  INCIDENT_EVENTS_STREAM: EVENTS
+  INCIDENT_EVENTS_SUBJECT: events.routed.incidents
+  INCIDENT_EVENTS_DURABLE: incidents-events-v1
+
+jobs:
+  - name: sla                    # alertas de vencimiento y escalamiento automático
+    command: [python, manage.py, check_sla, --loop, "60"]
+  - name: outbox                 # incident.observed hacia Problemas
+    command: [python, manage.py, publish_incident_observed, --loop, "5"]
+  - name: consumer               # event.routed (R6/R9) desde Eventos
+    command: [python, manage.py, consume_events]

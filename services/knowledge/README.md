@@ -171,12 +171,13 @@ make test
 make build CONTAINER=podman
 ```
 
-El seed usa exclusivamente `articles/fixtures/kb_demo.json`: seis categorías y trece
-artículos de UUID fijos (Wi-Fi, VPN, contraseñas, correo, impresoras, software y base
-de datos), escritos como guías paso a paso: primera línea de resumen y luego pasos
-numerados, que es como los muestra la KB del frontend. Hay uno en borrador, uno
-archivado y dos solo para soporte. Recargar sobrescribe esos ejemplos, conserva
-sus IDs y no elimina otras filas. Sin confirmación no escribe. No se ejecuta al
+El seed carga `articles/fixtures/kb_ejemplos.json`: seis categorías (Red y Wi-Fi,
+Accesos y contraseñas, Correo, Impresoras, Software y Base de datos) y 16 artículos de
+ejemplo con resumen y pasos claros (14 publicados, 11 de ellos para toda la empresa, un
+borrador y un archivado). Reutiliza los cuatro UUID de `kb_demo.json`, así que en una BD
+que ya tenía la fixture anterior reemplaza sus textos de relleno. `kb_demo.json` se
+conserva solo para las pruebas que reproducen los ejemplos del contrato. Recargar
+sobrescribe los ejemplos, conserva sus IDs y no elimina otras filas. Sin confirmación no escribe. No se ejecuta al
 arrancar, migrar o construir. Las pruebas requieren un PostgreSQL aislado y un
 usuario de ensayo con permiso para crear su BD de test; las credenciales se
 generan/inyectan privadamente. No ejecutar `make lock` para estas comprobaciones.
@@ -240,6 +241,10 @@ Make/migrate/seed tienen salida de consola de operación. No volcar entornos o
 DSN completos para diagnosticar errores. SIGTERM permite terminar peticiones;
 reservar al motor un tiempo superior al graceful-timeout. Tras reiniciar API/BD
 conservar el volumen y verificar IDs/recuentos; no usar `down -v` o flush.
+
+El [runbook de operación](docs/operation-runbook.md) (#269) reúne el procedimiento en el
+clúster: entorno, migraciones, probes, SIGTERM, cambio de imagen con vuelta atrás,
+recursos de #94 y la evidencia del ensayo.
 
 El esquema del PR #228 y el contrato del PR #230 ya están integrados en develop. Build/ejecución local no acreditan
 publicación de imagen, despliegue, pipeline o revisión de consumidores.
@@ -365,12 +370,12 @@ make test
 make build CONTAINER=podman
 ```
 
-The sole seed source is `articles/fixtures/kb_demo.json`: six categories and thirteen
-step-by-step articles with stable UUIDs (Wi-Fi, VPN, passwords, mail, printers,
-software and database), one draft, one archived and two support-only. Each starts
-with a one-line summary followed by numbered steps, which is how the frontend KB
-renders them. Reloading overwrites those examples, preserves
-their IDs and leaves other rows intact. Without confirmation it performs no writes.
+Seed loads `articles/fixtures/kb_ejemplos.json`: six categories and 16 example
+articles with a clear summary and steps (14 published, 11 of them company-wide, one
+draft and one archived). It reuses the four UUIDs of `kb_demo.json`, so it replaces the
+old placeholder texts in an existing DB. `kb_demo.json` stays only for the tests that
+reproduce the contract examples. Reloading overwrites those examples, preserves their
+IDs and leaves other rows intact. Without confirmation it performs no writes.
 Seed never runs automatically during startup, migration or build. Tests need their
 own PostgreSQL and a privately provisioned role allowed to create the test DB.
 Do not regenerate the lock for these checks.
@@ -405,6 +410,10 @@ seed output is operational console output. Never dump environments or DSNs for
 diagnosis. SIGTERM permits in-flight work to finish; allow more time in the engine
 than graceful-timeout. Verify IDs/counts after restart while retaining the volume;
 do not use `down -v` or flush.
+
+The [operations runbook](docs/operation-runbook.md) (#269) covers cluster operation:
+environment, migrations, probes, SIGTERM, image change and rollback, #94 resources
+and the rehearsal evidence.
 
 The schema from PR #228 and contract from PR #230 are integrated in develop. Local build/run does not prove image publication,
 deployment, pipeline execution or consumer approval. Follow

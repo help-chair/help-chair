@@ -34,11 +34,15 @@ export function IncidentsPage({ agenteId }: IncidentsPageProps) {
     setBusyId(ticketId)
     const resultado = await escalate(ticketId)
     setBusyId(null)
-    setNotice(
-      resultado.ok
-        ? `${ticketId} escaló a Nivel ${resultado.valor}: Incidentes debe llamar ${CALL_TARGET[resultado.valor as Escalation['level']]}.`
-        : `No se pudo escalar ${ticketId}: ${resultado.detalle}`,
-    )
+    if (!resultado.ok) {
+      setNotice(`No se pudo escalar ${ticketId}: ${resultado.detalle}`)
+      return
+    }
+    const { nivel, problema, errorProblema } = resultado.valor
+    let aviso = `${ticketId} escaló a Nivel ${nivel}: Incidentes debe llamar ${CALL_TARGET[nivel as Escalation['level']]}.`
+    if (problema) aviso += ` Se registró en Problemas como el problema #${problema}.`
+    if (errorProblema) aviso += ` No se pudo registrar en Problemas: ${errorProblema}`
+    setNotice(aviso)
   }
 
   async function handleClose(ticketId: string) {

@@ -1,0 +1,318 @@
+[
+  {
+    "model": "articles.category",
+    "pk": "red",
+    "fields": {
+      "name": "Red y Wi-Fi",
+      "is_active": true,
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": "accesos",
+    "fields": {
+      "name": "Accesos y contraseñas",
+      "is_active": true,
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": "correo",
+    "fields": {
+      "name": "Correo",
+      "is_active": true,
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": "impresoras",
+    "fields": {
+      "name": "Impresoras",
+      "is_active": true,
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": "software",
+    "fields": {
+      "name": "Software",
+      "is_active": true,
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": "base_datos",
+    "fields": {
+      "name": "Base de datos",
+      "is_active": true,
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000001",
+    "fields": {
+      "title": "Configurar la VPN en equipos con macOS",
+      "content": "Borrador en revisión: pasos para que soporte configure la VPN en una Mac de la empresa.\n\n1. Descarga el cliente de VPN aprobado desde el portal de software.\n2. Instálalo y acepta los permisos de extensión de red en Preferencias del Sistema.\n3. Importa el perfil de conexión que entrega el área de redes.\n4. Pide al usuario que inicie sesión con su cuenta de la empresa y confirma que abre la intranet.",
+      "category": "red",
+      "status": "borrador",
+      "visibility": "soporte",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": null,
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000002",
+    "fields": {
+      "title": "No tengo Wi-Fi en el edificio",
+      "content": "Qué hacer si tu equipo no se conecta al wifi de la empresa o la conexión se cae seguido.\n\n1. Revisa que el Wi-Fi de tu equipo esté encendido y que el modo avión esté apagado.\n2. Elige la red de la empresa, no la red de invitados.\n3. Si la red pide contraseña, entra con tu usuario y contraseña de la empresa.\n4. Olvida la red y vuelve a conectarte si te sigue rechazando.\n5. Reinicia tu equipo y prueba de nuevo.\n6. Si otras personas de tu piso tampoco tienen señal, repórtalo: puede ser una falla del punto de acceso.",
+      "category": "red",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000003",
+    "fields": {
+      "title": "Reinstalar el agente de antivirus en un equipo",
+      "content": "Procedimiento para soporte cuando el antivirus aparece desactivado o sin actualizar en la consola.\n\n1. Confirma en la consola de antivirus que el equipo aparece sin conexión o con firmas vencidas.\n2. Desinstala el agente con la herramienta de limpieza oficial del proveedor.\n3. Reinicia el equipo.\n4. Instala el agente desde el paquete publicado por seguridad informática.\n5. Verifica en la consola que el equipo se reporta en línea y con firmas al día.",
+      "category": "software",
+      "status": "publicado",
+      "visibility": "soporte",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000004",
+    "fields": {
+      "title": "Instalar Office 2016",
+      "content": "Artículo retirado: Office 2016 ya no se instala; se conserva porque incidentes antiguos lo citan.\n\n1. Usa en su lugar el artículo «Solicitar la instalación de un programa».\n2. Para equipos que aún tengan Office 2016, programa su actualización a la versión vigente.",
+      "category": "software",
+      "status": "archivado",
+      "visibility": "soporte",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000001",
+    "fields": {
+      "title": "Conectarme a la VPN desde casa",
+      "content": "Cómo entrar a los sistemas internos cuando trabajas fuera de la oficina.\n\n1. Conéctate a internet desde tu casa.\n2. Abre el cliente de VPN instalado en tu equipo de la empresa.\n3. Escribe tu usuario y contraseña de la empresa.\n4. Aprueba la notificación de verificación en tu celular.\n5. Espera a que el estado diga «Conectado» y abre la intranet para comprobar.",
+      "category": "red",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000002",
+    "fields": {
+      "title": "Restablecer mi contraseña",
+      "content": "Pasos para cambiar tu contraseña si la olvidaste o ya venció.\n\n1. En la pantalla de inicio de sesión elige «¿Olvidaste tu contraseña?».\n2. Escribe tu correo de la empresa.\n3. Abre el enlace que te llega al correo; solo funciona una vez y vence pronto.\n4. Crea una contraseña nueva de al menos 12 caracteres que no hayas usado antes.\n5. Inicia sesión con la contraseña nueva en tu equipo y en el celular.",
+      "category": "accesos",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000003",
+    "fields": {
+      "title": "Desbloquear mi cuenta después de varios intentos fallidos",
+      "content": "Tu cuenta se bloquea por seguridad si escribes mal la contraseña varias veces seguidas.\n\n1. Espera 15 minutos: el bloqueo se quita solo.\n2. Si no recuerdas la contraseña, restablécela antes de volver a intentar.\n3. Revisa que no tengas el Bloq Mayús activado.\n4. Si después de esperar sigue bloqueada, registra una petición en el Service Desk.",
+      "category": "accesos",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000004",
+    "fields": {
+      "title": "Configurar el correo de la empresa en el celular",
+      "content": "Cómo recibir tu correo de trabajo en un teléfono Android o iPhone.\n\n1. Instala la aplicación de correo aprobada por la empresa.\n2. Ábrela y escribe tu correo de la empresa.\n3. Inicia sesión con tu contraseña y aprueba la verificación en dos pasos.\n4. Acepta los permisos de seguridad que pide la aplicación.\n5. Envía un correo de prueba para confirmar que funciona.",
+      "category": "correo",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000005",
+    "fields": {
+      "title": "Mi buzón está lleno y no recibo correos",
+      "content": "Qué hacer cuando el correo avisa que llegaste al límite de espacio.\n\n1. Vacía la carpeta de elementos eliminados y la de correo no deseado.\n2. Busca los correos con archivos adjuntos grandes y borra los que ya no necesites.\n3. Guarda los adjuntos importantes en tu unidad de la empresa antes de borrar el correo.\n4. Revisa el espacio usado en la configuración del correo.\n5. Si necesitas más espacio por tu trabajo, solicítalo con una petición.",
+      "category": "correo",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000006",
+    "fields": {
+      "title": "La impresora no imprime o deja documentos en cola",
+      "content": "Pasos para destrabar una impresión que no sale.\n\n1. Revisa que la impresora esté encendida, con papel y sin mensajes de error en su pantalla.\n2. Abre la cola de impresión en tu equipo y cancela los documentos atorados.\n3. Apaga la impresora 30 segundos y vuelve a encenderla.\n4. Envía de nuevo el documento.\n5. Si nadie del área puede imprimir, repórtalo como incidencia indicando el número de la impresora.",
+      "category": "impresoras",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000007",
+    "fields": {
+      "title": "Agregar una impresora de red en Windows",
+      "content": "Cómo instalar en tu equipo una impresora compartida de tu piso.\n\n1. Abre Configuración y entra a Bluetooth y dispositivos, luego a Impresoras y escáneres.\n2. Elige «Agregar dispositivo» y espera a que aparezca la impresora de tu área.\n3. Si no aparece, elige «Agregar manualmente» y escribe el nombre que trae la etiqueta de la impresora.\n4. Imprime una página de prueba.",
+      "category": "impresoras",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000008",
+    "fields": {
+      "title": "Solicitar la instalación de un programa",
+      "content": "Los programas se instalan solo desde el catálogo aprobado para proteger los equipos.\n\n1. Entra a Peticiones en el Service Desk.\n2. Elige «Instalación de software» en el catálogo.\n3. Escribe el nombre del programa y para qué lo necesitas.\n4. Espera la aprobación de tu jefe si el programa tiene costo de licencia.\n5. Soporte te avisará cuando esté instalado.",
+      "category": "software",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000009",
+    "fields": {
+      "title": "Teams o Zoom no detecta mi micrófono o cámara",
+      "content": "Qué revisar antes de una videollamada si no te escuchan o no te ven.\n\n1. Cierra otras aplicaciones que puedan estar usando la cámara o el micrófono.\n2. En la aplicación, abre Configuración y elige el dispositivo correcto de audio y video.\n3. Revisa en la privacidad del sistema que la aplicación tenga permiso de usar cámara y micrófono.\n4. Desconecta y vuelve a conectar los audífonos o la cámara USB.\n5. Reinicia la aplicación.",
+      "category": "software",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000010",
+    "fields": {
+      "title": "Mi computadora está muy lenta",
+      "content": "Acciones sencillas para recuperar velocidad antes de reportar una falla.\n\n1. Reinicia el equipo; muchas actualizaciones terminan de instalarse así.\n2. Cierra las pestañas y programas que no estés usando.\n3. Revisa que tengas al menos 10 % de espacio libre en el disco.\n4. Deja que terminen las actualizaciones pendientes del sistema.\n5. Si sigue lenta, registra una incidencia indicando desde cuándo pasa.",
+      "category": "software",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000011",
+    "fields": {
+      "title": "El sistema de nómina marca error de tiempo de espera",
+      "content": "Error conocido: en el cierre de quincena las consultas pesadas agotan las conexiones a la base de datos.\n\n1. Confirma que el error dice «tiempo de espera agotado» y que ocurre en horario de cierre.\n2. Solución temporal: pide al usuario que genere el reporte por rango de fechas más corto.\n3. Revisa el número de conexiones activas en el monitoreo de la base de datos.\n4. Si las conexiones están al límite, escala al equipo de base de datos para liberar las sesiones inactivas.\n5. Vincula la incidencia al problema abierto de nómina para que cuente en el análisis de causa raíz.",
+      "category": "base_datos",
+      "status": "publicado",
+      "visibility": "soporte",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "20900000-0000-4000-8000-000000000012",
+    "fields": {
+      "title": "Reiniciar el punto de acceso Wi-Fi de un piso",
+      "content": "Procedimiento para soporte cuando todo un piso se queda sin Wi-Fi.\n\n1. Confirma en el monitoreo de red que el punto de acceso del piso aparece caído.\n2. Avisa a los usuarios del piso que habrá un corte de 5 minutos.\n3. Reinícialo desde la consola de administración de la red inalámbrica.\n4. Si no regresa, revisa en el rack que el puerto del switch tenga energía (PoE).\n5. Documenta el reinicio en la incidencia y, si se repite, propón un problema.",
+      "category": "red",
+      "status": "publicado",
+      "visibility": "soporte",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  }
+]

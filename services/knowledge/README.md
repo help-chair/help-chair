@@ -171,8 +171,11 @@ make test
 make build CONTAINER=podman
 ```
 
-El seed usa exclusivamente `articles/fixtures/kb_demo.json`: dos categorías y cuatro
-artículos sintéticos de UUID fijos. Recargar sobrescribe esos ejemplos, conserva
+El seed usa exclusivamente `articles/fixtures/kb_demo.json`: seis categorías y trece
+artículos de UUID fijos (Wi-Fi, VPN, contraseñas, correo, impresoras, software y base
+de datos), escritos como guías paso a paso: primera línea de resumen y luego pasos
+numerados, que es como los muestra la KB del frontend. Hay uno en borrador, uno
+archivado y dos solo para soporte. Recargar sobrescribe esos ejemplos, conserva
 sus IDs y no elimina otras filas. Sin confirmación no escribe. No se ejecuta al
 arrancar, migrar o construir. Las pruebas requieren un PostgreSQL aislado y un
 usuario de ensayo con permiso para crear su BD de test; las credenciales se
@@ -362,8 +365,11 @@ make test
 make build CONTAINER=podman
 ```
 
-The sole seed source is `articles/fixtures/kb_demo.json`: two synthetic categories
-and four articles with stable UUIDs. Reloading overwrites those examples, preserves
+The sole seed source is `articles/fixtures/kb_demo.json`: six categories and thirteen
+step-by-step articles with stable UUIDs (Wi-Fi, VPN, passwords, mail, printers,
+software and database), one draft, one archived and two support-only. Each starts
+with a one-line summary followed by numbered steps, which is how the frontend KB
+renders them. Reloading overwrites those examples, preserves
 their IDs and leaves other rows intact. Without confirmation it performs no writes.
 Seed never runs automatically during startup, migration or build. Tests need their
 own PostgreSQL and a privately provisioned role allowed to create the test DB.

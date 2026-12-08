@@ -132,6 +132,12 @@ credentials:
               description: "Cuenta de servicio de GCP con el rol de túnel IAP"
               fileName: "gcp-deployer-key.json"
               secretBytes: "${GCP_DEPLOYER_KEY_B64:-bm8tY29uZmlndXJhZG8=}"
+          - file:
+              scope: GLOBAL
+              id: "kubeconfig-provisioner"
+              description: "Alta de tenants (Jenkinsfile.provision); en local apunta al túnel IAP"
+              fileName: "kubeconfig-provisioner.yaml"
+              secretBytes: "${KUBECONFIG_PROVISIONER_B64:-bm8tY29uZmlndXJhZG8=}"
 
 unclassified:
   location:

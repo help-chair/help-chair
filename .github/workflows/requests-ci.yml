@@ -29,6 +29,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          # Historial completo para comparar las migraciones con la rama destino (#372).
+          fetch-depth: 0
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -47,6 +50,14 @@ jobs:
 
       - name: Check pending migrations
         run: python manage.py makemigrations --check --dry-run
+
+      # Migraciones nuevas compatibles con el rollback a la versión anterior (#372).
+      # Política: docs/runbooks/migraciones-compatibles.md
+      - name: Check rollback-compatible migrations
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python ../../platform/deploy/release/migrations.py --base "origin/$BASE_REF" .
 
       - name: Run Django and OpenAPI contract tests
         run: pytest

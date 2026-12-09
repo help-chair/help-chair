@@ -15,7 +15,8 @@ export PODMAN_COMPOSE_WARNING_LOGS ?= false
 				testing-up testing-down testing-deploy testing-images testing-reset testing-tls testing-dns testing-verify \
 				tenant-provision tenant-provision-check tenant-admin-initialize tenant-admin-check tenant-create \
 				tenant-create-check tenant-suspend tenant-resume tenant-status tenant-suspend-check resource-check security-deps \
-				security-images security-zap testing-schedule demo-seed production-check production-plan
+				security-images security-zap testing-schedule demo-seed production-check production-plan \
+				migrations-check
 
 help: ## Muestra esta ayuda
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -175,6 +176,9 @@ tenant-create-check: ## Pruebas críticas del instalador manual, sin acceso a Ku
 
 production-check: ## Pruebas del despliegue a producción (#360), sin clúster ni GHCR
 	python3 -m unittest discover -s platform/deploy/release/tests -p 'test_*.py' -v
+
+migrations-check: ## Migraciones nuevas compatibles con el rollback a N-1 (#372; BASE=origin/develop o la etiqueta anterior)
+	python3 platform/deploy/release/migrations.py --base "$(or $(BASE),origin/develop)" services
 
 production-plan: ## Muestra los comandos de un despliegue a producción (VERSION, IMAGE_TAG, TENANTS) sin ejecutarlos
 	python3 platform/deploy/release/production.py plan --version "$(VERSION)" --image-tag "$(IMAGE_TAG)" --tenants "$(TENANTS)"

@@ -50,6 +50,8 @@ Todos los pods deben quedar en `Running` y listos. Si hay un servicio dudoso, co
 
 Un rollback de Helm **no revierte cambios de base de datos**. Cada servicio corre `manage.py migrate` en un initContainer cuando arranca. Si la versión que falló aplicó migraciones, la versión anterior puede encontrarse con un esquema más nuevo. Antes de revertir, revisa con el equipo dueño si esa versión incluyó migraciones y cómo se recuperan. No borres volúmenes (PVC) para "arreglarlo": los PVC y los Secret se conservan a propósito para no perder datos.
 
+Para que el rollback sea seguro, cada versión debe traer solo migraciones compatibles con la anterior. La política, sus límites y el verificador automático están en [`migraciones-compatibles.md`](migraciones-compatibles.md). Si la versión que falló trae una migración marcada como `# migracion-destructiva`, el regreso es restaurando el respaldo, no solo con `helm rollback`.
+
 ## Si el rollback falla
 
 - Revisa de nuevo `helm history` y los eventos del pod.

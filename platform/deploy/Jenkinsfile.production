@@ -38,6 +38,17 @@ pipeline {
         sh 'helm version --short && kubectl version --client && python3 --version'
         sh 'make helm-check'
         sh 'make production-check'
+        // Migraciones de esta versión contra la anterior (#372): si alguna deja a N-1 sin poder leer
+        // o escribir, helm rollback ya no basta. Política: docs/runbooks/migraciones-compatibles.md
+        sh '''
+          git fetch --quiet --tags origin || echo "No se pudieron traer las etiquetas; se usan las locales."
+          anterior="$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)"
+          if [ -n "$anterior" ]; then
+            make migrations-check BASE="$anterior"
+          else
+            echo "Sin versión anterior etiquetada: no hay migraciones contra qué comparar."
+          fi
+        '''
         sh 'python3 platform/deploy/release/production.py plan --version "$TAG_NAME" --image-tag "$IMAGE_TAG" --tenants "$PRODUCTION_TENANTS"'
         withCredentials([usernamePassword(credentialsId: 'ghcr-push', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN')]) {
           // El workflow "Publicar imágenes" de la etiqueta puede tardar: se espera hasta 30 minutos.

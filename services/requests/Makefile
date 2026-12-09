@@ -18,7 +18,7 @@ else
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help setup run migrate makemigrations test lint format build seed openapi lock clean
+.PHONY: help setup run migrate makemigrations test lint format build seed catalogo openapi lock clean
 
 help: ## Muestra esta ayuda
 	@echo "Servicio $(SERVICE) · modo: $(MODE)"
@@ -30,6 +30,7 @@ setup: ## Instala dependencias y crea .env si no existe
 
 run: ## Arranca el servidor de desarrollo
 	$(RUN) python manage.py migrate --noinput
+	$(RUN) python manage.py cargar_catalogo
 	$(RUN) python manage.py runserver 0.0.0.0:$(PORT)
 
 migrate: ## Aplica migraciones
@@ -54,6 +55,9 @@ build: ## Construye la imagen OCI (Podman o Docker)
 
 seed: ## Datos de ejemplo (idempotente para dev y testing)
 	$(RUN) python manage.py seed
+
+catalogo: ## Carga el catálogo inicial de servicios (idempotente, lo corre Helm al desplegar)
+	$(RUN) python manage.py cargar_catalogo
 
 openapi: ## Exporta el contrato a contracts/$(SERVICE)/openapi.yaml
 	@mkdir -p ../../contracts/$(SERVICE)

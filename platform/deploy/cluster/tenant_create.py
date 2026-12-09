@@ -104,6 +104,7 @@ def public_values(value, depth=0):
                 "configSecret",
                 "brokerTlsSecret",
                 "tlsSecret",
+                "credentialsSecret",
                 "secret",
             }
             if not reference and (

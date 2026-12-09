@@ -42,12 +42,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Autenticar en Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_DEPLOYER_KEY }}
+
       - name: Instalar herramientas (kubectl, helm, gcloud)
         uses: google-github-actions/setup-gcloud@v2
         with:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
-          service_account_key: ${{ secrets.GCP_DEPLOYER_KEY }}
-          export_default_credentials: true
 
       - name: Instalar kubectl y helm
         run: |

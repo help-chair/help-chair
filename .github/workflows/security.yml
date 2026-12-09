@@ -70,8 +70,10 @@ jobs:
         id: images
         continue-on-error: true
         env:
-          TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          # Los paquetes de GHCR son privados y no están vinculados al GITHUB_TOKEN del repo:
+          # se leen con la misma cuenta que los publica (workflow "Publicar imágenes").
+          TRIVY_USERNAME: ${{ secrets.GHCR_USER }}
+          TRIVY_PASSWORD: ${{ secrets.GHCR_TOKEN }}
         run: make security-images IMAGE_TAG="$IMAGE_TAG"
 
       - name: ZAP baseline (testing)

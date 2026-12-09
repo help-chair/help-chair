@@ -3,7 +3,7 @@
 import pytest
 from django.test import override_settings
 
-from peticiones.models import CatalogItem, ServiceRequest
+from peticiones.models import CatalogItem, ChangeApproverConfig, ServiceRequest
 from tests.test_integracion_fase3 import _build_access_jwt
 
 API_BASE = "/api/requests/v1"
@@ -153,3 +153,42 @@ def test_only_the_requester_answers_the_survey(client, catalog_item):
     answered = post(client, url, {"calificacion": 5}, auth(ANA, "usuario_final"))
     assert answered.status_code == 201
     assert resolved.survey.respondent_id == ANA
+
+
+def test_only_admin_configures_the_default_approver(client):
+    url = f"{API_BASE}/configuracion-aprobador/"
+    body = {"aprobador_por_defecto_id": ADMIN}
+
+    for user_id, role in ((ANA, "usuario_final"), (AGENT, "agente_n2")):
+        denied = client.put(url, body, content_type="application/json", **auth(user_id, role))
+        assert denied.status_code == 403
+    assert ChangeApproverConfig.get_default_approver_id() == ""
+
+    # Consultarla no cambia nada: basta con `tickets:ver`.
+    assert client.get(url, **auth(AGENT, "agente_n1")).status_code == 200
+
+    saved = client.put(url, body, content_type="application/json", **auth(ADMIN, "administrador"))
+    assert saved.status_code == 200
+    assert saved.json()["aprobador_por_defecto_id"] == ADMIN
+
+
+def test_only_support_marks_a_change_as_implemented(client, catalog_item):
+    change = ServiceRequest.objects.create(
+        service=catalog_item,
+        title="Abrir puerto 443",
+        requester_id=ANA,
+        request_type=ServiceRequest.RequestType.CHANGE,
+        approval_status=ServiceRequest.ApprovalStatus.APPROVED,
+        status=ServiceRequest.Status.IN_PROGRESS,
+    )
+    url = f"/peticiones/{change.id}/implementar/"
+
+    # Ni siquiera quien la pidió puede marcar su propio cambio como implementado.
+    by_requester = post(client, url, {}, auth(ANA, "usuario_final"))
+    assert by_requester.status_code == 403
+    change.refresh_from_db()
+    assert change.status == ServiceRequest.Status.IN_PROGRESS
+
+    implemented = post(client, url, {}, auth(AGENT, "agente_n1"))
+    assert implemented.status_code == 200
+    assert implemented.json()["estado"] == "implementado"

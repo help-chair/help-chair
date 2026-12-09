@@ -10,6 +10,8 @@ ingress:
   enabled: true
   className: traefik
   tls: {enabled: true, clusterIssuer: hc-selfsigned}
+frontend:
+  externalName: frontend.frontend.svc.cluster.local
 networkPolicy:
   enabled: true
 quota:

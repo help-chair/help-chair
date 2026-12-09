@@ -5,6 +5,9 @@ import { apiGet, apiPost } from './client'
 /** Estado del alta (`Status`). */
 export type Estado = 'pending_verification' | 'provisioning' | 'active' | 'suspended' | 'error'
 
+/** Sub-paso en curso durante `provisioning` (o el que falló en `error`). */
+export type PasoAprovisionamiento = 'databases' | 'services' | 'admin_user'
+
 /** Número de empleados (`company.size`). */
 export type Tamano = '1-10' | '11-50' | '51-200' | '201-1000' | '1000+'
 
@@ -42,6 +45,8 @@ export interface EstadoEmpresa {
   message?: string | null
   /** Solo con el plan B sin SMTP: enlace de activación que se muestra una sola vez. */
   activation_link?: string | null
+  /** Sub-paso reportado por el gateway cuando el aprovisionador notifica etapas (#158). */
+  provisioning_step?: PasoAprovisionamiento | null
 }
 
 /** Esquema `Availability`. */

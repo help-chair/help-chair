@@ -9,7 +9,12 @@ import {
   XCircle,
 } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import { getCompanyStatus, type Estado, type EstadoEmpresa } from '@/api/public'
+import {
+  getCompanyStatus,
+  type Estado,
+  type EstadoEmpresa,
+  type PasoAprovisionamiento,
+} from '@/api/public'
 import { Link } from '@/components/Link'
 import { Badge, type BadgeProps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -74,11 +79,11 @@ const PASOS = [
 ] as const
 
 /** Lo que hace el aprovisionador en «Creando tu help desk» (docs/ARCHITECTURE.md). */
-const SUBPASOS = [
-  'Bases de datos',
-  'Servicios del help desk',
-  'Cuenta del administrador inicial',
-] as const
+const SUBPASOS: readonly { clave: PasoAprovisionamiento; nombre: string }[] = [
+  { clave: 'databases', nombre: 'Bases de datos' },
+  { clave: 'services', nombre: 'Servicios del help desk' },
+  { clave: 'admin_user', nombre: 'Cuenta del administrador inicial' },
+]
 
 /** Estado de cada paso según el estado del alta. */
 function pasosDe(estado: Estado): Paso[] {
@@ -152,8 +157,8 @@ function useEstadoAlta(id: string, token: string | null) {
         else if (!FINAL.has(s.status)) programar(POLL_MS)
       } catch (e) {
         if (cancelado) return
-        // 404: solicitud inexistente, eliminada (24 h sin verificar) o token incorrecto. No se reintenta.
-        if (e instanceof ApiError && e.status === 404) {
+        // 401/403/404: solicitud inexistente, eliminada (24 h sin verificar) o token incorrecto. No se reintenta.
+        if (e instanceof ApiError && (e.status === 404 || e.status === 403 || e.status === 401)) {
           setConexion({ kind: 'no-encontrado' })
           return
         }
@@ -254,8 +259,8 @@ export default function StatusPage({ id }: { id: string }) {
               {status ? (
                 <>
                   <Encabezado status={status} />
-                  <BarraDeAvance estado={status.status} />
-                  <Progreso estado={status.status} />
+                  <BarraDeAvance estado={status.status} subpaso={status.provisioning_step} />
+                  <Progreso estado={status.status} subpaso={status.provisioning_step} />
                 </>
               ) : (
                 <div aria-busy="true" className="space-y-3">
@@ -337,29 +342,45 @@ function Encabezado({ status }: { status: EstadoEmpresa }) {
   )
 }
 
+const AVANCE_SUBPASO: Record<PasoAprovisionamiento, { porcentaje: number; ancho: string }> = {
+  databases: { porcentaje: 45, ancho: 'w-2/5' },
+  services: { porcentaje: 65, ancho: 'w-2/3' },
+  admin_user: { porcentaje: 85, ancho: 'w-5/6' },
+}
+
 /** Barra con el avance del alta (`role="progressbar"`). */
-function BarraDeAvance({ estado }: { estado: Estado }) {
-  const avance = AVANCE[estado]
+function BarraDeAvance({
+  estado,
+  subpaso,
+}: {
+  estado: Estado
+  subpaso?: PasoAprovisionamiento | null
+}) {
+  const base = AVANCE[estado]
+  const detalle =
+    (estado === 'provisioning' || estado === 'error') && subpaso ? AVANCE_SUBPASO[subpaso] : null
+  const porcentaje = detalle?.porcentaje ?? base.porcentaje
+  const ancho = detalle?.ancho ?? base.ancho
   return (
     <div className="space-y-1.5">
       <div className="flex justify-between text-xs font-medium text-slate-600">
         <span>Avance</span>
-        <span>{avance.porcentaje} %</span>
+        <span>{porcentaje} %</span>
       </div>
       <div
         role="progressbar"
         aria-label="Avance del alta"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={avance.porcentaje}
-        aria-valuetext={`${ESTADO_UI[estado].label}: ${avance.porcentaje} %`}
+        aria-valuenow={porcentaje}
+        aria-valuetext={`${ESTADO_UI[estado].label}: ${porcentaje} %`}
         className="h-2 w-full overflow-hidden rounded-full bg-slate-100"
       >
         <div
           className={cn(
             'h-full rounded-full transition-all duration-500',
-            avance.ancho,
-            avance.color,
+            ancho,
+            base.color,
             estado === 'provisioning' && 'animate-pulse',
           )}
         />
@@ -369,7 +390,7 @@ function BarraDeAvance({ estado }: { estado: Estado }) {
 }
 
 /** Lista de pasos del alta con el actual marcado (`aria-current="step"`). */
-function Progreso({ estado }: { estado: Estado }) {
+function Progreso({ estado, subpaso }: { estado: Estado; subpaso?: PasoAprovisionamiento | null }) {
   const pasos = pasosDe(estado)
   return (
     <ol className="space-y-3" aria-label="Avance del registro">
@@ -404,7 +425,7 @@ function Progreso({ estado }: { estado: Estado }) {
                 <span className="sr-only">{TEXTO_PASO[paso]}</span>
               </span>
             </div>
-            {nombre === 'Creando tu help desk' && <Subpasos paso={paso} />}
+            {nombre === 'Creando tu help desk' && <Subpasos paso={paso} subpaso={subpaso} />}
           </li>
         )
       })}
@@ -412,26 +433,53 @@ function Progreso({ estado }: { estado: Estado }) {
   )
 }
 
+function estadoDeSubpaso(paso: Paso, indice: number, indiceActual: number): Paso | null {
+  if (paso === 'hecho') return 'hecho'
+  if (indiceActual < 0) return null
+  if (indice < indiceActual) return 'hecho'
+  if (indice === indiceActual) return paso === 'fallo' ? 'fallo' : 'actual'
+  return 'pendiente'
+}
+
 /**
- * Qué incluye «Creando tu help desk». El gateway solo informa el estado general
- * (`provisioning`), no cuál de estos va en curso: mientras tanto se muestran sin marcar cuál.
+ * Qué incluye «Creando tu help desk». Si el gateway informa `provisioning_step`,
+ * marca en tiempo real cuál sub-paso va en curso o falló; si no, muestra la lista general.
  */
-function Subpasos({ paso }: { paso: Paso }) {
-  const terminado = paso === 'hecho'
+function Subpasos({ paso, subpaso }: { paso: Paso; subpaso?: PasoAprovisionamiento | null }) {
+  const indiceActual = subpaso ? SUBPASOS.findIndex((s) => s.clave === subpaso) : -1
   return (
     <ul aria-label="Qué incluye este paso" className="ml-8 mt-2 space-y-1 text-xs text-slate-600">
-      {SUBPASOS.map((subpaso) => (
-        <li key={subpaso} className="flex items-center gap-2">
-          {terminado ? (
-            <CheckCircle2 size={14} aria-hidden="true" className="text-emerald-700" />
-          ) : (
-            <Circle size={8} aria-hidden="true" className="mx-[3px] fill-current text-slate-300" />
-          )}
-          {subpaso}
-          {terminado && <span className="sr-only"> (completado)</span>}
-        </li>
-      ))}
-      {paso === 'actual' && (
+      {SUBPASOS.map(({ clave, nombre }, idx) => {
+        const estadoSub = estadoDeSubpaso(paso, idx, indiceActual)
+        return (
+          <li
+            key={clave}
+            aria-current={estadoSub === 'actual' ? 'step' : undefined}
+            className={cn(
+              'flex items-center gap-2',
+              estadoSub === 'actual' && 'font-medium text-slate-800',
+              estadoSub === 'fallo' && 'font-medium text-red-700',
+            )}
+          >
+            {estadoSub === 'hecho' ? (
+              <CheckCircle2 size={14} aria-hidden="true" className="text-emerald-700" />
+            ) : estadoSub === 'actual' ? (
+              <Loader2 size={14} aria-hidden="true" className="animate-spin text-primary" />
+            ) : estadoSub === 'fallo' ? (
+              <XCircle size={14} aria-hidden="true" className="text-red-700" />
+            ) : (
+              <Circle
+                size={8}
+                aria-hidden="true"
+                className="mx-[3px] fill-current text-slate-300"
+              />
+            )}
+            {nombre}
+            {estadoSub && <span className="sr-only">{TEXTO_PASO[estadoSub]}</span>}
+          </li>
+        )
+      })}
+      {paso === 'actual' && indiceActual < 0 && (
         <li className="pt-1 text-slate-600">Se hacen uno tras otro; te avisaremos al terminar.</li>
       )}
     </ul>

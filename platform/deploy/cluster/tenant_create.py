@@ -76,6 +76,7 @@ def overrides(args, host):
             "imageTag": args.image_tag,
         },
         "ingress": {"enabled": True, "host": host},
+        "frontend": {"externalName": "frontend.frontend.svc.cluster.local"},
         "secrets": {"create": False},
         "defaults": {
             "externalRuntimeSecret": True,

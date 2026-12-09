@@ -238,6 +238,13 @@ components:
           description: |
             Solo si Plataforma activa el plan B sin SMTP (se muestra una sola vez en la pantalla de
             progreso). En operación normal siempre es null y el enlace llega por correo.
+        provisioning_step:
+          type: string
+          nullable: true
+          enum: [databases, services, admin_user]
+          description: |
+            Sub-paso del aprovisionamiento mientras `status` es `provisioning` (o el sub-paso que
+            falló cuando `status` es `error`); `null` en los demás estados.
     Error:
       type: object
       required: [code, detail]

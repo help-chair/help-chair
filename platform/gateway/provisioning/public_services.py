@@ -426,17 +426,63 @@ def verify_company_email(payload: object) -> ServiceResponse:
     )
 
 
-def _sync_registration_with_provisioning_record(
+STAGE_TO_PROVISIONING_STEP: dict[str, str] = {
+    "ownership": "databases",
+    "preparing": "databases",
+    "secrets": "databases",
+    "databases": "databases",
+    "db": "databases",
+    "install": "services",
+    "upgrade": "services",
+    "verify": "services",
+    "services": "services",
+    "ready": "admin_user",
+    "admin": "admin_user",
+    "admin_user": "admin_user",
+    "bootstrap_admin": "admin_user",
+}
+
+
+def _resolve_provisioning_step(
     registration: CompanyRegistration,
-) -> CompanyRegistration:
-    record = (
+    record: TenantProvisioningRecord | None,
+) -> str | None:
+    if registration.status not in {
+        CompanyRegistration.STATUS_PROVISIONING,
+        CompanyRegistration.STATUS_ERROR,
+    }:
+        return None
+    if record is None:
+        return None
+    raw_stage = (
+        (record.last_error_stage or record.last_stage)
+        if registration.status == CompanyRegistration.STATUS_ERROR
+        else record.last_stage
+    )
+    stage_key = (raw_stage or "").strip().lower()
+    if not stage_key or stage_key == "failed":
+        fallback = (record.last_error_stage or "").strip().lower()
+        return STAGE_TO_PROVISIONING_STEP.get(fallback)
+    return STAGE_TO_PROVISIONING_STEP.get(stage_key)
+
+
+def _find_provisioning_record(
+    registration: CompanyRegistration,
+) -> TenantProvisioningRecord | None:
+    return (
         TenantProvisioningRecord.objects.filter(request_id=registration.id).first()
         or TenantProvisioningRecord.objects.filter(tenant_id=registration.subdomain)
         .order_by("-updated_at")
         .first()
     )
+
+
+def _sync_registration_with_provisioning_record(
+    registration: CompanyRegistration,
+) -> tuple[CompanyRegistration, TenantProvisioningRecord | None]:
+    record = _find_provisioning_record(registration)
     if record is None:
-        return registration
+        return registration, None
 
     updated = False
     resolved_url = _tenant_url(registration.subdomain, record.host)
@@ -471,7 +517,7 @@ def _sync_registration_with_provisioning_record(
     if updated:
         registration.save(update_fields=["status", "service_url", "status_message", "updated_at"])
 
-    return registration
+    return registration, record
 
 
 def get_company_status(registration_id: str, tracking_token: str | None) -> ServiceResponse:
@@ -498,11 +544,13 @@ def get_company_status(registration_id: str, tracking_token: str | None) -> Serv
             detail="Token de seguimiento inválido para este registro.",
         )
 
-    registration = _sync_registration_with_provisioning_record(registration)
+    registration, record = _sync_registration_with_provisioning_record(registration)
 
     url: str | None = None
     if registration.status == CompanyRegistration.STATUS_ACTIVE:
         url = registration.service_url or _tenant_url(registration.subdomain)
+
+    provisioning_step = _resolve_provisioning_step(registration, record)
 
     body: dict = {
         "id": str(registration.id),
@@ -510,6 +558,7 @@ def get_company_status(registration_id: str, tracking_token: str | None) -> Serv
         "status": registration.status,
         "url": url,
         "message": registration.status_message or None,
+        "provisioning_step": provisioning_step,
     }
 
     if (

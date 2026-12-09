@@ -1,7 +1,10 @@
 // Integración del módulo de Peticiones con services/requests (contracts/requests/openapi.yaml).
 // El catálogo de servicios (CatalogService) sigue siendo estático: el contrato v1 no expone
-// categorías ni campos adicionales. Si el servicio no responde, la pantalla muestra el error.
+// categorías ni campos adicionales. Al enviar, el id que espera el servicio se busca por nombre
+// en GET /servicios/, porque cambia de una empresa a otra. Si el servicio no responde, la
+// pantalla muestra el error.
 
+import { ApiError } from '@/api/client'
 import {
   aprobarPeticion,
   asignarPeticion,
@@ -9,7 +12,9 @@ import {
   crearPeticion,
   enviarEncuestaPeticion,
   listarPeticiones,
+  listarServicios,
   rechazarPeticion,
+  type CatalogItemContrato,
   type FiltrosPeticiones,
   type ServiceRequestContrato,
   type ServiceRequestCreateInput,
@@ -50,22 +55,40 @@ function normalizarAprobacion(estado: string): ApprovalStatus {
     : 'no_requerida'
 }
 
-/** Resuelve el ID numérico que espera el contrato a partir del catálogo estático (1-based). */
-export function idNumericoServicio(service: CatalogService, catalogo: CatalogService[]): number {
-  const numerico = Number(service.id)
-  if (Number.isInteger(numerico) && numerico > 0) return numerico
-  const idx = catalogo.findIndex((item) => item.id === service.id)
-  return idx >= 0 ? idx + 1 : 1
+/** Deja el nombre sin acentos, mayúsculas ni espacios de más para poder compararlo. */
+function normalizarNombre(nombre: string): string {
+  return nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
 }
 
-/** Adapta una petición del contrato al modelo de la UI. */
+/**
+ * Busca en el catálogo del servicio (GET /servicios/) el servicio que eligió la persona.
+ * Se compara por nombre porque los ids no son los mismos en todas las empresas.
+ */
+export function buscarServicioEnCatalogo(
+  service: CatalogService,
+  servicios: CatalogItemContrato[],
+): CatalogItemContrato | undefined {
+  const nombre = normalizarNombre(service.name)
+  return servicios.find((item) => normalizarNombre(item.nombre) === nombre)
+}
+
+/**
+ * Adapta una petición del contrato al modelo de la UI. El servicio se reconoce por el título:
+ * las peticiones que se crean en esta pantalla llevan como título el nombre del servicio.
+ */
 export function peticionContratoAUI(
   p: ServiceRequestContrato,
   catalogo: CatalogService[],
 ): ServiceRequest {
+  const titulo = normalizarNombre(p.titulo ?? '')
   const servicio =
     catalogo.find((s) => String(s.id) === String(p.servicio)) ??
-    (p.servicio >= 1 && p.servicio <= catalogo.length ? catalogo[p.servicio - 1] : undefined)
+    catalogo.find((s) => normalizarNombre(s.name) === titulo)
 
   return {
     id: p.id,
@@ -110,9 +133,21 @@ export async function registrarPeticion(
   solicitanteId: string,
   catalogo: CatalogService[] = [service],
 ): Promise<ServiceRequest> {
+  const servicios = await listarServicios()
+  const delCatalogo = Array.isArray(servicios)
+    ? buscarServicioEnCatalogo(service, servicios)
+    : undefined
+  if (!delCatalogo) {
+    throw new ApiError(
+      404,
+      `«${service.name}» no está disponible en el catálogo de tu empresa. Pide a un administrador que lo active.`,
+      'servicio_no_disponible',
+    )
+  }
+
   const payload: ServiceRequestCreateInput = {
     tipo: 'servicio',
-    servicio: idNumericoServicio(service, catalogo),
+    servicio: delCatalogo.id,
     titulo: service.name,
     descripcion: input.description,
     solicitante_id: solicitanteId,

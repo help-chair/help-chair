@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RequestsPage } from './RequestsPage'
-import type { ServiceRequestContrato } from '@/api/requests'
+import type { CatalogItemContrato, ServiceRequestContrato } from '@/api/requests'
 
 // --- helpers -----------------------------------------------------------
 
@@ -74,6 +74,39 @@ const peticionCerradaCalificada: ServiceRequestContrato = {
   },
 }
 
+// Catálogo tal como lo devuelve services/requests: los ids no siguen el orden de CATALOG.
+const serviciosEmpresa: CatalogItemContrato[] = [
+  {
+    id: 14,
+    nombre: 'Cuenta de VPN',
+    descripcion: '',
+    activo: true,
+    creado_en: '2026-11-01T00:00:00Z',
+  },
+  {
+    id: 23,
+    nombre: 'Acceso a servidor',
+    descripcion: '',
+    activo: true,
+    creado_en: '2026-11-01T00:00:00Z',
+  },
+]
+
+/** Llena y envía el formulario de «Acceso a servidor». */
+async function enviarAccesoAServidor(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByRole('heading', { name: 'Acceso a servidor' })
+  await user.click(screen.getByRole('button', { name: 'Solicitar Acceso a servidor' }))
+  await user.type(screen.getByLabelText(/nombre completo/i), 'Daniela Ruiz')
+  await user.selectOptions(screen.getByLabelText(/departamento/i), 'Sistemas')
+  await user.type(screen.getByLabelText(/^servidor/i), 'srv-app-01')
+  await user.selectOptions(screen.getByLabelText(/nivel de acceso/i), 'Solo lectura')
+  await user.type(
+    screen.getByLabelText(/descripción o justificación/i),
+    'Necesito revisar los logs.',
+  )
+  await user.click(screen.getByRole('button', { name: /enviar petición/i }))
+}
+
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -133,31 +166,22 @@ describe('RequestsPage', () => {
     expect(screen.getByLabelText(/nombre completo/i)).toHaveFocus()
   })
 
-  it('registra la petición en el servicio con su id numérico y la muestra en «Mis peticiones»', async () => {
+  it('registra la petición con el id que tiene el servicio en la empresa y la muestra en «Mis peticiones»', async () => {
     const user = userEvent.setup()
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
       if ((init as RequestInit)?.method === 'POST') {
-        return Promise.resolve(json(base, 201))
+        return Promise.resolve(json({ ...base, servicio: 23 }, 201))
       }
+      if (url.includes('/servicios/')) return Promise.resolve(json(serviciosEmpresa))
       if (url.includes('/peticiones/')) return Promise.resolve(json([]))
       return Promise.resolve(json([], 404))
     })
 
     render(<RequestsPage solicitanteId="usr-1" />)
-    await screen.findByRole('heading', { name: 'Acceso a servidor' })
+    await enviarAccesoAServidor(user)
 
-    await user.click(screen.getByRole('button', { name: 'Solicitar Acceso a servidor' }))
-    await user.type(screen.getByLabelText(/nombre completo/i), 'Daniela Ruiz')
-    await user.selectOptions(screen.getByLabelText(/departamento/i), 'Sistemas')
-    await user.type(screen.getByLabelText(/^servidor/i), 'srv-app-01')
-    await user.selectOptions(screen.getByLabelText(/nivel de acceso/i), 'Solo lectura')
-    await user.type(
-      screen.getByLabelText(/descripción o justificación/i),
-      'Necesito revisar los logs.',
-    )
-    await user.click(screen.getByRole('button', { name: /enviar petición/i }))
-
+    expect(await screen.findByRole('status')).toHaveTextContent(/petición fue enviada/i)
     const postCall = fetchSpy.mock.calls.find(
       ([, init]) => (init as RequestInit)?.method === 'POST',
     )
@@ -166,9 +190,29 @@ describe('RequestsPage', () => {
       string,
       unknown
     >
-    expect(payload.servicio).toBe(5)
+    expect(payload.servicio).toBe(23)
+    expect(payload.titulo).toBe('Acceso a servidor')
     expect(payload.solicitante_id).toBe('usr-1')
-    expect(await screen.findByRole('status')).toHaveTextContent(/petición fue enviada/i)
+  })
+
+  it('avisa si el servicio no está en el catálogo de la empresa y no envía la petición', async () => {
+    const user = userEvent.setup()
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.includes('/servicios/')) return Promise.resolve(json([serviciosEmpresa[0]]))
+      return Promise.resolve(json([]))
+    })
+
+    render(<RequestsPage solicitanteId="usr-1" />)
+    await enviarAccesoAServidor(user)
+
+    expect(
+      await screen.findByText(/«Acceso a servidor» no está disponible en el catálogo/),
+    ).toBeInTheDocument()
+    const postCall = fetchSpy.mock.calls.find(
+      ([, init]) => (init as RequestInit)?.method === 'POST',
+    )
+    expect(postCall).toBeUndefined()
   })
 
   it('califica una petición resuelta en el servicio y la cierra', async () => {

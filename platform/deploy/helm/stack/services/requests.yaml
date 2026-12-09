@@ -6,6 +6,8 @@ image:
   repository: hc-requests              # ghcr.io/help-chair/hc-requests:<global.imageTag>
 ingress:
   path: /api/requests                  # prefijo público del ingress (el servicio debe responder bajo /api/requests/v1)
+# Después de migrar carga el catálogo inicial de servicios (solo crea los que falten)
+initCommand: [sh, -c, "python manage.py migrate --noinput && python manage.py cargar_catalogo"]
 jobs:
   - name: consumer
     command: [python, manage.py, consume_events]

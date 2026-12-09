@@ -2,7 +2,9 @@
 // Plataforma debe proveer Linux, Python 3.12, Node 20+, motor OCI y job multibranch.
 // PR: solo lint/pruebas. Publicación: develop o frontend/vX.Y.Z validado en main.
 // La etapa E2E (Playwright) además necesita las librerías de sistema de Chromium, la credencial
-// `e2e-testing-user` y la variable HC_TESTING_URL: ver frontend/e2e/README.md.
+// `e2e-testing-user` y la variable HC_TESTING_URL: ver frontend/e2e/README.md. La prueba de
+// aislamiento entre empresas (#356) corre solo si también hay una segunda empresa
+// (parámetro OTRA_EMPRESA_URL o variable global HC_TESTING_OTRA_EMPRESA_URL).
 pipeline {
   agent any
 
@@ -28,6 +30,12 @@ pipeline {
       name: 'E2E_BASE_URL',
       defaultValue: '',
       description: 'URL del Service Desk de la empresa de pruebas en testing (p. ej. http://empresa-demo.<IP>.sslip.io). Vacío: usa la variable global HC_TESTING_URL.'
+    )
+    string(
+      // Otro nombre que la variable que lee Playwright: un parámetro no se sobrescribe con env.
+      name: 'OTRA_EMPRESA_URL',
+      defaultValue: '',
+      description: 'URL del Service Desk de una segunda empresa en testing, para la prueba de aislamiento (#356). Vacío: usa la variable global HC_TESTING_OTRA_EMPRESA_URL; sin ninguna, esa prueba se omite.'
     )
   }
 
@@ -135,6 +143,12 @@ pipeline {
               error('Falta la URL de testing: pasa E2E_BASE_URL o define HC_TESTING_URL en Jenkins (ver frontend/e2e/README.md).')
             }
             echo "E2E contra ${env.E2E_BASE_URL}"
+            env.E2E_OTRA_EMPRESA_URL = params.OTRA_EMPRESA_URL?.trim() ?: (env.HC_TESTING_OTRA_EMPRESA_URL?.trim() ?: '')
+            if (env.E2E_OTRA_EMPRESA_URL) {
+              echo "Aislamiento: la empresa de pruebas contra ${env.E2E_OTRA_EMPRESA_URL}"
+            } else {
+              echo 'Sin segunda empresa (OTRA_EMPRESA_URL): se omite la prueba de aislamiento.'
+            }
           }
           // Si la etapa de CI no corrió (sin cambios en frontend/), instala las dependencias aquí.
           sh 'test -d node_modules/@playwright/test || npm ci --no-audit --no-fund'

@@ -69,7 +69,7 @@ def identity(args):
 
 
 def overrides(args, host):
-    return {
+    cfg = {
         "global": {
             "tenantId": args.empresa,
             "baseDomain": args.domain,
@@ -87,8 +87,23 @@ def overrides(args, host):
         "seed": {"enabled": False},
         "networkPolicy": {"enabled": True},
         "quota": {"enabled": True},
+        "invitations": {"returnLink": False},
         "adminActivation": {"enabled": getattr(args, "initialize_admin", False)},
     }
+    smtp_host = getattr(args, "smtp_host", None)
+    if smtp_host:
+        smtp_cfg = {
+            "host": smtp_host,
+            "port": int(getattr(args, "smtp_port", None) or 587),
+            "useTls": True,
+            "credentialsSecret": getattr(args, "smtp_secret", None)
+            or "smtp-credentials",
+        }
+        smtp_from = getattr(args, "smtp_from", None)
+        if smtp_from:
+            smtp_cfg["from"] = smtp_from
+        cfg["smtp"] = smtp_cfg
+    return cfg
 
 
 def public_values(value, depth=0):
@@ -325,6 +340,10 @@ def main():
         ("image-tag", "IMAGE_TAG"),
         ("environment", "AMBIENTE"),
         ("values", "TENANT_VALUES"),
+        ("smtp-host", "SMTP_HOST"),
+        ("smtp-port", "SMTP_PORT"),
+        ("smtp-from", "SMTP_FROM"),
+        ("smtp-secret", "SMTP_CREDENTIALS_SECRET"),
     ):
         parser.add_argument("--" + option, default=os.environ.get(variable))
     parser.add_argument(

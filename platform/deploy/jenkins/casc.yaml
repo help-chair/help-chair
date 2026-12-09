@@ -102,6 +102,8 @@ jenkins:
             value: "${BASE_DOMAIN:-auto}"
           - key: TLS_MODE
             value: "${TLS_MODE:-selfsigned}"
+          - key: HC_TESTING_URL
+            value: "${HC_TESTING_URL:-}"
 
 # Credenciales cifradas dentro de Jenkins; el valor real viene del .env
 credentials:
@@ -138,6 +140,12 @@ credentials:
               description: "Alta de tenants (Jenkinsfile.provision); en local apunta al túnel IAP"
               fileName: "kubeconfig-provisioner.yaml"
               secretBytes: "${KUBECONFIG_PROVISIONER_B64:-bm8tY29uZmlndXJhZG8=}"
+          - usernamePassword:
+              scope: GLOBAL
+              id: "e2e-testing-user"
+              description: "Usuario de pruebas E2E con Playwright contra el ambiente de testing (#154)"
+              username: "${E2E_TESTING_USER:-e2e@demo.help-chair.test}"
+              password: "${E2E_TESTING_PASSWORD:-no-configurado}"
 
 unclassified:
   location:

@@ -104,6 +104,8 @@ jenkins:
             value: "${TLS_MODE:-selfsigned}"
           - key: HC_TESTING_URL
             value: "${HC_TESTING_URL:-}"
+          - key: HC_TESTING_OTRA_EMPRESA_URL   # aislamiento entre empresas (#356)
+            value: "${HC_TESTING_OTRA_EMPRESA_URL:-}"
           # Producción (#360, Jenkinsfile.production). "pendiente"/"ninguna" = sin configurar.
           - key: PRODUCTION_TENANTS        # namespaces <empresa>-production, separados por comas
             value: "${PRODUCTION_TENANTS:-pendiente}"

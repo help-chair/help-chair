@@ -65,6 +65,7 @@ jobs:
           name: coverage-${{ matrix.service }}
           path: .ci-reports/${{ matrix.service }}/coverage.txt
           if-no-files-found: ignore
+          include-hidden-files: true   # .ci-reports/ es una carpeta oculta
 
       - uses: docker/login-action@v3
         if: ${{ !inputs.validate_only }}

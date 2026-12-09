@@ -90,6 +90,7 @@ jobs:
           path: .security-reports/
           retention-days: 30
           if-no-files-found: warn
+          include-hidden-files: true   # .security-reports/ es una carpeta oculta
 
       - name: Resultado
         if: always()

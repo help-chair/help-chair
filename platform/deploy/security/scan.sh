@@ -52,12 +52,19 @@ trivy_run() {
 images() {
   [[ "${IMAGE_TAG:-}" =~ ^[0-9a-f]{40}$ ]] || { echo "IMAGE_TAG debe ser el SHA completo ya publicado en GHCR." >&2; exit 1; }
   ignore_check
-  local fail=0 s
+  local fail=0 s code
   for s in "${SERVICES[@]}" frontend; do
     # Falla solo con vulnerabilidades CRITICAL que no estén justificadas en .trivyignore.
-    trivy_run image --severity CRITICAL --exit-code 1 --ignorefile "$IGNOREFILE" \
-      --format json -o "$REPORTS/trivy-$s.json" "ghcr.io/help-chair/hc-$s:$IMAGE_TAG" \
-      || { echo "trivy: críticas sin justificar en hc-$s" >&2; fail=1; }
+    # Código 5 = hallazgos; otro distinto de 0 = Trivy no pudo escanear (credenciales, imagen
+    # inexistente o red). Se informa aparte para no confundirlo con vulnerabilidades.
+    code=0
+    trivy_run image --severity CRITICAL --exit-code 5 --ignorefile "$IGNOREFILE" \
+      --format json -o "$REPORTS/trivy-$s.json" "ghcr.io/help-chair/hc-$s:$IMAGE_TAG" || code=$?
+    case "$code" in
+      0) echo "trivy: hc-$s sin críticas sin justificar" ;;
+      5) echo "trivy: críticas sin justificar en hc-$s (ver $REPORTS/trivy-$s.json)" >&2; fail=1 ;;
+      *) echo "trivy: no se pudo escanear hc-$s:$IMAGE_TAG (código $code: ¿credenciales de GHCR o imagen inexistente?)" >&2; fail=1 ;;
+    esac
   done
   return "$fail"
 }

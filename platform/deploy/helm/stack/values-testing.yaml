@@ -1,21 +1,27 @@
 # Ambiente testing (VM con k3s). Indica la referencia de imagen explícitamente al renderizar.
 global:
-  baseDomain: help-chair.com      # sin dominio aún: <IP>.sslip.io (ver el runbook del clúster)
+  baseDomain: help-chair.duckdns.org
   imageTag: ""
 secrets:
   create: true
 mailpit:
-  enabled: true
+  enabled: false
 invitations:
-  returnLink: true                # el buzón es Mailpit: el administrador copia el enlace desde Accesos
+  returnLink: false
 ingress:
   enabled: true
   className: traefik
-  tls: {enabled: true, clusterIssuer: hc-selfsigned}
+  tls: {enabled: true, clusterIssuer: letsencrypt-prod}
 frontend:
   externalName: frontend.frontend.svc.cluster.local
 networkPolicy:
-  enabled: true
+  egressExceptions:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 587
+          protocol: TCP
 quota:
   enabled: true
 backups:

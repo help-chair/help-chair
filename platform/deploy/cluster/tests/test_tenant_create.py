@@ -5,13 +5,15 @@ import contextlib
 import io
 import importlib.util
 import json
+import os
 import tempfile
 from pathlib import Path
+import sys
 import unittest
 from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location(
-    "tenant", Path(__file__).parents[1] / "tenant_create.py"
+    "tenant", Path(__file__).resolve().parents[1] / "tenant_create.py"
 )
 tenant = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(tenant)
@@ -78,9 +80,62 @@ class TenantCreateTests(unittest.TestCase):
         self.assertEqual(config["global"]["tenantId"], "empresa-a")
         self.assertFalse(config["seed"]["enabled"])
         self.assertFalse(config["secrets"]["create"])
+        self.assertFalse(config["invitations"]["returnLink"])
+        self.assertNotIn("smtp", config)
         self.assertTrue(config["defaults"]["externalRuntimeSecret"])
         self.assertIn("soporte-a.example.test", config["defaults"]["allowedHosts"])
         self.assertEqual(config["defaults"]["probes"]["host"], "soporte-a.example.test")
+
+    def test_smtp_overrides_included_only_when_host_provided(self):
+        options = args()
+        options.smtp_host = "smtp-relay.brevo.com"
+        options.smtp_port = "587"
+        options.smtp_from = "noreply@empresa-a.example.test"
+        options.smtp_secret = "smtp-credentials"
+        config = tenant.overrides(options, "soporte-a.example.test")
+        self.assertEqual(
+            config["smtp"],
+            {
+                "host": "smtp-relay.brevo.com",
+                "port": 587,
+                "useTls": True,
+                "credentialsSecret": "smtp-credentials",
+                "from": "noreply@empresa-a.example.test",
+            },
+        )
+
+    def test_main_reads_smtp_env_variables(self):
+        env = {
+            "EMPRESA": "empresa-a",
+            "SUBDOMINIO": "soporte-a",
+            "BASE_DOMAIN": "example.test",
+            "KUBE_CONTEXT": "isolated",
+            "IMAGE_TAG": "a" * 40,
+            "AMBIENTE": "testing",
+            "ALTA_VERIFICADA": "1",
+            "TENANT_PLAN_ONLY": "1",
+            "SMTP_HOST": "smtp-relay.brevo.com",
+            "SMTP_PORT": "587",
+            "SMTP_FROM": "noreply@empresa-a.example.test",
+            "SMTP_CREDENTIALS_SECRET": "smtp-credentials",
+        }
+        captured = {}
+
+        def fake_execute(parsed_args):
+            captured["args"] = parsed_args
+
+        with (
+            patch.dict(os.environ, env, clear=False),
+            patch.object(sys, "argv", ["tenant_create.py"]),
+            patch.object(tenant, "execute", side_effect=fake_execute),
+        ):
+            rc = tenant.main()
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(captured["args"].smtp_host, "smtp-relay.brevo.com")
+        self.assertEqual(captured["args"].smtp_port, "587")
+        self.assertEqual(captured["args"].smtp_from, "noreply@empresa-a.example.test")
+        self.assertEqual(captured["args"].smtp_secret, "smtp-credentials")
 
     def test_invalid_metadata_unverified_and_floating_images_rejected(self):
         for key, value in (

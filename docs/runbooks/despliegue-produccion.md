@@ -118,7 +118,7 @@ Los mismos datos están en la descripción del build de Jenkins y en el reporte 
 
 ### Migraciones
 
-Un rollback de Helm **no revierte la base de datos**. Si la versión aplicó migraciones, la anterior puede encontrarse con un esquema más nuevo. Los equipos deben avisar antes de aprobar si una versión trae migraciones que no son compatibles hacia atrás (detalle en `rollback.md`).
+Un rollback de Helm **no revierte la base de datos**. Si la versión aplicó migraciones, la anterior puede encontrarse con un esquema más nuevo. Por eso la etapa "Validar etiqueta e imágenes" corre `make migrations-check` contra la etiqueta anterior y detiene el build si una migración nueva rompe a la versión anterior sin estar justificada. Los equipos deben avisar antes de aprobar si su versión trae una migración justificada como destructiva (política en [`migraciones-compatibles.md`](migraciones-compatibles.md)).
 
 ## Permisos mínimos
 

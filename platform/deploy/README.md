@@ -262,6 +262,7 @@ Corte del 6 de diciembre de 2026. Proyecto `<proyecto GCP>`, zona `us-central1-a
 - Despliegue y acceso a testing: [`docs/runbooks/deploy-testing.md`](../../docs/runbooks/deploy-testing.md)
 - Despliegue a producción con aprobación manual: [`docs/runbooks/despliegue-produccion.md`](../../docs/runbooks/despliegue-produccion.md)
 - Rollback de un despliegue: [`docs/runbooks/rollback.md`](../../docs/runbooks/rollback.md)
+- Migraciones compatibles con el rollback: [`docs/runbooks/migraciones-compatibles.md`](../../docs/runbooks/migraciones-compatibles.md)
 - Qué hacer si la plataforma falla: [`docs/runbooks/falla-plataforma.md`](../../docs/runbooks/falla-plataforma.md)
 - Jenkins: [`docs/runbooks/jenkins.md`](../../docs/runbooks/jenkins.md)
 - Alta manual de empresa: [`docs/runbooks/alta-empresa.md`](../../docs/runbooks/alta-empresa.md)

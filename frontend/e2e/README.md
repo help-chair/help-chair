@@ -6,7 +6,9 @@ Validan en un navegador real que el camino feliz del Service Desk funciona de pu
 |---|---|
 | [`../playwright.config.ts`](../playwright.config.ts) | Configuración: modo local o contra un ambiente, reportes y evidencias |
 | [`camino-feliz.spec.ts`](camino-feliz.spec.ts) | Camino feliz (local y testing) |
+| [`peticiones.spec.ts`](peticiones.spec.ts) | Peticiones: registrar, consultar y dar seguimiento al estado (#20; local y testing) |
 | [`responsive.spec.ts`](responsive.spec.ts) | Diseño responsivo a 375, 768 y 1280 px (#157; solo en local) |
+| [`sesion.ts`](sesion.ts) | Credenciales e inicio de sesión que comparten las pruebas |
 | [`aislamiento.spec.ts`](aislamiento.spec.ts) | Aislamiento entre dos empresas por la interfaz y la API (#356; solo contra testing) |
 | [`api-falsa.ts`](api-falsa.ts) | API simulada para el modo local (no se usa contra testing) |
 | [`../Jenkinsfile`](../Jenkinsfile) | Etapa **E2E (testing)** |
@@ -25,6 +27,17 @@ Validan en un navegador real que el camino feliz del Service Desk funciona de pu
 | Persistencia | Sale, vuelve a entrar y abre Incidencias | El incidente sigue cerrado y en Nivel 2: los cambios quedaron en el servicio, no solo en pantalla |
 
 Además, **`el login rechaza credenciales incorrectas`** usa un correo inexistente, para no sumar intentos fallidos a la cuenta de pruebas.
+
+**Peticiones** (`peticiones.spec.ts`, #20): una petición de servicio de punta a punta, con el mismo usuario.
+
+| Paso | Qué hace | Qué comprueba |
+|---|---|---|
+| Registrar | Peticiones → «Solicitar Periféricos», llena el formulario con un texto único `[E2E] …` y lo envía | Aviso «¡Listo! Tu petición fue enviada.»; la tarjeta aparece como «Nueva» con su folio (`REQ-XXXXXXXX`); el `servicio` que guardó la API es el de «Periféricos» en `GET /servicios/` |
+| Consultar | Cola de atención → busca el folio | Un solo resultado, en la tabla, con el servicio y el estado «Nueva» |
+| Seguimiento | Mis peticiones → «Cancelar petición REQ-…» con el motivo «La registré por error» | La tarjeta pasa a «Cancelada» y muestra el motivo; ya no ofrece cancelar |
+| Persistencia | Sale, vuelve a entrar y abre Mis peticiones | Sigue cancelada con su motivo y con el mismo servicio: el cambio quedó en `services/requests` |
+
+La petición termina cancelada, así que no deja trabajo pendiente en testing. El frontend busca por nombre, en el catálogo del backend (`GET /api/requests/v1/servicios/`), el id del servicio que se eligió en pantalla; `make seed` de `services/requests` da de alta los ocho servicios de la pantalla. La prueba revisa ese id contra el catálogo: los ids no siguen el orden de la pantalla (con la seed, el `2` es «Acceso a VPN corporativa»), así que mandar la posición haría fallar la prueba. El resto del ciclo (asignar, en proceso, resuelta, encuesta y cierre), que solo soporte puede hacer desde la API, lo cubre `services/requests/tests/test_flujo_peticion.py`.
 
 **Diseño responsivo** (`responsive.spec.ts`, #157): la misma prueba corre a 375 × 812 (móvil), 768 × 1024 (tablet) y 1280 × 800 (escritorio). Solo corre en local con la API simulada; contra testing se omite.
 
@@ -147,7 +160,7 @@ Necesitas una cuenta **activa** con permiso `tickets:atender` (Agente N1, Agente
 
 1. Plataforma crea al administrador de la empresa de testing con `POST /internal/v1/bootstrap-admin` y su `PROVISIONER_TOKEN`, haciendo un `kubectl port-forward` al servicio `access`. Si la respuesta es 409, la empresa ya tiene administrador: usa esa cuenta. Los pasos de la llamada están en [`../docs/public/flujo-alta-empresa.md`](../docs/public/flujo-alta-empresa.md), sección 6. Los kubeconfig de los equipos son de solo lectura, así que este paso lo hace Plataforma.
 2. Con el `token_activacion` de la respuesta, abre `http://empresa-demo.<IP>.sslip.io/activar?token=<token>` y define una contraseña de al menos 12 caracteres.
-3. Comprueba que esa cuenta entra al Service Desk y abre Incidencias. Si aparece el asistente de configuración inicial, la prueba elige «Configurar después» sola.
+3. Comprueba que esa cuenta entra al Service Desk y abre Incidencias y Peticiones. Si aparece el asistente de configuración inicial, la prueba elige «Configurar después» sola.
 
 Cuando Accesos envíe el enlace de las invitaciones, cambia a una cuenta **Agente N2** dedicada (`agente.e2e@…`). Tiene menos permisos que un administrador, que es lo recomendable para una credencial guardada en Jenkins.
 

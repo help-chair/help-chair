@@ -21,7 +21,7 @@
 - **Charts de Helm** (`helm/`):
   - `hc-stack`: el stack de una empresa. Incluye un servicio Django con su PostgreSQL por cada archivo de `services/`, el broker NATS, Mailpit o SMTP, ingress, aislamiento de red, cuotas, respaldos y la página de suspensión.
   - `hc-frontend`: el frontend global (sitio público y Service Desk).
-- **CI/CD** (`Jenkinsfile*`, `jenkins/`): Jenkins configurado como código, el CI de esta carpeta, el despliegue, el alta de empresas y los escaneos de seguridad.
+- **CI/CD** (`Jenkinsfile*`, `jenkins/`, `release/`): Jenkins configurado como código, el CI de esta carpeta, el despliegue a testing, el despliegue a producción con aprobación manual, el alta de empresas y los escaneos de seguridad.
 - **Secretos, seguridad y recursos** (`secrets/`, `security/`, `resources/`): Secrets externos por empresa y ambiente; escaneos con pip-audit, npm audit, Trivy y ZAP; presupuesto y medición de recursos.
 
 **No hace:** no contiene el código de los servicios, ni el del gateway (`platform/gateway/`), ni el del frontend. Cada equipo aporta solo `helm/stack/services/<su-servicio>.yaml`.
@@ -32,7 +32,7 @@
 |---|---|---|---|
 | **Local** | La máquina de cada integrante | `http://localhost:<puerto>` (ver [`local/README.md`](local/README.md)) | `make up`; plan B con `make kube-build kube-up` |
 | **Testing** | Clúster k3s de la VM `hc-testing` (Google Cloud) | `https://testing.<dominio>` y `https://<empresa>.testing.<dominio>`. **Hoy sin DNS:** esos nombres no resuelven | `make testing-deploy` o el job `deploy-testing`, con `BASE_DOMAIN=testing.<dominio>` (en el entorno o en `cluster/testing.env`) |
-| **Producción** | El mismo clúster k3s | `https://<dominio>` (sitio público) y `https://<empresa>.<dominio>` (Service Desk y API de cada empresa). Certificados de Let's Encrypt | Empresa de ejemplo: `make testing-deploy` o el job `deploy-testing`, con `BASE_DOMAIN=<dominio>`. Empresas nuevas: `Jenkinsfile.provision` o `make tenant-create` con `AMBIENTE=production` |
+| **Producción** | El mismo clúster k3s | `https://<dominio>` (sitio público) y `https://<empresa>.<dominio>` (Service Desk y API de cada empresa). Certificados de Let's Encrypt | Empresa de ejemplo: `make testing-deploy` o el job `deploy-testing`, con `BASE_DOMAIN=<dominio>`. Empresas nuevas: `Jenkinsfile.provision` o `make tenant-create` con `AMBIENTE=production`. Versiones nuevas: etiqueta `vX.Y.Z` → job `deploy-production` con aprobación manual ([runbook](../../docs/runbooks/despliegue-produccion.md)) |
 
 - `<dominio>` es el dominio de DuckDNS del proyecto. No se escribe en el repositorio: se entrega por el canal privado junto con las credenciales (ver [Entrega de URLs, credenciales y accesos](#entrega-de-urls-credenciales-y-accesos)).
 - Los dos ambientes de la nube comparten la VM, el ingress y cert-manager. Los separan el dominio y el namespace de cada instalación: `<empresa>-testing` y `<empresa>-production` (ver [`cluster/README-isolation.md`](cluster/README-isolation.md)). La empresa de ejemplo usa el namespace `empresa-demo`.
@@ -49,12 +49,14 @@ flowchart LR
     subgraph jenkins["Jenkins (contenedor, perfil ci del compose)"]
         ci["Job multibranch por servicio<br/>lint · test · build · push"]
         deploy["deploy-testing<br/>Jenkinsfile.deploy"]
+        production["deploy-production<br/>Jenkinsfile.production<br/>etiqueta vX.Y.Z + aprobación"]
         provision["Alta de empresa<br/>Jenkinsfile.provision"]
         security["security<br/>Jenkinsfile.security"]
     end
 
     ci -->|"imagen :SHA"| ghcr[("GHCR<br/>ghcr.io/help-chair/hc-*")]
     deploy -->|"helm upgrade --install"| iap
+    production -->|"helm upgrade --install<br/>smoke y rollback"| iap
     provision -->|"helm upgrade --install"| iap
     plat["Plataforma<br/>kubeconfig de administrador"] --> iap
     ro["Equipos y entrega<br/>kubeconfig de solo lectura"] --> iap
@@ -89,7 +91,7 @@ flowchart LR
 ```
 
 1. Los equipos suben su código a GitHub. Jenkins corre el `Jenkinsfile` de cada servicio y publica la imagen `ghcr.io/help-chair/hc-<servicio>:<SHA>`.
-2. Plataforma despliega con el job `deploy-testing` (empresa de ejemplo) o con el alta de empresa (`Jenkinsfile.provision`). Helm instala el chart en el namespace de la empresa a través del túnel IAP.
+2. Plataforma despliega con el job `deploy-testing` (empresa de ejemplo) o con el alta de empresa (`Jenkinsfile.provision`). Helm instala el chart en el namespace de la empresa a través del túnel IAP. Las versiones de producción salen con una etiqueta `vX.Y.Z`: el job `deploy-production` espera la aprobación de un responsable, actualiza las empresas, corre los smoke tests y revierte si fallan.
 3. DuckDNS resuelve `<dominio>` y sus subdominios a la IP estática de la VM. Traefik sirve HTTPS con los certificados de cert-manager y enruta `/` al frontend y `/api/<servicio>/v1` a cada servicio.
 4. La API de Kubernetes no se expone a internet: solo se entra por el túnel IAP, con el kubeconfig de administrador (Plataforma) o con uno de solo lectura (equipos y entrega).
 
@@ -106,6 +108,7 @@ flowchart LR
 | `jenkins/` | Imagen de Jenkins, plugins y `casc.yaml` (usuarios, roles, credenciales y jobs) | [`docs/runbooks/jenkins.md`](../../docs/runbooks/jenkins.md) |
 | `Jenkinsfile` | CI de esta carpeta | [CI/CD en Jenkins](#cicd-en-jenkins) |
 | `Jenkinsfile.deploy` | Despliegue de la empresa de ejemplo | [CI/CD en Jenkins](#cicd-en-jenkins) |
+| `Jenkinsfile.production`, `release/` | Despliegue a producción: etiqueta, aprobación, `helm upgrade`, smoke y rollback (`release/production.py`) | [`docs/runbooks/despliegue-produccion.md`](../../docs/runbooks/despliegue-produccion.md) |
 | `Jenkinsfile.provision` | Alta de una empresa | [`cluster/README-provisioning.md`](cluster/README-provisioning.md) |
 | `Jenkinsfile.security` | Escaneos de seguridad | [`security/README.md`](security/README.md) |
 | `broker/` | Configuración de NATS y modo seguro (mTLS) | [`broker/README.md`](broker/README.md) |
@@ -126,6 +129,7 @@ flowchart LR
 | Validación | `make compose-check` · `helm-check` · `deploy-check` | Compose y manifiestos; `helm lint` y `helm template` por ambiente (con kubeconform); las dos, igual que Jenkins |
 | VM y clúster | `make testing-up` · `testing-down` · `testing-schedule` · `testing-tls` · `testing-dns` · `testing-verify` | Enciende y apaga la VM, programa el horario, instala TLS, apunta DuckDNS y comprueba HTTPS |
 | Despliegue | `make testing-images` · `testing-deploy` · `testing-rollback` · `testing-reset` | Publica imágenes, despliega y siembra la empresa de ejemplo, revierte o borra su namespace |
+| Producción | `make production-plan` · `production-check` | Muestra el plan de un despliegue sin tocar el clúster; pruebas de `release/production.py` |
 | Empresas | `make tenant-create` · `tenant-provision` · `tenant-admin-initialize` · `tenant-suspend` · `tenant-resume` · `tenant-status` | Alta manual o automática, invitación del administrador, suspensión y reactivación |
 | Pruebas sin clúster | `make tenant-create-check` · `tenant-provision-check` · `tenant-admin-check` · `tenant-suspend-check` | Regresiones críticas de las herramientas de empresas |
 | Aislamiento y recursos | `make test-isolation KUBE_CONTEXT=...` · `resource-check` | Prueba real de aislamiento y cuotas; inventario y cuotas de testing y producción |
@@ -140,8 +144,9 @@ Jenkins corre como contenedor (servicio `jenkins`, perfil `ci` de `local/compose
 | Job | Archivo | Cuándo corre | Qué hace |
 |---|---|---|---|
 | Multibranch por servicio (7) | `services/<servicio>/Jenkinsfile`, `frontend/Jenkinsfile` | Cada rama y PR | Lint, pruebas, build y publicación de la imagen en GHCR |
-| CI de `platform/deploy` | `platform/deploy/Jenkinsfile` | Cambios en `platform/deploy/**` o en el `Makefile` de la raíz | Herramientas → controlador de aprovisionamiento → scripts del clúster (ShellCheck) → compose y plan B → Helm |
+| CI de `platform/deploy` | `platform/deploy/Jenkinsfile` | Cambios en `platform/deploy/**` o en el `Makefile` de la raíz | Herramientas → controlador de aprovisionamiento → scripts del clúster (ShellCheck) → compose y plan B → Helm (incluye `make production-check`) |
 | `deploy-testing` | `Jenkinsfile.deploy` | A mano (Plataforma) | Comprueba las imágenes en GHCR, abre el túnel IAP, despliega la empresa de ejemplo, corre el smoke y el E2E |
+| `deploy-production` | `Jenkinsfile.production` | Cada etiqueta `vX.Y.Z` nueva (solo descubre etiquetas) | Valida, espera las imágenes de la versión, **pide aprobación** (`PRODUCTION_APPROVERS`), actualiza las empresas, corre los smoke tests y revierte si fallan ([runbook](../../docs/runbooks/despliegue-produccion.md)) |
 | Alta de empresa | `Jenkinsfile.provision` | A mano, con la solicitud verificada | Aprovisiona `<empresa>-<ambiente>` (ver [`cluster/README-provisioning.md`](cluster/README-provisioning.md)) |
 | `security` | `Jenkinsfile.security` | A mano y cada lunes a las 6 (`H 6 * * 1`, hora del servidor de Jenkins) | pip-audit, npm audit, Trivy y ZAP baseline |
 
@@ -255,6 +260,7 @@ Corte del 6 de diciembre de 2026. Proyecto `<proyecto GCP>`, zona `us-central1-a
 ### Runbooks de operación
 
 - Despliegue y acceso a testing: [`docs/runbooks/deploy-testing.md`](../../docs/runbooks/deploy-testing.md)
+- Despliegue a producción con aprobación manual: [`docs/runbooks/despliegue-produccion.md`](../../docs/runbooks/despliegue-produccion.md)
 - Rollback de un despliegue: [`docs/runbooks/rollback.md`](../../docs/runbooks/rollback.md)
 - Qué hacer si la plataforma falla: [`docs/runbooks/falla-plataforma.md`](../../docs/runbooks/falla-plataforma.md)
 - Jenkins: [`docs/runbooks/jenkins.md`](../../docs/runbooks/jenkins.md)

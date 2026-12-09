@@ -25,6 +25,7 @@ Usuarios: `admin` (Plataforma) y uno por equipo: `team-events`, `team-access`, `
 | Cada equipo | Ver todos los jobs; **ejecutar, cancelar y repetir solo los de su servicio** |
 
 Jobs: uno multibranch por servicio (`events`, `access`, `requests`, `incidents`, `problems`, `knowledge`, `frontend`).
+Además: `hc-deploy-testing`, `hc-security` y **`hc-deploy-production`**: este último solo descubre etiquetas `vX.Y.Z` y despliega tras aprobación manual (ver `despliegue-produccion.md`).
 Cada uno busca `services/<servicio>/Jenkinsfile` (o `frontend/Jenkinsfile`) en todas las ramas y PR, y revisa GitHub **cada 2 minutos**.
 
 ## 2. Requisitos

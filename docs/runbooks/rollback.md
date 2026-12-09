@@ -9,6 +9,8 @@ Regresar un stack de empresa a una versión anterior cuando una actualización p
 - Después de un `helm upgrade` los pods no inician, reinician en bucle o el servicio no responde.
 - Una imagen nueva rompe un servicio que antes funcionaba.
 
+En **producción**, el job `deploy-production` ya revierte solo si fallan el upgrade o los smoke tests (ver `despliegue-produccion.md`). Este runbook sirve para revertir a mano: si el rollback automático también falló (código 3) o si el problema aparece después del despliegue. El reporte `.release-reports/production-<versión>.json` del build trae la revisión de origen de cada release.
+
 Si el problema es de la plataforma (clúster apagado, túnel caído, sin acceso) y no de la versión desplegada, usa el runbook de falla de plataforma.
 
 ## Antes de empezar

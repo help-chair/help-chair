@@ -87,6 +87,7 @@ pipeline {
             sh 'make resource-check'
             sh 'make tenant-create-check'
             sh 'make tenant-suspend-check'
+            sh 'make production-check'
           }
         }
       }

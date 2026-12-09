@@ -1,0 +1,123 @@
+// Despliegue a producción con aprobación manual (#360). Runbook: docs/runbooks/despliegue-produccion.md
+// Job multibranch "deploy-production" (casc.yaml) que SOLO descubre etiquetas vMAYOR.MENOR.PARCHE:
+// cada etiqueta nueva crea un build que valida, espera las imágenes, pide aprobación y despliega.
+//
+// Credenciales: ghcr-push (lectura de GHCR), kubeconfig-production (33-make-production-deployer-kubeconfig.sh)
+// y gcp-deployer-key (solo si la API de producción se alcanza por túnel IAP).
+// Variables globales (casc.yaml / .env): PRODUCTION_TENANTS, PRODUCTION_APPROVERS, PRODUCTION_URLS,
+// PRODUCTION_IAP_VM, PRODUCTION_ZONE y GCP_PROJECT_ID. "pendiente"/"ninguna" = sin configurar.
+pipeline {
+  // Sin agente global: la espera de aprobación (hasta 24 h) no ocupa un executor.
+  agent none
+  options {
+    disableConcurrentBuilds()
+    skipDefaultCheckout(true)
+    buildDiscarder(logRotator(numToKeepStr: '30'))
+  }
+  stages {
+    stage('Validar etiqueta e imágenes') {
+      agent any
+      options { timeout(time: 50, unit: 'MINUTES') }
+      steps {
+        checkout scm
+        script {
+          if (!env.TAG_NAME) {
+            error('Este job solo despliega etiquetas vMAYOR.MENOR.PARCHE')
+          }
+          if (!(env.TAG_NAME ==~ /v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)/)) {
+            error("Etiqueta no válida para producción: ${env.TAG_NAME}")
+          }
+          if (!env.PRODUCTION_TENANTS?.trim() || env.PRODUCTION_TENANTS.trim() == 'pendiente') {
+            error('Falta PRODUCTION_TENANTS en la configuración de Jenkins (casc.yaml / .env)')
+          }
+          // Las imágenes se toman por el SHA del commit etiquetado (inmutable); la etiqueta de
+          // versión debe apuntar al mismo digest (lo comprueba production.py images).
+          env.IMAGE_TAG = sh(returnStdout: true, script: 'git rev-parse "HEAD^{commit}"').trim()
+          currentBuild.description = "${env.TAG_NAME} (${env.IMAGE_TAG.substring(0, 12)}): esperando aprobación"
+        }
+        sh 'helm version --short && kubectl version --client && python3 --version'
+        sh 'make helm-check'
+        sh 'make production-check'
+        sh 'python3 platform/deploy/release/production.py plan --version "$TAG_NAME" --image-tag "$IMAGE_TAG" --tenants "$PRODUCTION_TENANTS"'
+        withCredentials([usernamePassword(credentialsId: 'ghcr-push', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN')]) {
+          // El workflow "Publicar imágenes" de la etiqueta puede tardar: se espera hasta 30 minutos.
+          sh 'set +x; python3 platform/deploy/release/production.py images --version "$TAG_NAME" --image-tag "$IMAGE_TAG" --wait 1800'
+        }
+      }
+    }
+
+    stage('Aprobación') {
+      steps {
+        timeout(time: 24, unit: 'HOURS') {
+          script {
+            env.RELEASE_APPROVER = input(
+              message: "¿Desplegar ${env.TAG_NAME} (${env.IMAGE_TAG.substring(0, 12)}) en producción?\n" +
+                       "Empresas: ${env.PRODUCTION_TENANTS} y el frontend global.\n" +
+                       "Revisa el plan en el log de la etapa anterior.",
+              ok: 'Aprobar y desplegar',
+              submitter: env.PRODUCTION_APPROVERS ?: 'admin',
+              submitterParameter: 'APPROVER'
+            )
+            echo "Aprobado por ${env.RELEASE_APPROVER}"
+          }
+        }
+      }
+    }
+
+    stage('Desplegar, verificar y revertir si falla') {
+      agent any
+      options { timeout(time: 90, unit: 'MINUTES') }
+      steps {
+        checkout scm
+        withCredentials([
+          file(credentialsId: 'kubeconfig-production', variable: 'KUBECONFIG'),
+          file(credentialsId: 'gcp-deployer-key', variable: 'GCP_KEY')
+        ]) {
+          sh '''
+            set +x
+            set -eu
+            TUNNEL=""
+            CLOUDSDK_CONFIG="$(mktemp -d)"; export CLOUDSDK_CONFIG   # la clave no se queda en el volumen de Jenkins
+            trap '[ -z "$TUNNEL" ] || kill "$TUNNEL" 2>/dev/null || true; rm -rf "$CLOUDSDK_CONFIG"' EXIT
+            case "${PRODUCTION_IAP_VM:-ninguna}" in
+              ""|ninguna|pendiente) ;;
+              *)
+                gcloud auth activate-service-account --key-file="$GCP_KEY" --quiet
+                gcloud compute start-iap-tunnel "$PRODUCTION_IAP_VM" 6443 --local-host-port=localhost:6443 \
+                  --zone "${PRODUCTION_ZONE:-us-central1-a}" --project "$GCP_PROJECT_ID" >"$CLOUDSDK_CONFIG/iap.log" 2>&1 &
+                TUNNEL=$!
+                ;;
+            esac
+            for _ in $(seq 1 20); do kubectl get --raw=/readyz >/dev/null 2>&1 && break; sleep 3; done
+            kubectl get --raw=/readyz >/dev/null || { [ -z "$TUNNEL" ] || cat "$CLOUDSDK_CONFIG/iap.log"; echo "Sin acceso a la API de producción"; exit 1; }
+
+            set -- --version "$TAG_NAME" --image-tag "$IMAGE_TAG" --approver "$RELEASE_APPROVER" \
+              --tenants "$PRODUCTION_TENANTS" --build-url "$BUILD_URL"
+            for url in $(printf '%s' "${PRODUCTION_URLS:-ninguna}" | tr ',' ' '); do
+              case "$url" in ninguna|pendiente) ;; *) set -- "$@" --check-url "$url" ;; esac
+            done
+            python3 platform/deploy/release/production.py deploy "$@"
+          '''
+        }
+      }
+      post {
+        always {
+          archiveArtifacts artifacts: '.release-reports/**', allowEmptyArchive: true
+        }
+      }
+    }
+  }
+  post {
+    success {
+      script { currentBuild.description = "${env.TAG_NAME} (${env.IMAGE_TAG?.substring(0, 12)}) aprobado por ${env.RELEASE_APPROVER}" }
+    }
+    aborted {
+      script { currentBuild.description = "${env.TAG_NAME}: no aprobado o sin respuesta en 24 h" }
+    }
+    failure {
+      script {
+        currentBuild.description = "${env.TAG_NAME}: FALLÓ" + (env.RELEASE_APPROVER ? " (aprobado por ${env.RELEASE_APPROVER}); ver reporte y helm history" : ' antes de la aprobación')
+      }
+    }
+  }
+}

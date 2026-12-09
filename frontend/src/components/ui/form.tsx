@@ -45,26 +45,43 @@ export const Textarea = React.forwardRef<
 ))
 Textarea.displayName = 'Textarea'
 
+/** Clases de ancho (`w-40`, `sm:w-auto`, `max-w-xs`…): van al contenedor, no al `<select>`. */
+const CLASE_DE_ANCHO = /^(?:[a-z0-9-]+:)*(?:min-|max-)?w-/
+
+function separarAncho(className?: string) {
+  const ancho: string[] = []
+  const resto: string[] = []
+  for (const clase of (className ?? '').split(/\s+/).filter(Boolean)) {
+    ;(CLASE_DE_ANCHO.test(clase) ? ancho : resto).push(clase)
+  }
+  return { ancho: ancho.join(' '), resto: resto.join(' ') }
+}
+
 export const Select = React.forwardRef<
   HTMLSelectElement,
   React.SelectHTMLAttributes<HTMLSelectElement> & ControlProps
->(({ className, invalid, children, ...props }, ref) => (
-  <div className="relative">
-    <select
-      ref={ref}
-      aria-invalid={invalid || undefined}
-      className={cn(controlBase, controlState(invalid), 'h-10 appearance-none pr-9', className)}
-      {...props}
-    >
-      {children}
-    </select>
-    <ChevronDown
-      size={16}
-      aria-hidden="true"
-      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-    />
-  </div>
-))
+>(({ className, invalid, children, ...props }, ref) => {
+  // La flecha se coloca respecto al contenedor: si el ancho se aplicara solo al `<select>`,
+  // el contenedor seguiría ocupando toda la celda y la flecha quedaría fuera de la caja.
+  const { ancho, resto } = separarAncho(className)
+  return (
+    <div className={cn('relative', ancho)}>
+      <select
+        ref={ref}
+        aria-invalid={invalid || undefined}
+        className={cn(controlBase, controlState(invalid), 'h-10 appearance-none pr-9', resto)}
+        {...props}
+      >
+        {children}
+      </select>
+      <ChevronDown
+        size={16}
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-600"
+      />
+    </div>
+  )
+})
 Select.displayName = 'Select'
 
 interface FieldProps {
@@ -98,7 +115,7 @@ export function Field({ label, htmlFor, required, hint, error, className, childr
       {message && (
         <p
           id={`${htmlFor}-description`}
-          className={cn('text-xs', error ? 'font-medium text-red-700' : 'text-slate-500')}
+          className={cn('text-xs', error ? 'font-medium text-red-700' : 'text-slate-600')}
         >
           {message}
         </p>

@@ -13,7 +13,7 @@
     /* Colores de marca / UI */
     --primary: 238 77% 59%; /* Indigo-600 */
     --primary-foreground: 0 0% 100%; /* Blanco */
-    --primary-hover: 239 84% 67%; /* Indigo-500 */
+    --primary-hover: 238 70% 52%; /* Indigo-700: 8.0:1 con texto blanco (WCAG 2.1 AA) */
 
     /* Bordes y divisores */
     --border: 214 32% 91%; /* Slate-200 */

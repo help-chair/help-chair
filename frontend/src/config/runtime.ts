@@ -78,3 +78,17 @@ export function tenantUrl(subdomain: string): string {
   const { protocol, port } = window.location
   return `${protocol}//${subdomain}.${config.baseDomain}${port ? `:${port}` : ''}`
 }
+
+/**
+ * true si `url` lleva al Service Desk de una empresa (`<subdominio>.<BASE_DOMAIN>`, http o https).
+ * Se usa antes de redirigir a una URL que devolvió la API, para no mandar al usuario a otro dominio.
+ */
+export function isTenantUrl(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url)
+    if (protocol !== 'https:' && protocol !== 'http:') return false
+    return resolveHost(hostname, config.baseDomain, 'public').mode === 'desk'
+  } catch {
+    return false
+  }
+}

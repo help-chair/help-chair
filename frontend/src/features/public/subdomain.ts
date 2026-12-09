@@ -1,6 +1,6 @@
 // Disponibilidad de subdominios, compartida por la landing y el registro.
 import { useEffect, useState } from 'react'
-import { SUBDOMINIO_REGEX, checkSubdomain } from '@/api/public'
+import { SUBDOMINIO_REGEX, checkSubdomain, type Disponibilidad } from '@/api/public'
 
 export type Availability =
   'idle' | 'checking' | 'ok' | 'ocupado' | 'reservado' | 'invalido' | 'error'
@@ -17,6 +17,13 @@ export const AVAILABILITY_TEXT: Record<Availability, string> = {
 
 /** Estados que impiden registrar ese subdominio. */
 export const BLOCKING: Availability[] = ['invalido', 'ocupado', 'reservado']
+
+/** Motivo del contrato (`reason`) → estado de la interfaz. */
+const MOTIVO: Record<NonNullable<Disponibilidad['reason']>, Availability> = {
+  occupied: 'ocupado',
+  reserved: 'reservado',
+  invalid: 'invalido',
+}
 
 export function slugify(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9-]/g, '')
@@ -39,7 +46,7 @@ export function useSubdomainAvailability(subdominio: string) {
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       checkSubdomain(subdominio, controller.signal)
-        .then((r) => setAvailability(r.disponible ? 'ok' : (r.motivo ?? 'ocupado')))
+        .then((r) => setAvailability(r.available ? 'ok' : r.reason ? MOTIVO[r.reason] : 'ocupado'))
         .catch((e: unknown) => {
           if (!(e instanceof DOMException && e.name === 'AbortError')) setAvailability('error')
         })

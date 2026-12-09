@@ -1,12 +1,12 @@
-// CI de events. Adaptacion: platform/templates/README-jenkins.md.
+// CI de events. Adaptación: platform/templates/README-jenkins.md.
 pipeline {
-  // Plataforma debe asignar nodos Linux con las herramientas documentadas.
+  // Plataforma asigna un agente Linux con las herramientas documentadas.
   agent any
 
   options {
     skipDefaultCheckout(true)
     disableConcurrentBuilds()
-    timeout(time: 30, unit: 'MINUTES')
+    timeout(time: 60, unit: 'MINUTES')
     buildDiscarder(logRotator(numToKeepStr: '15'))
   }
 
@@ -16,21 +16,22 @@ pipeline {
       defaultValue: false,
       description: 'Ejecuta CI aunque no haya cambios en el servicio.'
     )
-  }
-
-  environment {
-    CONTAINER = "${env.CI_CONTAINER ?: 'podman'}"
-    UV_LOCKED = 'true'
-    // uv puede obtener Python 3.12 segun la politica del agente.
-    DEBUG = 'false'
-    SECRET_KEY = 'jenkins-ci-only-not-for-deploy'
-    DATABASE_URL = "${env.CI_DATABASE_URL ?: 'sqlite:///:memory:'}"
+    booleanParam(
+      name: 'RUN_INTEGRATION',
+      defaultValue: false,
+      description: 'Ejecuta la etapa de integración y E2E (se ejecuta siempre en develop y en etiquetas).'
+    )
   }
 
   stages {
     stage('Checkout') {
       steps {
         checkout scm
+        script {
+          if (env.TAG_NAME) {
+            sh 'git fetch origin main:refs/remotes/origin/main --tags'
+          }
+        }
       }
     }
 
@@ -38,33 +39,80 @@ pipeline {
       when {
         anyOf {
           changeset pattern: 'services/events/**', comparator: 'GLOB', caseSensitive: true
-          // El primer build del job puede no tener changelog.
+          changeset pattern: 'platform/templates/ci/**', comparator: 'GLOB', caseSensitive: true
+          buildingTag()
           expression { currentBuild.number == 1 }
           expression { params.FORCE_CI == true }
+          expression { params.RUN_INTEGRATION == true }
         }
       }
 
       stages {
         stage('Lint') {
           steps {
-            dir('services/events') {
-              sh 'make lint'
-            }
+            sh 'python3 platform/templates/ci/checks.py events lint'
           }
         }
 
         stage('Test') {
           steps {
-            dir('services/events') {
-              sh 'make test'
+            sh 'python3 platform/templates/ci/checks.py events test'
+          }
+          post {
+            always {
+              archiveArtifacts artifacts: '.ci-reports/events/coverage.txt', allowEmptyArchive: true
+            }
+          }
+        }
+
+        stage('Integración y E2E') {
+          when {
+            anyOf {
+              branch 'develop'
+              buildingTag()
+              expression { params.RUN_INTEGRATION == true }
+            }
+          }
+          steps {
+            sh 'bash services/events/scripts/ci-integration.sh'
+          }
+          post {
+            always {
+              archiveArtifacts artifacts: '.ci-reports/events/integration/**', allowEmptyArchive: true
             }
           }
         }
 
         stage('Build') {
+          when {
+            allOf {
+              not { changeRequest() }
+              expression {
+                sh(returnStdout: true, script: 'python3 platform/templates/ci/revisions.py events').trim() == 'true'
+              }
+            }
+          }
           steps {
-            dir('services/events') {
-              sh 'make build TAG="$GIT_COMMIT"'
+            sh 'python3 platform/templates/ci/publish.py events build'
+          }
+        }
+
+        stage('Push') {
+          when {
+            allOf {
+              not { changeRequest() }
+              expression {
+                sh(returnStdout: true, script: 'python3 platform/templates/ci/revisions.py events').trim() == 'true'
+              }
+            }
+          }
+          steps {
+            withCredentials([usernamePassword(
+              credentialsId: 'ghcr-push',
+              usernameVariable: 'GHCR_USER',
+              passwordVariable: 'GHCR_TOKEN'
+            )]) {
+              sh 'python3 platform/templates/ci/publish.py events push'
             }
           }
         }

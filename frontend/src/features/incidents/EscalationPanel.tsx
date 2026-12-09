@@ -32,7 +32,7 @@ export function EscalationPanel({ escalations, now, onMarkCalled }: EscalationPa
       </CardHeader>
 
       {escalations.length === 0 ? (
-        <p className="px-6 py-8 text-center text-sm text-slate-500">
+        <p className="px-6 py-8 text-center text-sm text-slate-600">
           No hay escalamientos por ahora.
         </p>
       ) : (
@@ -54,9 +54,10 @@ export function EscalationPanel({ escalations, now, onMarkCalled }: EscalationPa
                 <p className="text-sm font-semibold text-slate-800">
                   {`${escalation.ticketId} escalado a Nivel ${escalation.level}`}
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-600">
                   Incidentes debe llamar {CALL_TARGET[escalation.level]} ·{' '}
                   {formatElapsed(escalation.escalatedAt, now)}
+                  {escalation.automatic && ' · automático por SLA vencido'}
                 </p>
               </div>
               {escalation.calledAt ? (

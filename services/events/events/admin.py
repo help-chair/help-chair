@@ -1,11 +1,16 @@
 from django.contrib import admin
+from django.utils import timezone
 
 from .models import (
     BusinessService,
     Event,
     EventHistory,
     EventSource,
+    OutboxMessage,
+    OutboxStatus,
     PriorityMatrix,
+    PriorityModifier,
+    RecurrencePolicy,
     SlaPolicy,
 )
 
@@ -36,12 +41,37 @@ class PriorityMatrixAdmin(admin.ModelAdmin):
     list_filter = ("impact", "urgency", "priority")
 
 
+@admin.register(PriorityModifier)
+class PriorityModifierAdmin(admin.ModelAdmin):
+    list_display = ("code", "condition_field", "condition_value", "levels_delta", "is_active")
+    list_filter = ("condition_field", "is_active")
+    search_fields = ("code",)
+
+
 @admin.register(EventSource)
 class EventSourceAdmin(admin.ModelAdmin):
     list_display = ("name", "kind", "is_active")
     list_filter = ("kind", "is_active")
     search_fields = ("name",)
     exclude = ("api_key_hash",)
+
+
+@admin.register(RecurrencePolicy)
+class RecurrencePolicyAdmin(admin.ModelAdmin):
+    list_display = (
+        "__str__",
+        "event_type",
+        "category",
+        "service",
+        "threshold_count",
+        "window_days",
+        "action",
+        "is_active",
+    )
+    list_filter = ("action", "is_active", "event_type", "category", "service")
+    search_fields = ("service__code", "service__name")
+    list_select_related = ("service",)
+    list_editable = ("is_active", "action")
 
 
 class EventHistoryInline(admin.TabularInline):
@@ -103,3 +133,27 @@ class EventHistoryAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(OutboxMessage)
+class OutboxMessageAdmin(admin.ModelAdmin):
+    """Mensajes de salida al broker. Solo lectura, salvo la acción de reintentar."""
+
+    list_display = ("created_at", "message_type", "subject", "status", "attempts", "published_at")
+    list_filter = ("status", "message_type")
+    search_fields = ("id", "aggregate_id", "subject", "last_error")
+    date_hierarchy = "created_at"
+    actions = ["retry_messages"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Reintentar (volver a PENDING)")
+    def retry_messages(self, request, queryset):
+        updated = queryset.exclude(status=OutboxStatus.PUBLISHED).update(
+            status=OutboxStatus.PENDING, attempts=0, next_attempt_at=timezone.now()
+        )
+        self.message_user(request, f"{updated} mensaje(s) vuelven a PENDING.")

@@ -1,0 +1,1024 @@
+openapi: 3.0.3
+info:
+  title: Help Chair - Base de Conocimiento
+  version: 1.1.0
+  description: |
+    Contrato v1.1 (1.1.0; aditivo sobre 1.0.0 de #277 con las métricas de #266) sobre #112/#134. Convenciones pendientes de revisión
+    de consumidores y CODEOWNERS; no son acuerdos aprobados ni certificación ITIL.
+    El modelo de referencia es el del PR #228 (commit 4f8573d), ya integrado.
+    Las nueve operaciones de negocio de 1.0.0 tienen implementación de autorización en el PR479,
+    verificada localmente con Accesos real y pendiente de integración/revisión.
+    La matriz adoptada en authorization.md (#255) exige rol firmado, scopes existentes,
+    empresa y condiciones del objeto.
+    Las dos de métricas (1.1.0) se añaden con la fila articles.metrics de esa matriz.
+    No acredita activación ni despliegue. x-implementation-status conserva el estado
+    histórico de denegación hasta verificar runtime; las health existen y son públicas.
+    El prefijo /api/knowledge/v1 se propone para el proxy de Frontend/Plataforma.
+    La categoría pertenece a KB, no al catálogo/clasificación de Eventos.
+    Referencias externas por ID, sin FK entre servicios. Estado y audiencia son
+    independientes; empresa significa usuarios autenticados del stack, no internet.
+    El autor y las fechas los gestiona el servidor. No se aceptan credenciales,
+    empresa, autor o fechas en los cuerpos de creación/edición.
+servers:
+  - url: http://localhost:8006
+    description: Origen local; paths contiene los prefijos completos.
+security:
+  - bearerAuth: []
+x-contract-status: propuesta-pendiente-revision
+x-authorization-status: adoptada-contribuciones-verificadas-localmente
+x-authorization-policy: authorization.md
+x-model-reference: https://github.com/help-chair/help-chair/pull/228
+x-model-commit: 4f8573d442de3c01a4f866d5468f3f4ac6e2d4ec
+x-open-decisions:
+  - Prefijo, paginación, errores y política editorial pendientes de consumidores.
+  - Matriz adoptada en authorization.md; integración y revisión de consumidores pendientes.
+  - Identidad delegada entre servicios pendiente; no se acepta identidad del cuerpo.
+  - Aplicabilidad, selección de soluciones y timeout pendientes de Eventos.
+tags:
+  - name: articulos
+    description: Borradores, publicación, archivo, búsqueda textual y usos de artículos.
+  - name: soluciones
+    description: Candidatos para Eventos; no demuestra solución aplicable o fácil.
+  - name: metricas
+    description: Agregados de uso y valoración para gestión (#266); sin datos personales.
+  - name: salud
+    description: Rutas existentes; no acredita una ejecución ni migraciones aplicadas.
+paths:
+  /api/knowledge/v1/articulos/:
+    get:
+      tags: [articulos]
+      operationId: listarArticulos
+      summary: Listar y buscar artículos accesibles
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        q busca en título y contenido; categoría usa código local. Con q omitido
+        lista; con q presente exige al menos un carácter no blanco. No promete
+        ranking, stemming o matching implementados. Orden propuesto sin q:
+        actualizado_en descendente, id ascendente; con q relevancia y desempate
+        por id, algoritmo pendiente. Usuario final solo ve publicados/empresa.
+        Soporte autorizado puede solicitar otros estados y audiencia soporte;
+        ningún filtro amplía permisos. Categoría desconocida produce lista vacía.
+        Sin coincidencias: 200 con results vacío. Página fuera de rango: 404,
+        salvo primera página vacía. Nunca convertir indisponibilidad en vacío.
+      parameters:
+        - $ref: '#/components/parameters/Texto'
+        - $ref: '#/components/parameters/Categoria'
+        - $ref: '#/components/parameters/Estado'
+        - $ref: '#/components/parameters/Pagina'
+        - $ref: '#/components/parameters/TamanoPagina'
+      responses:
+        '200':
+          description: Página filtrada por autorización.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaArticulos' }
+              examples:
+                empresa: { $ref: '#/components/examples/ListaEmpresa' }
+                vacia: { $ref: '#/components/examples/ListaVacia' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+    post:
+      tags: [articulos]
+      operationId: crearArticulo
+      summary: Crear un borrador
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Requiere la autorización editorial adoptada en authorization.md,
+        pendiente de implementación y verificación.
+        Un cuerpo vacío crea un borrador incompleto; estado inicial borrador,
+        audiencia inicial soporte. El servidor genera UUID/fechas y toma autor_id
+        del sub validado, nunca del cuerpo. No publica ni verifica autor por BD ajena.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArticuloCrear' }
+            examples:
+              incompleto: { value: {} }
+              contenido:
+                value:
+                  titulo: No tengo Wi-Fi o la conexión se corta
+                  contenido: "Pasos para recuperar la conexión Wi-Fi en la oficina."
+                  categoria: red
+                  visibilidad: empresa
+      responses:
+        '201':
+          description: Borrador creado; aún no disponible en consultas de soluciones.
+          headers:
+            Location:
+              description: Ruta relativa del nuevo recurso.
+              schema: { type: string }
+              example: /api/knowledge/v1/articulos/10900000-0000-4000-8000-000000000001/
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArticuloBorrador' }
+              examples:
+                creado: { $ref: '#/components/examples/Creado' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+    get:
+      tags: [articulos]
+      operationId: consultarArticulo
+      summary: Consultar un artículo por UUID
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        UUID canónico, no alias KB-028. Se propone 404 tanto para inexistente como
+        para recurso fuera de la audiencia autorizada, sin revelar su existencia.
+        Borradores/archivados solo para soporte autorizado; las referencias
+        conservan su identidad al archivar. El vínculo de Problemas es externo.
+      responses:
+        '200':
+          description: Artículo autorizado; ejemplos sintéticos de la fixture canónica.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Articulo' }
+              examples:
+                empresa: { $ref: '#/components/examples/PublicadoEmpresa' }
+                soporte: { $ref: '#/components/examples/PublicadoSoporte' }
+                borrador: { $ref: '#/components/examples/Borrador' }
+                archivado: { $ref: '#/components/examples/Archivado' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+    patch:
+      tags: [articulos]
+      operationId: actualizarArticulo
+      summary: Editar campos de un borrador
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Propuesta conservadora: solo borrador y editor autorizado. Un campo
+        omitido se conserva; null solo elimina la categoría. Cuerpo vacío inválido.
+        Autor, identidad, estado y fechas son inmutables por esta operación.
+        Publicar y archivar son operaciones propias (publicarArticulo,
+        archivarArticulo); no se simulan con PATCH.
+        Editar un publicado/archivado devuelve 409. Sin control de versión
+        implementado, no se promete protección frente a actualizaciones perdidas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArticuloActualizar' }
+            examples:
+              titulo: { value: { titulo: Borrador de demostración } }
+              sinCategoria: { value: { categoria: null } }
+      responses:
+        '200':
+          description: Borrador actualizado; el servidor actualiza actualizado_en.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArticuloBorrador' }
+              examples:
+                editado: { $ref: '#/components/examples/Editado' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/publicar/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+    post:
+      tags: [articulos]
+      operationId: publicarArticulo
+      summary: Publicar un borrador válido (propuesta editorial)
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Propuesta #261, no acuerdo de consumidores. Cuerpo ausente o JSON vacío;
+        no admite parámetros de consulta ni propiedades. UUID mal formado da400.
+        Requiere identidad verificada y operación más alcance editorial soporte;
+        no basta un rol, permiso de lectura, UUID o contexto enviado en el cuerpo.
+        PR315 ya integrado. authorization.md adopta N2/admin con tickets:atender
+        y tickets:escalar; la activación requiere implementar y verificar la matriz.
+        Borrador pasa a publicado si título/contenido no blancos, categoría activa
+        y autor existente satisfacen el modelo. Fechas en servidor; no se inventa
+        autor ni cambia identidad/contenido/visibilidad. Reintento publicado da200
+        sin escritura ni fechas nuevas, incluso con categoría desactivada después.
+        Archivado da409. Transacción y bloqueos artículo→categoría; PATCH y acciones
+        se serializan. Fallo posterior a save también revierte. No se publica por PATCH.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccionEditorial' }
+            example: {}
+      responses:
+        '200':
+          description: Publicado o reintento sin cambios; ejemplo sintético.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArticuloPublicado' }
+              examples:
+                publicado: { $ref: '#/components/examples/PublicadoEmpresa' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/ConflictoEditorial' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/archivar/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+    post:
+      tags: [articulos]
+      operationId: archivarArticulo
+      summary: Archivar conservando identidad (propuesta editorial)
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Propuesta #261 pendiente de consumidores. Misma identidad y política
+        adoptada en authorization.md que publicar. Cuerpo ausente o
+        vacío, sin propiedades ni parámetros de consulta; UUID inválido da400.
+        Borrador o publicado pasa a archivado con fecha del servidor, preservando
+        UUID, autor, contenido y última publicación. Borrador incompleto puede
+        archivarse sin inventar autor/publicación. Reintento archivado da200 sin
+        escritura ni fechas nuevas. Bloqueo de artículo y transacción; si archivar
+        gana frente a publicar, publicar da409; si publicar gana, ambos completan.
+        Sin restauración, aprobación multinivel o cambio de estado mediante PATCH.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccionEditorial' }
+            example: {}
+      responses:
+        '200':
+          description: Archivado o reintento sin cambios; ejemplo sintético.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArticuloArchivado' }
+              examples:
+                archivado: { $ref: '#/components/examples/Archivado' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/usos/{interaccion_id}/valoracion/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+      - name: interaccion_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [articulos]
+      operationId: registrarValoracionArticulo
+      summary: Crear o sustituir la valoración vigente de un uso propio
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Propuesta #264, pendiente de consumidores; autorización adoptada en authorization.md.
+        Solo util booleano JSON estricto, sin query o campos adicionales.
+        JWT validado aporta actor/empresa; uso existente de ese actor/empresa y
+        artículo obligatorio. Ausente/ajeno404 indistinguible. Artículo publicado
+        y audiencia autorizada en cada llamada, incluso reintentos y cambios.
+        Primera fila201; repetición idéntica200 sin escritura/fechas; cambio
+        permitido200 sustituye valor en la misma fila. Archivo/pérdida de acceso
+        prohíben cambios y repeticiones. No crea usos ni incrementa contadores.
+        Locks artículo→uso→valoración, unicidad SQL y transacción con rollback.
+        PUT opuestos concurrentes se serializan; último procesado vence, sin
+        garantía causal o control de versiones. Clientes deben serializar cambios.
+        Varias interacciones del actor permiten varias valoraciones por artículo;
+        métrica de interacciones, no personas únicas ni protección antiabuso.
+        Sin texto libre o identidad duplicada. Retención junto con uso propuesta,
+        sin purga automática; plazo/eliminación pendientes. Producción denegada.
+        No implementa botón Frontend ni retorno al flujo de Eventos #78.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ValoracionEscribir' }
+            examples:
+              util: { value: { util: true } }
+              noUtil: { value: { util: false } }
+      responses:
+        '201':
+          description: Primera valoración del uso propio; datos sintéticos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValoracionRegistrada' }
+              example: &valoracionRegistrada
+                articulo_id: '00000000-0000-4000-8000-000000000001'
+                interaccion_id: 'fa6d3556-826f-44cf-af8f-bb4c8c0e4908'
+                util: true
+                creado_en: '2026-11-26T18:00:00Z'
+                actualizado_en: '2026-11-26T18:00:00Z'
+        '200':
+          description: Valor vigente, repetición sin escritura o sustitución autorizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValoracionRegistrada' }
+              examples:
+                repeticion: { value: *valoracionRegistrada }
+                cambio:
+                  value:
+                    articulo_id: '00000000-0000-4000-8000-000000000001'
+                    interaccion_id: 'fa6d3556-826f-44cf-af8f-bb4c8c0e4908'
+                    util: false
+                    creado_en: '2026-11-26T18:00:00Z'
+                    actualizado_en: '2026-11-26T18:01:00Z'
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/soluciones/:
+    get:
+      tags: [soluciones]
+      operationId: consultarSoluciones
+      summary: Consultar candidatos para la auto-respuesta de Eventos
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        q es obligatorio. Devuelve candidatos publicados que el usuario final
+        está autorizado a consultar. Una llamada de servicio no amplía audiencia.
+        Sin coincidencias: 200 con results vacío; caída de KB: error/timeout,
+        nunca éxito vacío. Se propone que Eventos continúe su flujo si KB falla;
+        timeout y política de reintentos se acuerdan con su equipo.
+        No afirma coincidencia confirmada, dificultad fácil ni aptitud automática.
+        El modelo no contiene servicio, síntomas estructurados, dificultad,
+        versión formal ni departamento. No se aceptan filtros por esos campos.
+        Eventos debe acordar selección/aplicabilidad antes de auto-responder.
+        id/titulo/autor_id se adaptan a article_ref/article_title/author_ref;
+        article_version/department_ref se omiten, no se inventan ni derivan.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/TextoConsulta' }
+        - $ref: '#/components/parameters/Categoria'
+        - $ref: '#/components/parameters/Pagina'
+        - $ref: '#/components/parameters/TamanoPagina'
+      responses:
+        '200':
+          description: Candidatos accesibles; no una decisión del motor de Eventos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaSoluciones' }
+              examples:
+                candidatos: { $ref: '#/components/examples/Candidatos' }
+                vacia: { $ref: '#/components/examples/ListaVacia' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/articulos/{id}/usos/:
+    parameters:
+      - $ref: '#/components/parameters/ArticuloId'
+    post:
+      tags: [articulos]
+      operationId: registrarUsoArticulo
+      summary: Confirmar explícitamente un uso
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Propuesta #263 pendiente de consumidores; autenticación315 integrada.
+        Requiere persistencia383 y matriz adoptada en authorization.md,
+        cuya implementación y verificación siguen pendientes. Sin query.
+        Identidad empresa/actor/interaccion_id validada; no se acepta del cuerpo.
+        Artículo publicado y visible en cada llamada, incluso reintento/soporte.
+        Primera confirmación201; repetición idéntica200 conserva id/fecha;
+        mismo actor/empresa/UUID para otro artículo accesible409 sin revelar
+        registro anterior. Otra persona puede usar el mismo UUID sin colisión.
+        Archivo/no visible/inexistente404, pérdida de permiso403, identidad401.
+        Esquema/tabla/BD ausente503 saneado; sin contador incremental ni GET de usos.
+        No confirma resolución, lectura humana o utilidad. Búsquedas/listados/
+        sugerencias no cuentan. Sin delegación inventada para Eventos/otros servicios.
+        Retención propuesta sin purga automática; plazo/eliminación pendientes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UsoConfirmar' }
+            example: { interaccion_id: 'fa6d3556-826f-44cf-af8f-bb4c8c0e4908' }
+      responses:
+        '201':
+          description: Confirmación creada; ejemplo sintético.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UsoRegistrado' }
+              example: &usoRegistrado
+                id: 1
+                interaccion_id: 'fa6d3556-826f-44cf-af8f-bb4c8c0e4908'
+                articulo_id: '00000000-0000-4000-8000-000000000001'
+                registrado_en: '2026-11-29T18:00:00Z'
+        '200':
+          description: Misma confirmación sin nueva escritura.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UsoRegistrado' }
+              example: *usoRegistrado
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: Interacción con otro contenido, sin sobrescritura.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { codigo: interaccion_en_conflicto, detalle: La interacción ya tiene otro contenido. }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/metricas/resumen/:
+    get:
+      tags: [metricas]
+      operationId: consultarMetricasResumen
+      summary: Totales y serie diaria de usos y valoraciones (#266)
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Propuesta v1.1.0, aditiva y pendiente de consumidores. Solo N2/admin con
+        tickets:ver y tickets:atender de la empresa del stack (authorization.md).
+        Días UTC inclusivos, ambos obligatorios, de 1 a 366 días. La serie incluye
+        todos los días del rango, también los vacíos. Una valoración cuenta en el
+        día de su uso y solo la vigente; las reentregas no duplican. porcentaje_util
+        es null si no hay valoraciones (denominador cero), con un decimal.
+        Solo artículos visibles para el principal; nunca identidades individuales.
+      parameters:
+        - $ref: '#/components/parameters/Desde'
+        - $ref: '#/components/parameters/Hasta'
+      responses:
+        '200':
+          description: Agregados del rango; no son datos personales.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MetricasResumen' }
+              examples:
+                resumen: { $ref: '#/components/examples/MetricasResumen' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/knowledge/v1/metricas/articulos/:
+    get:
+      tags: [metricas]
+      operationId: consultarMetricasArticulos
+      summary: Usos y valoraciones por artículo (#266)
+      x-implementation-status: implementada-acceso-denegado-sin-matriz
+      description: |
+        Mismos permisos, rango y definiciones que el resumen. Solo artículos
+        visibles con al menos un uso en el rango, ordenados por usos descendente
+        y UUID ascendente (orden estable). Paginado; página fuera de rango da 404.
+      parameters:
+        - $ref: '#/components/parameters/Desde'
+        - $ref: '#/components/parameters/Hasta'
+        - $ref: '#/components/parameters/Pagina'
+        - $ref: '#/components/parameters/TamanoPagina'
+      responses:
+        '200':
+          description: Página de agregados por artículo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaMetricasArticulos' }
+              examples:
+                articulos: { $ref: '#/components/examples/MetricasArticulos' }
+                vacia: { $ref: '#/components/examples/ListaVacia' }
+        '400': { $ref: '#/components/responses/Invalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/NoPermitido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /health/live:
+    get:
+      tags: [salud]
+      operationId: saludProceso
+      summary: Comprobar respuesta del proceso
+      x-implementation-status: existente-en-codigo
+      security: []
+      responses:
+        '200':
+          description: El proceso responde; no comprueba la BD.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+              example: { status: ok }
+  /health/ready:
+    get:
+      tags: [salud]
+      operationId: saludBaseDatos
+      summary: Comprobar conexión a la BD propia
+      x-implementation-status: existente-en-codigo
+      security: []
+      description: SELECT 1; no demuestra migraciones ni API de negocio operativa.
+      responses:
+        '200':
+          description: Conexión a BD disponible.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, database]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  database: { type: string, enum: [up] }
+              example: { status: ok, database: up }
+        '503':
+          description: BD no disponible; respuesta real distinta del error de negocio.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, database]
+                properties:
+                  status: { type: string, enum: [unavailable] }
+                  database: { type: string, enum: [down] }
+              example: { status: unavailable, database: down }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Token de Accesos, sin valores de ejemplo. Claims documentados por Accesos:
+        sub (UUID), empresa, rol, permisos, iat, exp, iss. Verificar firma,
+        expiración, emisor y empresa del stack. Verificación actual RS256/JWKS
+        (PR315/381/392 integrados); HS256 describe la v0 histórica de Accesos.
+        Política adoptada en authorization.md, pendiente de implementación;
+        principal delegado sin acuerdo. KB no emite tokens ni incorpora secretos.
+        Se reutilizan scopes existentes de Accesos, sin scopes KB nuevos.
+  parameters:
+    ArticuloId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Texto:
+      name: q
+      in: query
+      schema: { $ref: '#/components/schemas/TextoConsulta' }
+    Categoria:
+      name: categoria
+      in: query
+      description: Código local de KB; no un ID de categoría de Eventos.
+      schema: { $ref: '#/components/schemas/CodigoCategoria' }
+    Estado:
+      name: estado
+      in: query
+      description: Otros estados solo para soporte autorizado; sin ampliar audiencia.
+      schema: { type: string, enum: [borrador, publicado, archivado] }
+    Pagina:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    TamanoPagina:
+      name: page_size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Desde:
+      name: desde
+      in: query
+      required: true
+      description: Primer día UTC incluido (AAAA-MM-DD).
+      schema: { type: string, format: date }
+    Hasta:
+      name: hasta
+      in: query
+      required: true
+      description: Último día UTC incluido; igual o posterior a desde y como máximo 366 días.
+      schema: { type: string, format: date }
+  schemas:
+    UsoConfirmar:
+      type: object
+      additionalProperties: false
+      required: [interaccion_id]
+      properties:
+        interaccion_id: { type: string, format: uuid }
+    UsoRegistrado:
+      type: object
+      additionalProperties: false
+      required: [id, interaccion_id, articulo_id, registrado_en]
+      properties:
+        id: { type: integer, format: int64, minimum: 1 }
+        interaccion_id: { type: string, format: uuid }
+        articulo_id: { type: string, format: uuid }
+        registrado_en: { type: string, format: date-time }
+    ValoracionEscribir:
+      type: object
+      additionalProperties: false
+      required: [util]
+      properties:
+        util: { type: boolean }
+    ValoracionRegistrada:
+      type: object
+      additionalProperties: false
+      required: [articulo_id, interaccion_id, util, creado_en, actualizado_en]
+      properties:
+        articulo_id: { type: string, format: uuid }
+        interaccion_id: { type: string, format: uuid }
+        util: { type: boolean }
+        creado_en: { type: string, format: date-time }
+        actualizado_en: { type: string, format: date-time }
+    AccionEditorial:
+      type: object
+      additionalProperties: false
+      properties: {}
+      description: Cuerpo ausente u objeto vacío; ningún campo controlado por cliente.
+    TextoConsulta:
+      type: string
+      minLength: 1
+      maxLength: 200
+      pattern: '\S'
+      description: Límite de consulta propuesto, no límite del contenido del artículo.
+    CodigoCategoria:
+      type: string
+      maxLength: 50
+      pattern: '^[a-z][a-z0-9_]{0,49}(?![\s\S])'
+      description: Código dinámico local, no enum. El final absoluto rechaza saltos finales.
+    ArticuloCrear:
+      type: object
+      additionalProperties: false
+      description: Borrador incompleto permitido; no permite autor, estado, empresa o fechas.
+      properties:
+        titulo: { type: string, maxLength: 200, default: '' }
+        contenido: { type: string, default: '', description: Markdown canónico. }
+        categoria:
+          type: string
+          nullable: true
+          maxLength: 50
+          pattern: '^[a-z][a-z0-9_]{0,49}(?![\s\S])'
+          default: null
+        visibilidad: { type: string, enum: [empresa, soporte], default: soporte }
+    ArticuloActualizar:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Edición parcial propuesta; solo categoria admite null.
+      properties:
+        titulo: { type: string, maxLength: 200 }
+        contenido: { type: string, description: Markdown canónico. }
+        categoria:
+          type: string
+          nullable: true
+          maxLength: 50
+          pattern: '^[a-z][a-z0-9_]{0,49}(?![\s\S])'
+        visibilidad: { type: string, enum: [empresa, soporte] }
+    ArticuloBase:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - titulo
+        - contenido
+        - categoria
+        - estado
+        - visibilidad
+        - autor_id
+        - creado_en
+        - actualizado_en
+        - publicado_en
+        - archivado_en
+      description: |
+        Lectura completa. Fechas UTC ISO 8601. El orden entre fechas y categoría
+        activa se verifica en reglas/modelo, no solo con formatos del esquema.
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        titulo: { type: string, maxLength: 200 }
+        contenido: { type: string, description: 'Markdown, sin arrays de pasos duplicados.' }
+        categoria:
+          type: string
+          nullable: true
+          maxLength: 50
+          pattern: '^[a-z][a-z0-9_]{0,49}(?![\s\S])'
+        estado: { type: string, enum: [borrador, publicado, archivado], readOnly: true }
+        visibilidad: { type: string, enum: [empresa, soporte] }
+        autor_id: { type: string, format: uuid, nullable: true, readOnly: true }
+        creado_en: { type: string, format: date-time, readOnly: true }
+        actualizado_en: { type: string, format: date-time, readOnly: true }
+        publicado_en: { type: string, format: date-time, nullable: true, readOnly: true }
+        archivado_en: { type: string, format: date-time, nullable: true, readOnly: true }
+    ArticuloBorrador:
+      allOf:
+        - $ref: '#/components/schemas/ArticuloBase'
+        - type: object
+          properties:
+            estado: { type: string, enum: [borrador] }
+            archivado_en: { type: string, nullable: true, enum: [null] }
+    ArticuloPublicado:
+      allOf:
+        - $ref: '#/components/schemas/ArticuloBase'
+        - type: object
+          properties:
+            estado: { type: string, enum: [publicado] }
+            titulo: { type: string, pattern: '\S' }
+            contenido: { type: string, pattern: '\S' }
+            categoria: { $ref: '#/components/schemas/CodigoCategoria' }
+            autor_id: { type: string, format: uuid }
+            publicado_en: { type: string, format: date-time }
+            archivado_en: { type: string, nullable: true, enum: [null] }
+    ArticuloArchivado:
+      allOf:
+        - $ref: '#/components/schemas/ArticuloBase'
+        - type: object
+          properties:
+            estado: { type: string, enum: [archivado] }
+            archivado_en: { type: string, format: date-time }
+    Articulo:
+      oneOf:
+        - $ref: '#/components/schemas/ArticuloBorrador'
+        - $ref: '#/components/schemas/ArticuloPublicado'
+        - $ref: '#/components/schemas/ArticuloArchivado'
+    PaginaArticulos:
+      type: object
+      additionalProperties: false
+      required: [count, next, previous, results]
+      properties:
+        count: { type: integer, minimum: 0 }
+        next: { type: string, format: uri, nullable: true }
+        previous: { type: string, format: uri, nullable: true }
+        results:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/Articulo' }
+    PaginaSoluciones:
+      type: object
+      additionalProperties: false
+      required: [count, next, previous, results]
+      description: Solo candidatos publicados; no contiene un booleano de coincidencia confirmada.
+      properties:
+        count: { type: integer, minimum: 0 }
+        next: { type: string, format: uri, nullable: true }
+        previous: { type: string, format: uri, nullable: true }
+        results:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/ArticuloPublicado' }
+    MetricasValores:
+      type: object
+      additionalProperties: false
+      required: [usos, valoraciones, utiles, no_utiles, porcentaje_util]
+      properties:
+        usos: { type: integer, minimum: 0 }
+        valoraciones: { type: integer, minimum: 0 }
+        utiles: { type: integer, minimum: 0 }
+        no_utiles: { type: integer, minimum: 0 }
+        porcentaje_util: { type: number, minimum: 0, maximum: 100, nullable: true }
+    MetricasDia:
+      type: object
+      additionalProperties: false
+      required: [fecha, usos, valoraciones, utiles, no_utiles, porcentaje_util]
+      properties:
+        fecha: { type: string, format: date }
+        usos: { type: integer, minimum: 0 }
+        valoraciones: { type: integer, minimum: 0 }
+        utiles: { type: integer, minimum: 0 }
+        no_utiles: { type: integer, minimum: 0 }
+        porcentaje_util: { type: number, minimum: 0, maximum: 100, nullable: true }
+    MetricasResumen:
+      type: object
+      additionalProperties: false
+      required: [desde, hasta, zona_horaria, totales, por_dia]
+      properties:
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date }
+        zona_horaria: { type: string, enum: [UTC] }
+        totales: { $ref: '#/components/schemas/MetricasValores' }
+        por_dia:
+          type: array
+          minItems: 1
+          maxItems: 366
+          items: { $ref: '#/components/schemas/MetricasDia' }
+    MetricasArticulo:
+      type: object
+      additionalProperties: false
+      required: [articulo_id, titulo, estado, usos, valoraciones, utiles, no_utiles, porcentaje_util]
+      properties:
+        articulo_id: { type: string, format: uuid }
+        titulo: { type: string, maxLength: 200 }
+        estado: { type: string, enum: [borrador, publicado, archivado] }
+        usos: { type: integer, minimum: 0 }
+        valoraciones: { type: integer, minimum: 0 }
+        utiles: { type: integer, minimum: 0 }
+        no_utiles: { type: integer, minimum: 0 }
+        porcentaje_util: { type: number, minimum: 0, maximum: 100, nullable: true }
+    PaginaMetricasArticulos:
+      type: object
+      additionalProperties: false
+      required: [count, next, previous, results]
+      properties:
+        count: { type: integer, minimum: 0 }
+        next: { type: string, format: uri, nullable: true }
+        previous: { type: string, format: uri, nullable: true }
+        results:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/MetricasArticulo' }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [codigo, detalle]
+      properties:
+        codigo: { type: string }
+        detalle: { type: string }
+        campos:
+          type: object
+          additionalProperties: { type: string }
+      description: No incluye DSN, tokens, cabeceras, excepciones internas o secretos.
+  responses:
+    ConflictoEditorial:
+      description: No se permite publicar un artículo archivado.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: transicion_no_permitida, detalle: Un artículo archivado no puede publicarse. }
+    Invalida:
+      description: Formato/campo/filtro inválido; no se ignoran campos desconocidos del cuerpo.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: datos_invalidos, detalle: Revisa los campos., campos: { titulo: Máximo 200 caracteres. } }
+    NoAutenticado:
+      description: Credencial ausente, inválida o expirada.
+      headers:
+        WWW-Authenticate:
+          schema: { type: string }
+          example: Bearer
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: no_autenticado, detalle: Se requiere autenticación válida. }
+    NoPermitido:
+      description: Identidad válida sin autorización para esta operación o filtro.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: no_permitido, detalle: Operación no permitida. }
+    NoEncontrado:
+      description: Recurso/página inexistente o artículo no accesible al principal.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: no_encontrado, detalle: Recurso no encontrado. }
+    Conflicto:
+      description: El artículo no está en estado borrador editable.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: estado_no_editable, detalle: El artículo no es un borrador editable. }
+    NoDisponible:
+      description: Negocio temporalmente no disponible; no representar como resultados vacíos.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: servicio_no_disponible, detalle: Servicio temporalmente no disponible. }
+  examples:
+    Borrador:
+      summary: Borrador en revisión de la fixture kb_demo.json; datos sintéticos.
+      value:
+        id: 10900000-0000-4000-8000-000000000001
+        titulo: Configurar la firma de correo institucional
+        contenido: "Guía en revisión para poner la firma de correo con el formato de la empresa.\n\n1. Abre tu correo en la computadora y entra a Configuración > Firmas.\n2. Crea una firma nueva con tu nombre, puesto, área y extensión.\n3. Usa la fuente y el tamaño que indica Comunicación Interna.\n4. Pendiente: agregar la plantilla aprobada por Comunicación Interna antes de publicar."
+        categoria: correo
+        estado: borrador
+        visibilidad: soporte
+        autor_id: 00000000-0000-4000-8000-000000000109
+        creado_en: '2026-11-21T12:00:00Z'
+        actualizado_en: '2026-11-21T13:00:00Z'
+        publicado_en: null
+        archivado_en: null
+    PublicadoEmpresa:
+      summary: Artículo de la fixture kb_demo.json; autor sintético, sin identidad real.
+      value:
+        id: 10900000-0000-4000-8000-000000000002
+        titulo: Los correos no salen y aparece un aviso de certificado
+        contenido: "Si al enviar un correo aparece un aviso de certificado o de conexión segura y el mensaje se queda en la bandeja de salida, es una falla conocida del servidor de correo.\n\n1. No aceptes ni instales el certificado que te pide el aviso.\n2. Deja el mensaje en la bandeja de salida: se enviará solo cuando el servicio se restablezca.\n3. Si el correo es urgente, envíalo desde el correo web.\n4. Revisa los avisos del Service Desk para saber cuándo queda resuelto."
+        categoria: correo
+        estado: publicado
+        visibilidad: empresa
+        autor_id: 00000000-0000-4000-8000-000000000109
+        creado_en: '2026-11-21T12:00:00Z'
+        actualizado_en: '2026-11-21T13:00:00Z'
+        publicado_en: '2026-11-21T12:30:00Z'
+        archivado_en: null
+    PublicadoSoporte:
+      summary: Artículo de la fixture kb_demo.json; requiere contexto de soporte autorizado.
+      value:
+        id: 10900000-0000-4000-8000-000000000003
+        titulo: Reinstalar la app de videollamadas cuando no abre
+        contenido: "Procedimiento para soporte cuando la app de videollamadas (Teams, Zoom u otra) no abre o se cierra al iniciar y reiniciar el equipo no lo resolvió.\n\n1. Confirma con el usuario que ya cerró sesión y reinició el equipo.\n2. Conéctate al equipo con la herramienta de asistencia remota, con permiso del usuario.\n3. Desinstala la app desde Configuración > Aplicaciones y borra su carpeta de caché.\n4. Instala la versión aprobada desde el portal de software de la empresa.\n5. Pide al usuario que inicie sesión y haga una llamada de prueba antes de cerrar la incidencia."
+        categoria: software
+        estado: publicado
+        visibilidad: soporte
+        autor_id: 00000000-0000-4000-8000-000000000109
+        creado_en: '2026-11-21T12:00:00Z'
+        actualizado_en: '2026-11-21T13:00:00Z'
+        publicado_en: '2026-11-21T12:30:00Z'
+        archivado_en: null
+    Archivado:
+      summary: Artículo de la fixture kb_demo.json; conserva referencia y última publicación.
+      value:
+        id: 10900000-0000-4000-8000-000000000004
+        titulo: Instalar el cliente VPN anterior
+        contenido: "Archivado: este cliente VPN ya no se usa. Para conectarse ahora, consulta «Conectarte a la VPN desde casa».\n\n1. Descargar el instalador del cliente anterior desde la carpeta compartida de soporte.\n2. Instalarlo con permisos de administrador.\n3. Importar el perfil de conexión de la oficina."
+        categoria: software
+        estado: archivado
+        visibilidad: soporte
+        autor_id: 00000000-0000-4000-8000-000000000109
+        creado_en: '2026-11-21T12:00:00Z'
+        actualizado_en: '2026-11-21T13:00:00Z'
+        publicado_en: '2026-11-21T12:30:00Z'
+        archivado_en: '2026-11-21T13:00:00Z'
+    Creado:
+      summary: Proyección de alta API; autor sintético representando sub validado.
+      value:
+        id: 10900000-0000-4000-8000-000000000001
+        titulo: ''
+        contenido: ''
+        categoria: null
+        estado: borrador
+        visibilidad: soporte
+        autor_id: 00000000-0000-4000-8000-000000000109
+        creado_en: '2026-11-21T12:00:00Z'
+        actualizado_en: '2026-11-21T12:00:00Z'
+        publicado_en: null
+        archivado_en: null
+    Editado:
+      summary: Proyección de PATCH sobre borrador; datos de dominio sintéticos.
+      value:
+        id: 10900000-0000-4000-8000-000000000001
+        titulo: Borrador de demostración
+        contenido: ''
+        categoria: null
+        estado: borrador
+        visibilidad: soporte
+        autor_id: 00000000-0000-4000-8000-000000000109
+        creado_en: '2026-11-21T12:00:00Z'
+        actualizado_en: '2026-11-21T13:00:00Z'
+        publicado_en: null
+        archivado_en: null
+    ListaEmpresa:
+      value:
+        count: 1
+        next: null
+        previous: null
+        results:
+          - id: 10900000-0000-4000-8000-000000000002
+            titulo: Los correos no salen y aparece un aviso de certificado
+            contenido: "Si al enviar un correo aparece un aviso de certificado o de conexión segura y el mensaje se queda en la bandeja de salida, es una falla conocida del servidor de correo.\n\n1. No aceptes ni instales el certificado que te pide el aviso.\n2. Deja el mensaje en la bandeja de salida: se enviará solo cuando el servicio se restablezca.\n3. Si el correo es urgente, envíalo desde el correo web.\n4. Revisa los avisos del Service Desk para saber cuándo queda resuelto."
+            categoria: correo
+            estado: publicado
+            visibilidad: empresa
+            autor_id: 00000000-0000-4000-8000-000000000109
+            creado_en: '2026-11-21T12:00:00Z'
+            actualizado_en: '2026-11-21T13:00:00Z'
+            publicado_en: '2026-11-21T12:30:00Z'
+            archivado_en: null
+    MetricasResumen:
+      summary: Datos sintéticos; un día vacío con porcentaje_util null.
+      value:
+        desde: '2026-11-01'
+        hasta: '2026-11-02'
+        zona_horaria: UTC
+        totales: { usos: 3, valoraciones: 2, utiles: 1, no_utiles: 1, porcentaje_util: 50.0 }
+        por_dia:
+          - { fecha: '2026-11-01', usos: 3, valoraciones: 2, utiles: 1, no_utiles: 1, porcentaje_util: 50.0 }
+          - { fecha: '2026-11-02', usos: 0, valoraciones: 0, utiles: 0, no_utiles: 0, porcentaje_util: null }
+    MetricasArticulos:
+      summary: Datos sintéticos; sin identidades de quienes usaron o valoraron.
+      value:
+        count: 1
+        next: null
+        previous: null
+        results:
+          - articulo_id: 10900000-0000-4000-8000-000000000002
+            titulo: Los correos no salen y aparece un aviso de certificado
+            estado: publicado
+            usos: 3
+            valoraciones: 2
+            utiles: 1
+            no_utiles: 1
+            porcentaje_util: 50.0
+    ListaVacia:
+      value: { count: 0, next: null, previous: null, results: [] }
+    Candidatos:
+      summary: Candidatos para usuario de empresa; selección/aplicabilidad pendiente.
+      value:
+        count: 1
+        next: null
+        previous: null
+        results:
+          - id: 10900000-0000-4000-8000-000000000002
+            titulo: Los correos no salen y aparece un aviso de certificado
+            contenido: "Si al enviar un correo aparece un aviso de certificado o de conexión segura y el mensaje se queda en la bandeja de salida, es una falla conocida del servidor de correo.\n\n1. No aceptes ni instales el certificado que te pide el aviso.\n2. Deja el mensaje en la bandeja de salida: se enviará solo cuando el servicio se restablezca.\n3. Si el correo es urgente, envíalo desde el correo web.\n4. Revisa los avisos del Service Desk para saber cuándo queda resuelto."
+            categoria: correo
+            estado: publicado
+            visibilidad: empresa
+            autor_id: 00000000-0000-4000-8000-000000000109
+            creado_en: '2026-11-21T12:00:00Z'
+            actualizado_en: '2026-11-21T13:00:00Z'
+            publicado_en: '2026-11-21T12:30:00Z'
+            archivado_en: null

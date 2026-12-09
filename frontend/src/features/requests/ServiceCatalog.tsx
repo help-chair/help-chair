@@ -120,7 +120,7 @@ export function ServiceCatalog({ services, onSelect }: ServiceCatalogProps) {
                       <Icon size={20} aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-medium text-slate-400">{serviceCategory.label}</p>
+                      <p className="text-xs font-medium text-slate-600">{serviceCategory.label}</p>
                       <h4 className="text-base font-semibold text-slate-800">{service.name}</h4>
                     </div>
                   </div>

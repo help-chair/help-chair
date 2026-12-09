@@ -1,0 +1,27 @@
+# Producción (un namespace por empresa). global.imageTag es obligatorio: --set global.imageTag=<sha>
+global:
+  baseDomain: help-chair.com
+secrets:
+  create: false                   # los crea el aprovisionador (README.md, sección Secretos)
+mailpit:
+  enabled: false
+smtp:
+  host: smtp.help-chair.com       # ajusta cuando se decida el servidor SMTP real
+  port: 587
+broker:
+  persistence: {enabled: true, size: 1Gi, storageClass: ""}
+defaults:
+  db:
+    storage: 5Gi
+ingress:
+  enabled: true
+  className: traefik
+  tls: {enabled: true, secretName: "", clusterIssuer: letsencrypt-prod}
+frontend:
+  externalName: frontend.frontend.svc.cluster.local
+networkPolicy:
+  enabled: true
+  # Configurar selectores y puertos reales mediante ingressExceptions.
+  # No se permite todo el namespace platform.
+quota:
+  enabled: true

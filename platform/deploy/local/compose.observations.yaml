@@ -1,0 +1,144 @@
+# Opt-in: usar junto a compose.yaml y --env-file privado. Nunca imprimir `config`.
+# Un solo broker para todo el stack; nats.conf privado exige mTLS y ACL por identidad.
+x-broker-client: &broker-client
+  BROKER_URL: tls://broker:4222
+  BROKER_TLS_ENABLED: "true"
+  BROKER_TLS_CA: /etc/broker-tls/ca.crt
+  BROKER_TLS_CERT: /etc/broker-tls/client.crt
+  BROKER_TLS_KEY: /etc/broker-tls/client.key
+
+x-problems-env: &problems-env
+  SERVICE_NAME: problems
+  PORT: "8005"
+  DEBUG: "true"
+  LOG_LEVEL: INFO
+  WEB_CONCURRENCY: "2"
+  SECRET_KEY: ${PROBLEMS_SECRET_KEY:?PROBLEMS_SECRET_KEY}
+  ALLOWED_HOSTS: ${PROBLEMS_ALLOWED_HOSTS:?PROBLEMS_ALLOWED_HOSTS}
+  DATABASE_URL: ${PROBLEMS_DATABASE_URL:?PROBLEMS_DATABASE_URL}
+  JWKS_URL: ${PROBLEMS_JWKS_URL:?PROBLEMS_JWKS_URL}
+  JWT_ISSUER: ${PROBLEMS_JWT_ISSUER:?PROBLEMS_JWT_ISSUER}
+  EMPRESA_ID: ${PROBLEMS_EMPRESA_ID:?PROBLEMS_EMPRESA_ID}
+
+x-observations-env: &observations-env
+  <<: *problems-env
+  OBSERVATIONS_NATS_URL: tls://broker:4222
+  OBSERVATIONS_NATS_SUBJECT: ${OBSERVATIONS_NATS_SUBJECT:?OBSERVATIONS_NATS_SUBJECT}
+  OBSERVATIONS_NATS_STREAM: ${OBSERVATIONS_NATS_STREAM:?OBSERVATIONS_NATS_STREAM}
+  OBSERVATIONS_NATS_CONSUMER: ${OBSERVATIONS_NATS_CONSUMER:?OBSERVATIONS_NATS_CONSUMER}
+  OBSERVATIONS_TLS_CA: /etc/broker-tls/ca.crt
+  OBSERVATIONS_TLS_CERT: /etc/broker-tls/client.crt
+  OBSERVATIONS_TLS_KEY: /etc/broker-tls/client.key
+
+x-problems-job: &problems-job
+  image: ghcr.io/help-chair/hc-problems:dev
+  restart: "no"
+  healthcheck:
+    disable: true
+  deploy:
+    resources:
+      limits:
+        cpus: "0.50"
+        memory: 256M
+
+services:
+  broker:
+    image: docker.io/library/nats@sha256:a7d440bf0240e664ed74fc17c70d616e6ff4bb9890dc26f7276589daedd1e196
+    command: ["-c", "/etc/nats/nats.conf"]
+    environment:
+      NATS_OBSERVATIONS_SUBJECT: ${OBSERVATIONS_NATS_SUBJECT:?OBSERVATIONS_NATS_SUBJECT}
+    volumes:
+      - type: bind
+        source: ${BROKER_SERVER_TLS_DIR:?BROKER_SERVER_TLS_DIR}
+        target: /etc/nats
+        read_only: true
+        bind:
+          create_host_path: false
+      - broker-data:/data
+
+  events:
+    environment: *broker-client
+    volumes: &events-tls
+      - type: bind
+        source: ${EVENTS_BROKER_TLS_DIR:?EVENTS_BROKER_TLS_DIR}
+        target: /etc/broker-tls
+        read_only: true
+        bind:
+          create_host_path: false
+  events-worker:
+    environment: *broker-client
+    volumes: *events-tls
+  events-publisher:
+    environment: *broker-client
+    volumes: *events-tls
+  events-access-consumer:
+    environment: *broker-client
+    volumes: *events-tls
+  access:
+    environment: *broker-client
+    volumes: &access-tls
+      - type: bind
+        source: ${ACCESS_BROKER_TLS_DIR:?ACCESS_BROKER_TLS_DIR}
+        target: /etc/broker-tls
+        read_only: true
+        bind:
+          create_host_path: false
+  access-publisher:
+    environment: *broker-client
+    volumes: *access-tls
+
+  problems-provision:
+    <<: *problems-job
+    environment:
+      <<: *observations-env
+      OBSERVATIONS_MAX_BYTES: ${OBSERVATIONS_MAX_BYTES:?OBSERVATIONS_MAX_BYTES}
+      OBSERVATIONS_MAX_AGE_SECONDS: ${OBSERVATIONS_MAX_AGE_SECONDS:?OBSERVATIONS_MAX_AGE_SECONDS}
+      OBSERVATIONS_ACK_WAIT_SECONDS: ${OBSERVATIONS_ACK_WAIT_SECONDS:?OBSERVATIONS_ACK_WAIT_SECONDS}
+      OBSERVATIONS_MAX_DELIVER: ${OBSERVATIONS_MAX_DELIVER:?OBSERVATIONS_MAX_DELIVER}
+    command: ["python", "manage.py", "provision_observations"]
+    volumes:
+      - type: bind
+        source: ${PROBLEMS_PROVISION_TLS_DIR:?PROBLEMS_PROVISION_TLS_DIR}
+        target: /etc/broker-tls
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      problems:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+
+  problems-observations:
+    <<: *problems-job
+    restart: unless-stopped
+    environment: *observations-env
+    command: ["python", "manage.py", "consume_observations"]
+    volumes:
+      - type: bind
+        source: ${PROBLEMS_BROKER_TLS_DIR:?PROBLEMS_BROKER_TLS_DIR}
+        target: /etc/broker-tls
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      problems:
+        condition: service_healthy
+      problems-provision:
+        condition: service_completed_successfully
+
+  problems-recurrence:
+    <<: *problems-job
+    profiles: ["recurrence"]
+    environment:
+      <<: *problems-env
+      PATTERNS_THRESHOLD: ${PATTERNS_THRESHOLD-}
+      PATTERNS_WINDOW_DAYS: ${PATTERNS_WINDOW_DAYS-}
+      PATTERNS_POLICY: ${PATTERNS_POLICY-}
+    command: ["python", "manage.py", "run_recurrence"]
+    depends_on:
+      problems:
+        condition: service_healthy
+
+volumes:
+  broker-data:

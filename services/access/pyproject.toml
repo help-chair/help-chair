@@ -8,6 +8,10 @@ dependencies = [
     "djangorestframework>=3.15",
     "drf-spectacular>=0.27",
     "djangorestframework-simplejwt>=5.3",
+    # El extra `crypto` trae cryptography, que es lo que PyJWT necesita para RS256.
+    "pyjwt[crypto]>=2.9",
+    # Cliente del broker; solo lo importa el comando que publica la bandeja.
+    "nats-py>=2.6",
     "django-environ>=0.11",
     "gunicorn>=22.0",
     "psycopg[binary]>=3.2",
@@ -38,7 +42,13 @@ addopts = "-q --cov=. --cov-report=term-missing:skip-covered"
 filterwarnings = ["ignore:No directory at:UserWarning"]
 
 [tool.coverage.run]
-omit = ["*/migrations/*", "manage.py", "config/wsgi.py", "tests/*"]
+omit = ["*/migrations/*", "manage.py", "config/wsgi.py", "tests/*", "tools/*"]
+
+[tool.coverage.report]
+# La suite cierra la Fase 5 en 96.5%. El piso se deja en 95 para que quepa un
+# arreglo urgente sin pelearse con el umbral, pero que una caída de verdad
+# reviente la corrida en vez de pasar desapercibida.
+fail_under = 95
 
 [tool.ruff]
 line-length = 100

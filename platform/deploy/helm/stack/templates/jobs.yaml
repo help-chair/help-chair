@@ -1,0 +1,65 @@
+{{- $services := include "stack.services" . | fromYaml }}
+{{- range $name := keys $services | sortAlpha }}
+{{- $svc := get $services $name }}
+{{- if $svc.enabled }}
+{{- $ctx := dict "root" $ "name" $name "svc" $svc }}
+{{- $image := include "stack.image" $ctx }}
+{{- $defaults := dict "enabled" true "hook" "post-install,post-upgrade" "backoffLimit" 3 "activeDeadlineSeconds" 300 "resources" (dict "requests" (dict "cpu" "50m" "memory" "128Mi") "limits" (dict "cpu" "300m" "memory" "256Mi")) }}
+{{- if $svc.jobDefaults }}
+{{- $defaults = mustMergeOverwrite $defaults (deepCopy $svc.jobDefaults) }}
+{{- end }}
+{{- range $jname, $jspec := (default dict $svc.hookJobs) }}
+{{- $j := mustMergeOverwrite (deepCopy $defaults) (default dict $jspec) }}
+{{- if $j.enabled }}
+{{- $full := printf "%s-%s" $name $jname }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $full }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" (dict "root" $ "name" $full "component" "job") | nindent 4 }}
+  annotations:
+    # Se ejecuta después de crear los recursos; con `helm upgrade --install --wait` ya hay migraciones aplicadas.
+    helm.sh/hook: {{ $j.hook | quote }}
+    helm.sh/hook-weight: "5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ int $j.backoffLimit }}
+  activeDeadlineSeconds: {{ int $j.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "stack.labels" (dict "root" $ "name" $full "component" "job") | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      {{- with $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $svc.podSecurityContext | nindent 8 }}
+      {{- if $svc.db.enabled }}
+      initContainers:
+        {{- include "stack.waitMigrations" (dict "root" $ "image" $image "name" $name "svc" $svc) | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: job
+          image: {{ $image }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          command:
+            {{- toYaml (required (printf "%s: el job %q necesita 'command'" $name $jname) $j.command) | nindent 12 }}
+          envFrom:
+            - configMapRef:
+                name: {{ $name }}-config
+          env:
+            {{- include "stack.appEnv" $ctx | nindent 12 }}
+          resources:
+            {{- toYaml $j.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml $svc.containerSecurityContext | nindent 12 }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

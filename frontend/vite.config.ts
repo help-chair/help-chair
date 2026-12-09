@@ -1,7 +1,7 @@
 import path from 'node:path'
 import react from '@vitejs/plugin-react'
 import { loadEnv } from 'vite'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -24,13 +24,9 @@ export default defineConfig(({ mode }) => {
       host: true,
       port: 5173,
       proxy: {
-        '/api/public': {
-          ...proxy('VITE_API_GATEWAY_URL', 'http://localhost:8000'),
-          // Prism (npm run mock:gateway) sirve las rutas sin el prefijo /api/public/v1
-          ...(env.VITE_GATEWAY_MOCK === 'true' && {
-            rewrite: (p: string) => p.replace(/^\/api\/public\/v1/, ''),
-          }),
-        },
+        // Sin reescrituras: las rutas llegan igual que en el ingress del clúster
+        // (/api/<servicio>/v1/...), así lo que funciona en local funciona en testing.
+        '/api/public': proxy('VITE_API_GATEWAY_URL', 'http://localhost:8000'),
         '/api/events': proxy('VITE_API_EVENTS_URL', 'http://localhost:8001'),
         '/api/access': proxy('VITE_API_ACCESS_URL', 'http://localhost:8002'),
         '/api/requests': proxy('VITE_API_REQUESTS_URL', 'http://localhost:8003'),
@@ -44,6 +40,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       setupFiles: './src/test/setup.ts',
       css: false,
+      // e2e/ son pruebas de Playwright (npm run e2e), no de Vitest.
+      exclude: [...configDefaults.exclude, 'e2e/**'],
       coverage: {
         provider: 'v8',
         reporter: ['text', 'html'],
@@ -58,6 +56,7 @@ export default defineConfig(({ mode }) => {
           '*.config.ts',
           'scripts/**',
           'dist/**',
+          'e2e/**',
         ],
         thresholds: {
           lines: 60,

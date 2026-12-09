@@ -1,109 +1,220 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import {
+  Archive,
   ArrowLeft,
   CheckCircle2,
   FileText,
   Globe,
-  Lightbulb,
+  LifeBuoy,
   Lock,
+  Send,
   ThumbsDown,
   ThumbsUp,
 } from 'lucide-react'
+import { mensajeDeError } from '@/api/client'
+import {
+  archivarArticulo,
+  publicarArticulo,
+  registrarUsoArticulo,
+  valorarArticulo,
+} from '@/api/knowledge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, Textarea } from '@/components/ui/form'
-import { codigoError, formatFecha, nombreCategoria } from './data'
-import type { Articulo, Valoracion } from './types'
+import { ESTADOS, formatFecha, nombreCategoria } from './data'
+import type { Articulo } from './types'
 
 interface ArticleViewProps {
   articulo: Articulo
   relacionados: Articulo[]
   onVolver: () => void
   onAbrir: (articuloId: string) => void
-  onValorar: (valoracion: Valoracion) => void
+  /** Permite publicar o archivar artículos (N2 / Administrador con `tickets:resolver`). */
+  puedePublicar?: boolean
+  /** Refresca el listado tras publicar o archivar. */
+  onActualizado?: () => void
+  /** Navega a Peticiones o Incidencias si la guía no resolvió el problema. */
+  onRequestSupport?: () => void
 }
 
-/** Lector de un artículo con la pregunta «¿Te resultó útil?». */
+function crearInteraccionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return '00000000-0000-4000-8000-' + String(Date.now()).padStart(12, '0').slice(-12)
+}
+
+/** Lector de un artículo: resumen, pasos y qué hacer si no funciona. */
 export function ArticleView({
   articulo,
   relacionados,
   onVolver,
   onAbrir,
-  onValorar,
+  puedePublicar = false,
+  onActualizado,
+  onRequestSupport,
 }: ArticleViewProps) {
-  const publico = articulo.visibilidad === 'publico'
-  const base = `kb-${articulo.id.toLowerCase()}`
+  const [interaccionId] = useState(crearInteraccionId)
+  const [voto, setVoto] = useState<boolean | null>(null)
+  const [votando, setVotando] = useState(false)
+  const [accionEditorial, setAccionEditorial] = useState<'publicar' | 'archivar' | null>(null)
+  const [mensajeEditorial, setMensajeEditorial] = useState('')
+  const [errorAccion, setErrorAccion] = useState('')
+
+  async function enviarValoracion(util: boolean) {
+    if (votando) return
+    setVotando(true)
+    setErrorAccion('')
+    try {
+      await registrarUsoArticulo(articulo.id, interaccionId)
+      await valorarArticulo(articulo.id, interaccionId, util)
+      setVoto(util)
+    } catch (err: unknown) {
+      setErrorAccion(mensajeDeError(err, 'No se pudo registrar tu valoración en este momento.'))
+    } finally {
+      setVotando(false)
+    }
+  }
+
+  async function ejecutarEditorial(accion: 'publicar' | 'archivar') {
+    setAccionEditorial(accion)
+    setErrorAccion('')
+    setMensajeEditorial('')
+    try {
+      if (accion === 'publicar') {
+        await publicarArticulo(articulo.id)
+        setMensajeEditorial('Artículo publicado en la Base de Conocimiento.')
+      } else {
+        await archivarArticulo(articulo.id)
+        setMensajeEditorial('Artículo archivado.')
+      }
+      onActualizado?.()
+    } catch (err: unknown) {
+      setErrorAccion(mensajeDeError(err, 'No se pudo actualizar el estado del artículo.'))
+    } finally {
+      setAccionEditorial(null)
+    }
+  }
+  const empresa = articulo.visibilidad === 'empresa'
+  const base = `kb-${articulo.id}`
+  const secciones = [
+    articulo.resumen && ['resumen', '¿De qué trata?'],
+    articulo.pasos.length > 0 && ['pasos', 'Pasos'],
+    ['sigue', '¿Sigue sin funcionar?'],
+  ].filter((seccion): seccion is string[] => Boolean(seccion))
 
   return (
     <div className="space-y-6">
-      <Button variant="ghost" size="sm" className="-ml-3 text-primary" onClick={onVolver}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        Volver a la Base de Conocimiento
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button variant="ghost" size="sm" className="-ml-3 text-primary" onClick={onVolver}>
+          <ArrowLeft size={16} aria-hidden="true" />
+          Volver a la Base de Conocimiento
+        </Button>
+
+        {puedePublicar && (
+          <div className="flex flex-wrap items-center gap-2">
+            {articulo.estado === 'borrador' && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={accionEditorial !== null}
+                onClick={() => void ejecutarEditorial('publicar')}
+              >
+                <Send size={14} aria-hidden="true" />
+                {accionEditorial === 'publicar' ? 'Publicando…' : 'Publicar artículo'}
+              </Button>
+            )}
+            {articulo.estado !== 'archivado' && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={accionEditorial !== null}
+                onClick={() => void ejecutarEditorial('archivar')}
+              >
+                <Archive size={14} aria-hidden="true" />
+                {accionEditorial === 'archivar' ? 'Archivando…' : 'Archivar'}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {mensajeEditorial && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
+        >
+          <CheckCircle2 size={16} aria-hidden="true" />
+          <span>{mensajeEditorial}</span>
+        </div>
+      )}
+
+      {errorAccion && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+        >
+          {errorAccion}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <Card className="p-6 sm:p-8">
-            <article className="max-w-prose space-y-6">
-              <header className="space-y-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge>{nombreCategoria(articulo.categoria)}</Badge>
-                  <Badge variant={publico ? 'success' : 'default'}>
-                    {publico ? (
-                      <Globe size={12} aria-hidden="true" />
-                    ) : (
-                      <Lock size={12} aria-hidden="true" />
-                    )}
-                    {publico ? 'Público' : 'Solo agentes'}
-                  </Badge>
-                  {articulo.error_conocido_id !== null && (
-                    <Badge variant="warning">Solución temporal</Badge>
+        <Card className="p-6 sm:p-8 lg:col-span-2">
+          <article className="max-w-prose space-y-6">
+            <header className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge>{nombreCategoria(articulo.categoria)}</Badge>
+                <Badge variant={empresa ? 'success' : 'default'}>
+                  {empresa ? (
+                    <Globe size={12} aria-hidden="true" />
+                  ) : (
+                    <Lock size={12} aria-hidden="true" />
                   )}
-                </div>
-                <h3 className="text-2xl font-bold text-slate-900">{articulo.titulo}</h3>
-                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
-                  <span>Por {articulo.autor}</span>
+                  {empresa ? 'Empresa' : 'Solo soporte'}
+                </Badge>
+                {articulo.estado !== 'publicado' && (
+                  <Badge variant={ESTADOS[articulo.estado].variant}>
+                    {ESTADOS[articulo.estado].label}
+                  </Badge>
+                )}
+              </div>
+              <h3 className="text-2xl font-bold text-slate-900">{articulo.titulo}</h3>
+              <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
+                <span>
+                  Actualizado el{' '}
+                  <time dateTime={articulo.actualizado_en}>
+                    {formatFecha(articulo.actualizado_en)}
+                  </time>
+                </span>
+                {articulo.publicado_en && (
                   <span>
-                    Actualizado el{' '}
-                    <time dateTime={articulo.actualizado_en}>
-                      {formatFecha(articulo.actualizado_en)}
+                    Publicado el{' '}
+                    <time dateTime={articulo.publicado_en}>
+                      {formatFecha(articulo.publicado_en)}
                     </time>
                   </span>
-                  <span>{articulo.consultas} consultas</span>
-                  <span>{articulo.id}</span>
-                </p>
-              </header>
+                )}
+              </p>
+            </header>
 
-              {articulo.error_conocido_id !== null && (
-                <p className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-                  <Lightbulb size={20} aria-hidden="true" className="shrink-0" />
-                  <span>
-                    Esta es la solución temporal del error conocido{' '}
-                    <strong>{codigoError(articulo.error_conocido_id)}</strong>. Dejará de ser
-                    necesaria cuando se corrija la causa raíz.
-                  </span>
-                </p>
-              )}
-
-              <section aria-labelledby={`${base}-cuando`} className="space-y-2">
-                <h4 id={`${base}-cuando`} className="text-base font-semibold text-slate-800">
-                  ¿Cuándo usar este artículo?
+            {articulo.resumen && (
+              <section aria-labelledby={`${base}-resumen`} className="space-y-2">
+                <h4 id={`${base}-resumen`} className="text-base font-semibold text-slate-800">
+                  ¿De qué trata?
                 </h4>
-                <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
-                  {articulo.sintomas.map((sintoma) => (
-                    <li key={sintoma}>{sintoma}</li>
-                  ))}
-                </ul>
+                <p className="text-sm text-slate-700">{articulo.resumen}</p>
               </section>
+            )}
 
+            {articulo.pasos.length > 0 && (
               <section aria-labelledby={`${base}-pasos`} className="space-y-3">
                 <h4 id={`${base}-pasos`} className="text-base font-semibold text-slate-800">
                   Pasos
                 </h4>
                 <ol className="space-y-3">
                   {articulo.pasos.map((paso, indice) => (
-                    <li key={paso} className="flex gap-3 text-sm text-slate-700">
+                    <li key={`${indice}-${paso}`} className="flex gap-3 text-sm text-slate-700">
                       <span
                         aria-hidden="true"
                         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-white"
@@ -115,18 +226,63 @@ export function ArticleView({
                   ))}
                 </ol>
               </section>
+            )}
 
-              <section aria-labelledby={`${base}-sigue`} className="space-y-2">
-                <h4 id={`${base}-sigue`} className="text-base font-semibold text-slate-800">
-                  ¿Sigue sin funcionar?
-                </h4>
-                <p className="text-sm text-slate-700">{articulo.si_no_funciona}</p>
-              </section>
-            </article>
-          </Card>
+            <section
+              aria-labelledby={`${base}-sigue`}
+              className="space-y-3 border-t border-border pt-4"
+            >
+              <h4 id={`${base}-sigue`} className="text-base font-semibold text-slate-800">
+                ¿Sigue sin funcionar?
+              </h4>
+              <p className="text-sm text-slate-700">
+                Registra una incidencia o solicitud con el Service Desk y menciona este artículo.
+              </p>
 
-          <Valorar key={articulo.id} articulo={articulo} onValorar={onValorar} />
-        </div>
+              {articulo.estado === 'publicado' && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-xs font-medium text-slate-600">
+                    ¿Esta guía resolvió tu duda?
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={voto === true ? 'primary' : 'outline'}
+                    disabled={votando}
+                    onClick={() => void enviarValoracion(true)}
+                  >
+                    <ThumbsUp size={14} aria-hidden="true" />
+                    Sí, me sirvió
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={voto === false ? 'secondary' : 'outline'}
+                    disabled={votando}
+                    onClick={() => void enviarValoracion(false)}
+                  >
+                    <ThumbsDown size={14} aria-hidden="true" />
+                    No lo resolvió
+                  </Button>
+                  {voto !== null && (
+                    <span role="status" className="text-xs font-medium text-emerald-700">
+                      ¡Gracias por tu valoración!
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {onRequestSupport && (
+                <div className="pt-1">
+                  <Button type="button" size="sm" variant="outline" onClick={onRequestSupport}>
+                    <LifeBuoy size={14} aria-hidden="true" />
+                    Solicitar apoyo al Service Desk
+                  </Button>
+                </div>
+              )}
+            </section>
+          </article>
+        </Card>
 
         <div className="space-y-6">
           <Card>
@@ -136,11 +292,7 @@ export function ArticleView({
             <CardContent>
               <nav aria-label="Secciones del artículo">
                 <ul className="space-y-1 text-sm">
-                  {[
-                    ['cuando', '¿Cuándo usar este artículo?'],
-                    ['pasos', 'Pasos'],
-                    ['sigue', '¿Sigue sin funcionar?'],
-                  ].map(([id, texto]) => (
+                  {secciones.map(([id, texto]) => (
                     <li key={id}>
                       <a
                         href={`#${base}-${id}`}
@@ -185,94 +337,5 @@ export function ArticleView({
         </div>
       </div>
     </div>
-  )
-}
-
-/** «¿Te resultó útil?»: si no sirvió, pide qué le faltó (opcional) antes de registrar la respuesta. */
-function Valorar({
-  articulo,
-  onValorar,
-}: {
-  articulo: Articulo
-  onValorar: (v: Valoracion) => void
-}) {
-  const comentarioId = useId()
-  const [paso, setPaso] = useState<'pregunta' | 'comentario' | 'gracias'>('pregunta')
-  const [comentario, setComentario] = useState('')
-  const total = articulo.votos_utiles + articulo.votos_no_utiles
-
-  function responder(util: boolean, texto = '') {
-    onValorar({ articulo_id: articulo.id, util, comentario: texto.trim() })
-    setPaso('gracias')
-  }
-
-  return (
-    <Card className="border-indigo-200 p-6">
-      <div role="status">
-        {paso === 'gracias' && (
-          <p className="flex items-center gap-2 text-sm font-medium text-emerald-700">
-            <CheckCircle2 size={20} aria-hidden="true" />
-            Gracias, registramos tu respuesta. Nos ayuda a mejorar la Base de Conocimiento.
-          </p>
-        )}
-      </div>
-
-      {paso === 'pregunta' && (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h4 className="text-base font-semibold text-slate-800">
-              ¿Te resultó útil este artículo?
-            </h4>
-            <p className="mt-1 text-xs text-slate-500">
-              {articulo.votos_utiles} de {total} personas dijeron que sí.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              className="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-              onClick={() => responder(true)}
-            >
-              <ThumbsUp size={16} aria-hidden="true" />
-              Sí, me sirvió
-            </Button>
-            <Button variant="outline" onClick={() => setPaso('comentario')}>
-              <ThumbsDown size={16} aria-hidden="true" />
-              No me sirvió
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {paso === 'comentario' && (
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault()
-            responder(false, comentario)
-          }}
-        >
-          <Field
-            label="¿Qué le faltó al artículo?"
-            htmlFor={comentarioId}
-            hint="Opcional. Por ejemplo: un paso que no funcionó o algo que no se entiende."
-          >
-            <Textarea
-              id={comentarioId}
-              value={comentario}
-              rows={3}
-              aria-describedby={`${comentarioId}-description`}
-              onChange={(event) => setComentario(event.target.value)}
-            />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit">Enviar respuesta</Button>
-            <Button type="button" variant="ghost" onClick={() => setPaso('pregunta')}>
-              Cancelar
-            </Button>
-          </div>
-        </form>
-      )}
-    </Card>
   )
 }

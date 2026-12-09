@@ -4,6 +4,12 @@ La respuesta usa los nombres del contrato (``acceso``, ``refresco``,
 ``token_tipo``, ``expira_en``, ``usuario``), no los de SimpleJWT.
 """
 
+import io
+import json
+import urllib.error
+import urllib.request
+from unittest.mock import patch
+
 import pytest
 from django.contrib.auth import get_user_model
 from rest_framework_simplejwt.tokens import AccessToken
@@ -279,3 +285,84 @@ def test_desbloquear_devuelve_el_acceso(client, usuario, settings):
     usuario.refresh_from_db()
     assert usuario.intentos_fallidos == 0
     assert usuario.estado == EstadoUsuario.ACTIVO
+
+
+class _RespuestaFalsaHTTP:
+    def __init__(self, payload: dict):
+        self._cuerpo = json.dumps(payload).encode("utf-8")
+
+    def read(self) -> bytes:
+        return self._cuerpo
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+@pytest.mark.django_db
+def test_login_resuelve_empresa_via_gateway_y_emite_claim(client, usuario, settings):
+    settings.GATEWAY_URL = "http://gateway:8000"
+    settings.EMPRESA_ID = "empresa-demo"
+
+    with patch(
+        "urllib.request.urlopen",
+        return_value=_RespuestaFalsaHTTP(
+            {"subdomain": "empresa-demo", "url": "https://empresa-demo.help-chair.com"}
+        ),
+    ) as mock_urlopen:
+        respuesta = _login(client)
+
+    assert respuesta.status_code == 200
+    assert mock_urlopen.call_count == 1
+    token = AccessToken(respuesta.json()["acceso"])
+    assert token["empresa"] == "empresa-demo"
+
+
+@pytest.mark.django_db
+def test_login_rechaza_dominio_desconocido_en_gateway(client, usuario, settings):
+    settings.GATEWAY_URL = "http://gateway:8000"
+    error_404 = urllib.error.HTTPError(
+        url="http://gateway:8000/api/public/v1/lookup",
+        code=404,
+        msg="Not Found",
+        hdrs=None,
+        fp=io.BytesIO(b'{"code":"not_found","detail":"Sin coincidencia"}'),
+    )
+
+    with patch("urllib.request.urlopen", side_effect=error_404):
+        respuesta = _login(client)
+
+    assert respuesta.status_code == 403
+    assert respuesta.json()["codigo"] == "dominio_no_registrado"
+
+
+@pytest.mark.django_db
+def test_login_rechaza_correo_de_otra_empresa_en_gateway(client, usuario, settings):
+    settings.GATEWAY_URL = "http://gateway:8000"
+    settings.EMPRESA_ID = "empresa-demo"
+
+    with patch(
+        "urllib.request.urlopen",
+        return_value=_RespuestaFalsaHTTP(
+            {"subdomain": "otra-empresa", "url": "https://otra-empresa.help-chair.com"}
+        ),
+    ):
+        respuesta = _login(client)
+
+    assert respuesta.status_code == 403
+    assert respuesta.json()["codigo"] == "empresa_no_corresponde"
+
+
+@pytest.mark.django_db
+def test_login_valida_dominio_local_cuando_se_configura_lista(client, usuario, settings):
+    settings.GATEWAY_URL = ""
+    settings.EMPRESA_DOMINIOS = ["empresa-demo.mx"]
+
+    assert _login(client).status_code == 200
+
+    Usuario.objects.create_user(correo="externo@gmail.com", password=CLAVE)
+    fallo = _login(client, correo="externo@gmail.com")
+    assert fallo.status_code == 403
+    assert fallo.json()["codigo"] == "dominio_no_registrado"

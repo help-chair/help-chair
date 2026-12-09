@@ -1,0 +1,105 @@
+name: Seguridad
+
+# Escaneos de seguridad (#355): pip-audit y npm audit, Trivy sobre las 7 imágenes de GHCR
+# y OWASP ZAP baseline contra testing. Mismos comandos que el job hc-security de Jenkins
+# (platform/deploy/security/scan.sh); aquí el runner sí tiene Docker para ZAP.
+# Los reportes quedan como artefacto "security-reports" del run.
+
+on:
+  workflow_run:
+    workflows: ["Desplegar a testing"]
+    types: [completed]
+    branches: [develop]
+  schedule:
+    - cron: "0 6 * * 1"   # lunes 06:00 UTC: dependencias e imágenes del último develop
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "SHA completo publicado en GHCR (vacío = el commit de develop)"
+        required: false
+        type: string
+      target_url:
+        description: "URL de testing para ZAP (vacío = omite ZAP)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: security
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # Tras un despliegue solo corre si el despliegue salió bien.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    env:
+      CI_CONTAINER: docker
+      IMAGE_TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.image_tag || github.sha }}
+      # Después de desplegar se revisa la empresa de ejemplo de testing.
+      TARGET_URL: ${{ github.event_name == 'workflow_run' && 'https://empresa-demo.testing.help-chair.duckdns.org' || inputs.target_url || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar uv
+        run: python -m pip install uv==0.13.8
+
+      - name: Excepciones con motivo (.trivyignore)
+        run: bash platform/deploy/security/scan.sh ignore-check
+
+      - name: Dependencias (pip-audit y npm audit)
+        id: deps
+        continue-on-error: true
+        run: make security-deps
+
+      - name: Imágenes (Trivy)
+        id: images
+        continue-on-error: true
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: make security-images IMAGE_TAG="$IMAGE_TAG"
+
+      - name: ZAP baseline (testing)
+        id: zap
+        if: env.TARGET_URL != ''
+        continue-on-error: true
+        run: make security-zap TARGET_URL="$TARGET_URL"
+
+      - name: Archivar reportes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-reports
+          path: .security-reports/
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Resultado
+        if: always()
+        run: |
+          {
+            echo "## Seguridad"
+            echo "| Escaneo | Resultado |"
+            echo "|---|---|"
+            echo "| Dependencias | ${{ steps.deps.outcome }} |"
+            echo "| Imágenes (Trivy, \`${IMAGE_TAG:0:12}\`) | ${{ steps.images.outcome }} |"
+            echo "| ZAP baseline | ${{ steps.zap.outcome || 'omitido' }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for outcome in "${{ steps.deps.outcome }}" "${{ steps.images.outcome }}" "${{ steps.zap.outcome }}"; do
+            [ "$outcome" != "failure" ] || exit 1
+          done

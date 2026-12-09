@@ -1,0 +1,270 @@
+[
+  {
+    "model": "articles.category",
+    "pk": "accesos",
+    "fields": {
+      "name": "Accesos y contraseñas",
+      "is_active": true,
+      "created_at": "2026-11-10T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": "base_datos",
+    "fields": {
+      "name": "Base de datos",
+      "is_active": true,
+      "created_at": "2026-11-10T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": "correo",
+    "fields": {
+      "name": "Correo",
+      "is_active": true,
+      "created_at": "2026-11-10T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": "impresoras",
+    "fields": {
+      "name": "Impresoras",
+      "is_active": true,
+      "created_at": "2026-11-10T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": "red",
+    "fields": {
+      "name": "Red y Wi-Fi",
+      "is_active": true,
+      "created_at": "2026-11-10T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": "software",
+    "fields": {
+      "name": "Software",
+      "is_active": true,
+      "created_at": "2026-11-10T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000001",
+    "fields": {
+      "title": "Configurar la firma de correo institucional",
+      "content": "Guía en revisión para poner la firma de correo con el formato de la empresa.\n\n1. Abre tu correo en la computadora y entra a Configuración > Firmas.\n2. Crea una firma nueva con tu nombre, puesto, área y extensión.\n3. Usa la fuente y el tamaño que indica Comunicación Interna.\n4. Pendiente: agregar la plantilla aprobada por Comunicación Interna antes de publicar.",
+      "category": "correo",
+      "status": "borrador",
+      "visibility": "soporte",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": null,
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000002",
+    "fields": {
+      "title": "Los correos no salen y aparece un aviso de certificado",
+      "content": "Si al enviar un correo aparece un aviso de certificado o de conexión segura y el mensaje se queda en la bandeja de salida, es una falla conocida del servidor de correo.\n\n1. No aceptes ni instales el certificado que te pide el aviso.\n2. Deja el mensaje en la bandeja de salida: se enviará solo cuando el servicio se restablezca.\n3. Si el correo es urgente, envíalo desde el correo web.\n4. Revisa los avisos del Service Desk para saber cuándo queda resuelto.",
+      "category": "correo",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000003",
+    "fields": {
+      "title": "Reinstalar la app de videollamadas cuando no abre",
+      "content": "Procedimiento para soporte cuando la app de videollamadas (Teams, Zoom u otra) no abre o se cierra al iniciar y reiniciar el equipo no lo resolvió.\n\n1. Confirma con el usuario que ya cerró sesión y reinició el equipo.\n2. Conéctate al equipo con la herramienta de asistencia remota, con permiso del usuario.\n3. Desinstala la app desde Configuración > Aplicaciones y borra su carpeta de caché.\n4. Instala la versión aprobada desde el portal de software de la empresa.\n5. Pide al usuario que inicie sesión y haga una llamada de prueba antes de cerrar la incidencia.",
+      "category": "software",
+      "status": "publicado",
+      "visibility": "soporte",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000004",
+    "fields": {
+      "title": "Instalar el cliente VPN anterior",
+      "content": "Archivado: este cliente VPN ya no se usa. Para conectarse ahora, consulta «Conectarte a la VPN desde casa».\n\n1. Descargar el instalador del cliente anterior desde la carpeta compartida de soporte.\n2. Instalarlo con permisos de administrador.\n3. Importar el perfil de conexión de la oficina.",
+      "category": "software",
+      "status": "archivado",
+      "visibility": "soporte",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-21T12:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-21T12:30:00Z",
+      "archived_at": "2026-11-21T13:00:00Z"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000010",
+    "fields": {
+      "title": "No tengo Wi-Fi o la conexión se corta",
+      "content": "Si tu equipo no se conecta al Wi-Fi o pierde la señal en algún edificio, revisa esto antes de levantar una incidencia.\n\n1. Revisa que el Wi-Fi de tu equipo esté encendido y que el modo avión esté apagado.\n2. Conéctate a la red wifi de empleados, no a la de invitados.\n3. Si ya estabas conectado, elige «Olvidar esta red» y vuelve a entrar con tu usuario y contraseña de la empresa.\n4. Reinicia tu equipo.\n5. Si nadie en tu área tiene señal, anota el edificio y el piso: puede ser una falla del punto de acceso.",
+      "category": "red",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-10T15:00:00Z",
+      "updated_at": "2026-11-28T17:20:00Z",
+      "published_at": "2026-11-10T16:00:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000011",
+    "fields": {
+      "title": "Conectarte a la VPN desde casa",
+      "content": "Para entrar a los sistemas internos desde fuera de la oficina necesitas conectarte a la VPN de la empresa.\n\n1. Abre la app de VPN instalada en tu equipo de trabajo.\n2. Inicia sesión con tu usuario y contraseña de la empresa.\n3. Aprueba la notificación de verificación en dos pasos en tu celular.\n4. Espera a que la app diga «Conectado» y abre el sistema que necesitas.\n5. Si no conecta, revisa primero que tengas internet en casa abriendo cualquier página.",
+      "category": "red",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-12T16:00:00Z",
+      "updated_at": "2026-11-21T13:00:00Z",
+      "published_at": "2026-11-12T16:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000012",
+    "fields": {
+      "title": "Olvidé mi contraseña o mi cuenta está bloqueada",
+      "content": "Puedes crear una contraseña nueva tú mismo, sin esperar a soporte, desde la pantalla de inicio de sesión.\n\n1. En la pantalla de inicio de sesión elige «¿Olvidaste tu contraseña?».\n2. Escribe tu correo de la empresa y abre el enlace que te llega.\n3. Crea una contraseña nueva de al menos 12 caracteres que no hayas usado antes.\n4. Inicia sesión con la contraseña nueva en todos tus dispositivos, también en el celular.\n5. Nunca compartas tu contraseña: soporte no te la va a pedir.",
+      "category": "accesos",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-11T14:00:00Z",
+      "updated_at": "2026-12-01T18:00:00Z",
+      "published_at": "2026-11-11T14:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000013",
+    "fields": {
+      "title": "Activar la verificación en dos pasos",
+      "content": "La verificación en dos pasos protege tu cuenta aunque alguien conozca tu contraseña.\n\n1. Instala en tu celular una app de autenticación, como Microsoft Authenticator o Google Authenticator.\n2. Entra a tu perfil y elige Seguridad > Verificación en dos pasos.\n3. Escanea el código QR con la app.\n4. Escribe el código de 6 dígitos que muestra la app para confirmar.\n5. Guarda los códigos de respaldo en un lugar seguro por si cambias de celular.",
+      "category": "accesos",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-14T15:00:00Z",
+      "updated_at": "2026-11-14T15:30:00Z",
+      "published_at": "2026-11-14T15:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000014",
+    "fields": {
+      "title": "Mi buzón está lleno y no recibo correos",
+      "content": "Cuando el buzón llega a su límite dejan de entrar mensajes nuevos hasta que liberes espacio.\n\n1. Vacía las carpetas de Elementos eliminados y de Correo no deseado.\n2. Ordena tus correos por tamaño y borra o guarda aparte los que traen archivos grandes.\n3. Comparte los archivos grandes con un enlace en lugar de adjuntarlos.\n4. Espera unos minutos y envíate un correo de prueba para confirmar que ya entran.",
+      "category": "correo",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-17T16:00:00Z",
+      "updated_at": "2026-11-24T19:00:00Z",
+      "published_at": "2026-11-17T16:20:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000015",
+    "fields": {
+      "title": "La impresora no imprime o deja trabajos en cola",
+      "content": "Si mandas a imprimir y no sale nada, o el documento se queda «en cola», sigue estos pasos.\n\n1. Revisa que la impresora esté encendida, con papel y sin luces de error.\n2. Confirma que elegiste la impresora de tu piso.\n3. Abre la cola de impresión y cancela los documentos atorados.\n4. Apaga la impresora, espera 30 segundos y vuelve a encenderla.\n5. Manda una página de prueba.",
+      "category": "impresoras",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-13T17:00:00Z",
+      "updated_at": "2026-11-26T16:45:00Z",
+      "published_at": "2026-11-13T17:30:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000016",
+    "fields": {
+      "title": "Agregar la impresora de tu piso",
+      "content": "Si cambiaste de lugar o tu equipo es nuevo, agrega la impresora más cercana para poder imprimir.\n\n1. Busca la etiqueta con el nombre de la impresora; está pegada al frente del equipo.\n2. En tu computadora abre Configuración > Impresoras y escáneres.\n3. Elige «Agregar impresora» y selecciona la que tiene ese nombre.\n4. Márcala como predeterminada si es la que más usas.\n5. Imprime una página de prueba.",
+      "category": "impresoras",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-18T15:00:00Z",
+      "updated_at": "2026-11-18T15:15:00Z",
+      "published_at": "2026-11-18T15:15:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000017",
+    "fields": {
+      "title": "Una aplicación se congela o no responde",
+      "content": "Cuando una aplicación deja de responder, casi siempre basta con cerrarla bien y volver a abrirla.\n\n1. Guarda lo que tengas abierto en las demás ventanas.\n2. Abre el Administrador de tareas con Ctrl + Shift + Esc, selecciona la aplicación y elige «Finalizar tarea».\n3. Vuelve a abrir la aplicación.\n4. Si se congela otra vez, reinicia el equipo e instala las actualizaciones pendientes.\n5. Si aparece un mensaje de error, anótalo para dárselo a soporte.",
+      "category": "software",
+      "status": "publicado",
+      "visibility": "empresa",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-19T14:00:00Z",
+      "updated_at": "2026-11-27T15:10:00Z",
+      "published_at": "2026-11-19T14:20:00Z",
+      "archived_at": null
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": "10900000-0000-4000-8000-000000000018",
+    "fields": {
+      "title": "Sistema interno con «Error de conexión a la base de datos»",
+      "content": "Procedimiento para soporte cuando varios usuarios reportan que un sistema interno muestra «Error de conexión a la base de datos».\n\n1. Confirma si el error le sale a más de un usuario o área.\n2. Revisa el estado del servicio en el tablero de Gestión de Eventos.\n3. Si hay varios afectados, agrupa los reportes en una sola incidencia en lugar de abrir una por usuario.\n4. Si la falla se repite, avisa a Gestión de Problemas para que investigue la causa.\n5. Informa a los usuarios con un aviso general y una hora estimada de solución.",
+      "category": "base_datos",
+      "status": "publicado",
+      "visibility": "soporte",
+      "author_id": "00000000-0000-4000-8000-000000000109",
+      "created_at": "2026-11-20T16:00:00Z",
+      "updated_at": "2026-11-25T18:00:00Z",
+      "published_at": "2026-11-20T16:30:00Z",
+      "archived_at": null
+    }
+  }
+]

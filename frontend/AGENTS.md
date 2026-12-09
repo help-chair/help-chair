@@ -39,7 +39,7 @@ Antes de crear elementos HTML crudos o estilos repetitivos, utiliza los componen
 - **Títulos de página/dashboard:** `text-xl font-bold text-slate-900`
 - **Títulos de sección/tarjeta:** `text-base font-semibold text-slate-800`
 - **Cuerpo de texto / descripciones:** `text-sm text-slate-600`
-- **Metadatos, timestamps y badges:** `text-xs text-slate-400 font-medium`
+- **Metadatos, timestamps y badges:** `text-xs text-slate-600 font-medium` (evita `text-slate-400`/`text-slate-500` sobre fondo claro porque incumplen WCAG 2.1 AA `< 4.5:1`)
 
 ---
 
@@ -99,6 +99,7 @@ src/features/
 1. **Cascarón Común Inmutable (`src/components/layout/ServiceDeskLayout.tsx`):**
    - El Sidebar, Header superior, badges del tenant y notificaciones viven en `ServiceDeskLayout`.
    - **PROHIBIDO** reescribir o duplicar el Sidebar o Header dentro de las páginas de cada módulo.
+   - **Responsivo (#157):** desde `lg` (1024 px) el Sidebar es fijo; debajo, se oculta y se abre con la hamburguesa del Header como panel (`role="dialog"`, `Escape`, `inert` en el contenido). Tu página no tiene que hacer nada para el menú, pero sí debe caber sin scroll horizontal a **375, 768 y 1280 px**. Si necesitas cambiar la estructura según el ancho (por ejemplo, tabla → tarjetas), usa `useMediaQuery(ESCRITORIO)` de `@/lib/useMediaQuery`; para lo demás bastan las clases responsivas de Tailwind. Referencia: `frontend/docs/incidents/README.md` §3.
    - Tu módulo debe exportar un componente principal autónomo (ej. `export function IncidentsPage()`).
 2. **Conexión en `src/App.tsx`:**
    - Para registrar o activar un módulo, se añade su clave al tipo `TabKey` en `ServiceDeskLayout.tsx` y se monta condicionalmente en `src/App.tsx`.
@@ -143,9 +144,11 @@ Todo desarrollo en el frontend debe apegarse a los estándares de experiencia y 
    - Todo componente o tabla con datos asíncronos debe manejar sus 3 estados: **Carga** (`Skeleton`/spinner), **Vacío** (`Empty State` con llamada a la acción) y **Error** (explicativo y con botón de reintento).
 3. **Estándares de Accesibilidad (WCAG 2.1 AA):**
    - Identificadores accesibles en formularios con `useId()` de React.
-   - Navegación 100% operable por teclado con foco visible.
-   - Modales con `role="dialog"`, `aria-modal="true"` y cierre con tecla `Escape`.
-   - Tablas con scroll horizontal responsivo (`overflow-x-auto` y `min-w-[640px]`) para no romper pantallas móviles o tablets.
+   - Contraste mínimo `4.5:1`: usa `text-slate-600` (en lugar de `text-slate-400`/`500`) sobre fondos claros (`bg-white`, `bg-slate-50`) y evita `opacity-75` en botones de color.
+   - Navegación 100% operable por teclado con `focus-visible:ring-2` y `aria-pressed` en filtros tipo tarjeta.
+   - Modales con `role="dialog"`, `aria-modal="true"`, cierre con `Escape`, **trampa de foco (`Tab`/`Shift+Tab`)** y **restauración de foco** al cerrar (o usar `@/components/ui/modal`).
+   - Tablas con `scope="col"` en `<th>`, `aria-label` en `<table>`, `aria-label` descriptivo en botones repetidos por fila (ej. `"Ver detalle de <título>"`) y scroll horizontal responsivo (`overflow-x-auto` y `min-w-[640px]`).
+   - Íconos decorativos junto a texto con `aria-hidden="true"`, estados de carga con `role="status"` y contadores dinámicos con `aria-live="polite"`.
 
 ---
 
@@ -166,6 +169,44 @@ Para asegurar la coherencia entre el frontend y los backends sin desperdiciar to
    - `contracts/problems/` y `contracts/knowledge/` ↔ `@Leon2411` / `@PabloH126` (Equipo 5: Problemas y KB)
    - `contracts/gateway/` ↔ `@DonitaCosmica` / `@decko67` (Equipo 7: Plataforma)
    - `frontend/` ↔ `@ALLexelsus7` / `@DiegoMH890` (Equipo 6: Frontend)
+
+---
+
+## 🗂️ 11. Kanban y cierre de issues
+
+Al terminar un issue del Kanban Frontend o una implementación nueva:
+
+1. Si el issue ya está en el tablero **Kanban - Frontend**, **pregunta al desarrollador** si desea moverlo a `In progress`, `In review` o `Done` según el estado.
+2. Si no está en el tablero, pregunta si desea **agregarlo/crearlo** y con qué etiquetas (`fase N`, área).
+3. **Nunca** muevas ni crees tarjetas sin confirmación.
+4. Regla de estado:
+   - Implementación en curso → `In progress`
+   - PR abierto → `In review`
+   - PR fusionado y validado → `Done`
+5. Al crear o mover un issue, **propón** (y confirma antes de fijarlos):
+   - **Priority** (`Alta` / `Media` / `Baja`), como campo del tablero y como etiqueta `prioridad: alta|media|baja`.
+   - **Size** (`XS`–`XL`) y **Estimate** (puntos).
+   - Criterio orientativo: `bug`/`infra` → Alta, `docs` → Baja, el resto → Media.
+
+Ayuda opcional: `node scripts/kanban.mjs <numero-de-issue>` imprime el estado actual del issue en el tablero y el comando `gh` exacto para moverlo (requiere `gh` autenticado).
+
+---
+
+## ✅ 12. Verificación obligatoria antes de abrir PR (CI)
+
+El workflow de publicación (`publish-images.yml` / `Makefile: lint`) falla si el código no cumple el formato de Prettier. Antes de hacer `commit`/`push` o abrir un PR en `frontend/`, ejecuta siempre:
+
+```bash
+cd frontend
+npm run format:check   # o: npx prettier --check <archivos-modificados>
+npm run lint
+npm run typecheck
+npm run test -- --run
+npm run build
+```
+
+Si `format:check` reporta diferencias, ejecuta `npm run format` (o `npx prettier --write <archivos>`) antes de subir tus cambios.
+
 
 
 

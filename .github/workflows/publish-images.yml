@@ -1,0 +1,168 @@
+name: Publicar imágenes
+
+on:
+  push:
+    branches: [develop]
+    # Versión para producción (#360): reutiliza la imagen del SHA ya probada en testing y le
+    # agrega la etiqueta vX.Y.Z; si el SHA no se publicó antes, la construye con ambas etiquetas.
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      validate_only:
+        description: Ejecutar lint y pruebas sin publicar imágenes
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI_CONTAINER: docker
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [events, access, requests, incidents, problems, knowledge, frontend]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validar contexto de publicación
+        if: ${{ !inputs.validate_only }}
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/develop|refs/tags/v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "Solo se publica desde develop o desde una etiqueta vX.Y.Z"; exit 1 ;;
+          esac
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar uv
+        run: python -m pip install uv==0.13.8
+
+      - name: Lint del componente
+        run: python platform/templates/ci/checks.py "${{ matrix.service }}" lint
+
+      - name: Pruebas del componente
+        run: python platform/templates/ci/checks.py "${{ matrix.service }}" test
+
+      - name: Conservar resumen de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.service }}
+          path: .ci-reports/${{ matrix.service }}/coverage.txt
+          if-no-files-found: ignore
+
+      - uses: docker/login-action@v3
+        if: ${{ !inputs.validate_only }}
+        with:
+          registry: ghcr.io
+          username: ${{ secrets.GHCR_USER }}
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Reutilizar la imagen probada (etiqueta de versión)
+        id: reuse
+        if: ${{ !inputs.validate_only && github.ref_type == 'tag' }}
+        env:
+          IMAGE: ghcr.io/help-chair/hc-${{ matrix.service }}
+          IMAGE_SHA: ${{ github.sha }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$IMAGE_SHA" >/dev/null 2>&1; then
+            docker buildx imagetools create --tag "$IMAGE:$VERSION" "$IMAGE:$IMAGE_SHA"
+            digest="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          else
+            echo "reused=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/build-push-action@v6
+        if: ${{ !inputs.validate_only && steps.reuse.outputs.reused != 'true' }}
+        id: image
+        env:
+          DOCKER_BUILD_SUMMARY: 'false'
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+        with:
+          context: ${{ matrix.service == 'frontend' && 'frontend' || format('services/{0}', matrix.service) }}
+          push: true
+          tags: |
+            ghcr.io/help-chair/hc-${{ matrix.service }}:${{ github.sha }}
+            ${{ github.ref_type == 'tag' && format('ghcr.io/help-chair/hc-{0}:{1}', matrix.service, github.ref_name) || '' }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Registrar revisión y digest publicados
+        if: ${{ !inputs.validate_only }}
+        env:
+          IMAGE_SHA: ${{ github.sha }}
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest || steps.reuse.outputs.digest }}
+          IMAGE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '-' }}
+          IMAGE_COMPONENT: ${{ matrix.service }}
+        run: |
+          printf 'Componente: %s\nSHA: %s\nVersión: %s\nDigest: %s\n' \
+            "$IMAGE_COMPONENT" "$IMAGE_SHA" "$IMAGE_VERSION" "$IMAGE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+  publish-gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validar contexto de publicación
+        if: ${{ !inputs.validate_only }}
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/develop|refs/tags/v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "Solo se publica desde develop o desde una etiqueta vX.Y.Z"; exit 1 ;;
+          esac
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar uv
+        run: python -m pip install uv==0.13.8
+
+      - name: Lint y pruebas de platform-gateway
+        working-directory: platform/gateway
+        run: |
+          uv sync --frozen
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pytest
+
+      - uses: docker/login-action@v3
+        if: ${{ !inputs.validate_only }}
+        with:
+          registry: ghcr.io
+          username: ${{ secrets.GHCR_USER }}
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        if: ${{ !inputs.validate_only }}
+        id: image
+        env:
+          DOCKER_BUILD_SUMMARY: 'false'
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+        with:
+          context: platform/gateway
+          push: true
+          tags: |
+            ghcr.io/help-chair/hc-platform-gateway:${{ github.sha }}
+            ${{ github.ref_type == 'tag' && format('ghcr.io/help-chair/hc-platform-gateway:{0}', github.ref_name) || 'ghcr.io/help-chair/hc-platform-gateway:dev' }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

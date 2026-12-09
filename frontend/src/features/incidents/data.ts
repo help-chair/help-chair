@@ -1,3 +1,4 @@
+import type { IncidentStatus } from '@/api/incidents'
 import type { BadgeProps } from '@/components/ui/badge'
 import type {
   Channel,
@@ -6,12 +7,11 @@ import type {
   Impact,
   Priority,
   Ticket,
-  TicketStatus,
   Urgency,
 } from './types'
 
-// Catálogos, datos de ejemplo (mocks) y cálculos del módulo mientras services/incidents
-// publica su API. Los casos son los del diseño en Figma (frontend/docs/incidents/).
+// Catálogos y cálculos del módulo. Los incidentes vienen siempre de services/incidents
+// (contracts/incidents/openapi.yaml): aquí no hay datos de ejemplo.
 
 export type BadgeVariant = NonNullable<BadgeProps['variant']>
 
@@ -29,11 +29,12 @@ export const URGENCY_OPTIONS: Option<Urgency>[] = [
   { value: 'baja', label: 'Baja', variant: 'success' },
 ]
 
+/** Prioridades con las etiquetas del contrato (P1 Crítica … P4 Baja). */
 export const PRIORITY_OPTIONS: Option<Priority>[] = [
-  { value: 'urgente', label: 'Urgente', variant: 'exception' },
-  { value: 'alta', label: 'Alta', variant: 'warning' },
-  { value: 'media', label: 'Media', variant: 'info' },
-  { value: 'baja', label: 'Baja', variant: 'request' },
+  { value: 'urgente', label: 'P1 · Crítica', variant: 'exception' },
+  { value: 'alta', label: 'P2 · Alta', variant: 'warning' },
+  { value: 'media', label: 'P3 · Media', variant: 'info' },
+  { value: 'baja', label: 'P4 · Baja', variant: 'request' },
 ]
 
 export const IMPACT_OPTIONS: Option<Impact>[] = [
@@ -41,6 +42,34 @@ export const IMPACT_OPTIONS: Option<Impact>[] = [
   { value: 'medio', label: 'Medio', variant: 'warning' },
   { value: 'bajo', label: 'Bajo', variant: 'success' },
 ]
+
+/**
+ * Matriz de prioridad ITIL v4 (impacto × urgencia), la misma de
+ * services/incidents/incidents/priority.py. Solo se usa para mostrar la prioridad antes de
+ * registrar: el servicio la vuelve a calcular y su respuesta es la que se guarda.
+ */
+const MATRIZ_PRIORIDAD: Record<Impact, Record<Urgency, Priority>> = {
+  alto: { alta: 'urgente', media: 'alta', baja: 'media' },
+  medio: { alta: 'alta', media: 'media', baja: 'baja' },
+  bajo: { alta: 'media', media: 'baja', baja: 'baja' },
+}
+
+export function prioridadCalculada(impact: Impact, urgency: Urgency): Priority {
+  return MATRIZ_PRIORIDAD[impact][urgency]
+}
+
+/** Estados ITIL del contrato (`IncidentStatus`). */
+export const ESTADO_ITIL_LABEL: Record<IncidentStatus, string> = {
+  nuevo: 'Nuevo',
+  asignado: 'Asignado',
+  en_proceso: 'En proceso',
+  en_espera: 'En espera',
+  resuelto: 'Resuelto',
+  cerrado: 'Cerrado',
+  rechazado: 'Rechazado',
+  cancelado: 'Cancelado',
+  reabierto: 'Reabierto',
+}
 
 export function findOption<T extends string>(options: Option<T>[], value: T): Option<T> {
   return options.find((option) => option.value === value) ?? options[0]
@@ -62,11 +91,6 @@ export const LEVEL_TONE: Record<EscalationLevel, string> = {
   1: TONE_DOT.info,
   2: TONE_DOT.warning,
   3: TONE_DOT.exception,
-}
-
-export const STATUS_LABEL: Record<TicketStatus, string> = {
-  abierto: 'Ticket abierto',
-  cerrado: 'Ticket cerrado',
 }
 
 /** A quién debe llamar Incidentes según el nivel al que se escaló el caso. */
@@ -94,121 +118,6 @@ export function evidenceError(file: File): string | null {
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
-function minutesAgo(now: number, minutes: number) {
-  return new Date(now - minutes * MINUTE).toISOString()
-}
-
-/**
- * Casos del diseño en Figma. Las horas son relativas al momento de carga para que
- * los indicadores («nuevo en la última hora», «hace 12 min») tengan sentido.
- */
-export function createSampleData(now = Date.now()): {
-  tickets: Ticket[]
-  escalations: Escalation[]
-} {
-  const tickets: Ticket[] = [
-    {
-      id: 'TCK-1049',
-      createdAt: minutesAgo(now, 55),
-      requesterId: 'A-1021',
-      requesterName: 'Ana Ruiz',
-      channel: 'email',
-      description: 'Sin acceso al sistema escolar',
-      urgency: 'alta',
-      priority: 'urgente',
-      impact: 'alto',
-      status: 'abierto',
-      level: 1,
-      evidenceName: 'captura-error-acceso.png',
-    },
-    {
-      id: 'TCK-1048',
-      createdAt: minutesAgo(now, 60),
-      requesterId: 'A-1034',
-      requesterName: 'Luis Mora',
-      channel: 'telefono',
-      description: 'Impresora del laboratorio no responde',
-      urgency: 'media',
-      priority: 'media',
-      impact: 'medio',
-      status: 'abierto',
-      level: 2,
-    },
-    {
-      id: 'TCK-1047',
-      createdAt: minutesAgo(now, 68),
-      requesterId: 'A-1040',
-      requesterName: 'Sofía Vega',
-      channel: 'email',
-      description: 'Solicitud de licencia de software',
-      urgency: 'baja',
-      priority: 'baja',
-      impact: 'bajo',
-      status: 'cerrado',
-      level: 1,
-      closedAt: minutesAgo(now, 30),
-    },
-    {
-      id: 'TCK-1046',
-      createdAt: minutesAgo(now, 75),
-      requesterId: 'A-1007',
-      requesterName: 'Jorge Páez',
-      channel: 'telefono',
-      description: 'Servidor de base de datos caído',
-      urgency: 'alta',
-      priority: 'urgente',
-      impact: 'alto',
-      status: 'abierto',
-      level: 3,
-      evidenceName: 'log-servidor-bd.txt',
-    },
-    {
-      id: 'TCK-1045',
-      createdAt: minutesAgo(now, 82),
-      requesterId: 'A-1052',
-      requesterName: 'María Cruz',
-      channel: 'email',
-      description: 'Wi-Fi caído en el edificio B',
-      urgency: 'alta',
-      priority: 'alta',
-      impact: 'medio',
-      status: 'abierto',
-      level: 2,
-      evidenceName: 'reporte-wifi-edificio-b.pdf',
-    },
-    {
-      id: 'TCK-1044',
-      createdAt: minutesAgo(now, 100),
-      requesterId: 'A-1013',
-      requesterName: 'Carlos Ibarra',
-      channel: 'telefono',
-      description: 'Correo institucional no envía mensajes',
-      urgency: 'media',
-      priority: 'media',
-      impact: 'medio',
-      status: 'cerrado',
-      level: 1,
-      closedAt: minutesAgo(now, 50),
-    },
-  ]
-
-  const escalations: Escalation[] = [
-    { id: 'ESC-TCK-1046-3', ticketId: 'TCK-1046', level: 3, escalatedAt: minutesAgo(now, 12) },
-    { id: 'ESC-TCK-1045-2', ticketId: 'TCK-1045', level: 2, escalatedAt: minutesAgo(now, 25) },
-    { id: 'ESC-TCK-1048-2', ticketId: 'TCK-1048', level: 2, escalatedAt: minutesAgo(now, 40) },
-  ]
-
-  return { tickets, escalations }
-}
-
-export function nextTicketId(tickets: Ticket[]) {
-  const highest = tickets.reduce((max, ticket) => {
-    const number = Number(ticket.id.replace('TCK-', ''))
-    return Number.isNaN(number) ? max : Math.max(max, number)
-  }, 1000)
-  return `TCK-${highest + 1}`
-}
-
 /** Indicadores de la fila superior; se calculan solos a partir de los tickets. */
 export function computeMetrics(tickets: Ticket[], now: number) {
   const open = tickets.filter((ticket) => ticket.status === 'abierto')
@@ -235,6 +144,19 @@ const timeFormatter = new Intl.DateTimeFormat('es-MX', {
 
 export function formatTime(iso: string) {
   return timeFormatter.format(new Date(iso))
+}
+
+const dateTimeFormatter = new Intl.DateTimeFormat('es-MX', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** «30 nov, 14:05» */
+export function formatDateTime(iso: string) {
+  return dateTimeFormatter.format(new Date(iso)).replace('.', '')
 }
 
 export function formatElapsed(iso: string, now: number) {

@@ -1,0 +1,4 @@
+# Excepciones de Trivy (#355). Una por línea, SIEMPRE con motivo:
+#   CVE-AAAA-NNNN  # motivo, quién lo aprobó, fecha de revisión
+# Una vulnerabilidad CRITICAL sin línea aquí hace fallar el pipeline.
+# (Sin excepciones por ahora.)

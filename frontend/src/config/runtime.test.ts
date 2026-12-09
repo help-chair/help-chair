@@ -1,4 +1,4 @@
-import { loadRuntimeConfig, getRuntimeConfig, resolveHost } from './runtime'
+import { getRuntimeConfig, isTenantUrl, loadRuntimeConfig, resolveHost } from './runtime'
 
 describe('resolveHost', () => {
   it('el dominio base y www son el sitio público', () => {
@@ -45,5 +45,24 @@ describe('loadRuntimeConfig', () => {
   it('conserva el valor anterior si falla la lectura', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('sin red'))
     await expect(loadRuntimeConfig()).resolves.toEqual({ baseDomain: 'help-chair.com' })
+  })
+})
+
+describe('isTenantUrl', () => {
+  // La prueba anterior dejó BASE_DOMAIN = help-chair.com.
+  it('acepta el subdominio de una empresa', () => {
+    expect(getRuntimeConfig().baseDomain).toBe('help-chair.com')
+    expect(isTenantUrl('https://acme.help-chair.com')).toBe(true)
+    expect(isTenantUrl('https://acme.help-chair.com/activar?token=x')).toBe(true)
+  })
+
+  it('rechaza otros dominios, el sitio público, reservados y esquemas raros', () => {
+    expect(isTenantUrl('https://acme.help-chair.com.evil.io')).toBe(false)
+    expect(isTenantUrl('https://evil.io/?u=acme.help-chair.com')).toBe(false)
+    expect(isTenantUrl('https://help-chair.com')).toBe(false)
+    expect(isTenantUrl('https://www.help-chair.com')).toBe(false)
+    expect(isTenantUrl('https://api.help-chair.com')).toBe(false)
+    expect(isTenantUrl('javascript:alert(1)')).toBe(false)
+    expect(isTenantUrl('no es una url')).toBe(false)
   })
 })

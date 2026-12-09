@@ -1,0 +1,46 @@
+# Plantilla NO instalada. Sustituir solo referencias/configuración, nunca secretos.
+# Requiere #389 en la imagen y revisión de Plataforma. No retirar suspend sin acuerdo.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ${PATTERNS_JOB_NAME}
+  namespace: ${PATTERNS_JOB_NAMESPACE}
+spec:
+  suspend: true
+  schedule: "${PATTERNS_CRON_SCHEDULE}"
+  timeZone: UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: recurrence
+              image: ${PATTERNS_JOB_IMAGE}
+              command: [python, manage.py, run_recurrence]
+              envFrom:
+                - configMapRef:
+                    name: ${PATTERNS_JOB_CONFIGMAP}
+                - secretRef:
+                    name: ${PATTERNS_JOB_SECRET}
+              resources:
+                requests:
+                  cpu: ${PATTERNS_JOB_CPU_REQUEST}
+                  memory: ${PATTERNS_JOB_MEMORY_REQUEST}
+                limits:
+                  cpu: ${PATTERNS_JOB_CPU_LIMIT}
+                  memory: ${PATTERNS_JOB_MEMORY_LIMIT}
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]

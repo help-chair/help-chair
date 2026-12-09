@@ -1,0 +1,143 @@
+{{- /*
+Suspensión de la empresa (#352).
+- estado-empresa: registro del estado de la empresa en la plataforma (activa | suspendida).
+  Lo cambia platform/deploy/cluster/tenant_suspend.py; un `helm upgrade` lo devuelve a activa,
+  igual que devuelve las réplicas del stack.
+- suspendida: página que responde 503 con un mensaje claro mientras la empresa está suspendida.
+  Vive con 0 réplicas; el script la enciende y apunta el Ingress hacia ella al suspender.
+*/ -}}
+{{- $ctxState := dict "root" $ "name" "estado-empresa" "component" "suspension" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: estado-empresa
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" $ctxState | nindent 4 }}
+    help-chair.io/estado: activa
+data:
+  empresa: {{ include "stack.tenantId" . | quote }}
+  estado: activa
+  desde: ""
+{{- if .Values.ingress.enabled }}
+{{- $p := .Values.suspension.page }}
+{{- $ctx := dict "root" $ "name" "suspendida" "component" "suspension" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: suspendida
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" $ctx | nindent 4 }}
+data:
+  default.conf: |
+    server {
+      listen 8080;
+      server_tokens off;
+      charset utf-8;
+      charset_types application/json;
+      error_page 503 /suspendida.html;
+      add_header Cache-Control "no-store" always;
+      add_header Retry-After "3600" always;
+
+      # Las llamadas a la API reciben el mismo formato de error que el resto de la plataforma.
+      location /api/ {
+        default_type application/json;
+        return 503 '{"code":"empresa_suspendida","detail":"La empresa {{ include "stack.tenantId" $ }} está suspendida. Sus datos se conservan; contacta a soporte de Help Chair para reactivarla."}';
+      }
+      location = /suspendida.html {
+        internal;
+        root /usr/share/nginx/suspendida;
+      }
+      location / {
+        return 503;
+      }
+    }
+  suspendida.html: |
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Empresa suspendida · Help Chair</title>
+      <style>
+        body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+               font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
+        main { max-width: 32rem; padding: 2rem; text-align: center; }
+        h1 { font-size: 1.5rem; margin: 0 0 1rem; }
+        p { line-height: 1.5; color: #334155; }
+      </style>
+    </head>
+    <body>
+      <main>
+        <h1>Esta empresa está suspendida</h1>
+        <p>El servicio de <strong>{{ include "stack.tenantId" $ }}</strong> está suspendido temporalmente.
+           Sus datos se conservan y estarán disponibles en cuanto se reactive.</p>
+        <p>Si necesitas acceso, contacta al administrador de tu empresa o a soporte de Help Chair.</p>
+      </main>
+    </body>
+    </html>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: suspendida
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      {{- include "stack.selector" (dict "root" $ "name" "suspendida") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "stack.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: {{ $p.image }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 5
+          resources:
+            {{- toYaml $p.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/nginx/conf.d/default.conf, subPath: default.conf, readOnly: true}
+            - {name: config, mountPath: /usr/share/nginx/suspendida/suspendida.html, subPath: suspendida.html, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: suspendida}
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: suspendida
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "stack.selector" (dict "root" $ "name" "suspendida") | nindent 4 }}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+{{- end }}

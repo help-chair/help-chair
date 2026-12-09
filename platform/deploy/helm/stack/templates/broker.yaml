@@ -1,0 +1,120 @@
+{{- if .Values.broker.enabled }}
+{{- $b := .Values.broker }}
+{{- if $b.tls.enabled }}
+{{- if not $b.persistence.enabled }}{{- fail "broker TLS requiere persistence.enabled" }}{{- end }}
+{{- $_ := required "broker.tls.configSecret obligatorio" $b.tls.configSecret }}
+{{- end }}
+{{- $ctx := dict "root" $ "name" "broker" "component" "broker" }}
+{{- if $b.persistence.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: broker-data
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" $ctx | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $b.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $b.persistence.size }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: broker
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # el volumen es ReadWriteOnce
+  selector:
+    matchLabels:
+      {{- include "stack.selector" (dict "root" $ "name" "broker") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "stack.labels" $ctx | nindent 8 }}
+    spec:
+      {{- with $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nats
+          image: {{ if $b.tls.enabled }}{{ $b.tls.image }}{{ else }}{{ $b.image }}{{ end }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          args:
+            {{- if $b.tls.enabled }}
+            - --config
+            - /etc/nats/nats.conf
+            {{- else }}
+            {{- toYaml $b.args | nindent 12 }}
+            {{- end }}
+          {{- if $b.tls.enabled }}
+          env:
+            - name: NATS_OBSERVATIONS_SUBJECT
+              value: {{ required "problemsObservations.subject obligatorio para broker TLS" $.Values.problemsObservations.subject | quote }}
+          {{- end }}
+          ports:
+            - {name: client, containerPort: 4222}
+            - {name: monitor, containerPort: 8222}
+          readinessProbe:
+            httpGet: {path: /healthz, port: monitor}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: monitor}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            {{- toYaml $b.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            {{- if $b.tls.enabled }}
+            - {name: broker-config, mountPath: /etc/nats, readOnly: true}
+            {{- end }}
+      volumes:
+        {{- if $b.tls.enabled }}
+        - name: broker-config
+          secret:
+            secretName: {{ $b.tls.configSecret | quote }}
+            defaultMode: 0440
+        {{- end }}
+        - name: data
+          {{- if $b.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: broker-data
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: broker
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "stack.selector" (dict "root" $ "name" "broker") | nindent 4 }}
+  ports:
+    - {name: client, port: 4222, targetPort: client}
+    - {name: monitor, port: 8222, targetPort: monitor}
+{{- end }}

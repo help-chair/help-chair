@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-import { execSync } from 'node:child_process';
-import path from 'node:path';
+import { execSync } from 'node:child_process'
+import path from 'node:path'
 
 // Mapeo oficial según .github/CODEOWNERS e ITIL v4
 const OWNERS_MAP = {
@@ -47,7 +47,7 @@ const OWNERS_MAP = {
     frontendPath: 'frontend/src/features/public/',
     typesPath: 'frontend/src/api/public.ts',
   },
-};
+}
 
 function getChangedFiles() {
   try {
@@ -55,55 +55,56 @@ function getChangedFiles() {
     return execSync('git diff ORIG_HEAD HEAD --name-only', { encoding: 'utf-8' })
       .trim()
       .split('\n')
-      .filter(Boolean);
+      .filter(Boolean)
   } catch {
     try {
       // Alternativa: último commit
       return execSync('git diff HEAD~1 HEAD --name-only', { encoding: 'utf-8' })
         .trim()
         .split('\n')
-        .filter(Boolean);
+        .filter(Boolean)
     } catch {
-      return [];
+      return []
     }
   }
 }
 
-const files = getChangedFiles();
-const affectedModules = new Set();
+const files = getChangedFiles()
+const affectedModules = new Set()
 
 for (const file of files) {
-  const normalized = file.replace(/\\/g, '/');
+  const normalized = file.replace(/\\/g, '/')
   for (const mod of Object.keys(OWNERS_MAP)) {
-    if (
-      normalized.startsWith(`contracts/${mod}/`) ||
-      normalized.startsWith(`services/${mod}/`)
-    ) {
-      affectedModules.add(mod);
+    if (normalized.startsWith(`contracts/${mod}/`) || normalized.startsWith(`services/${mod}/`)) {
+      affectedModules.add(mod)
     }
   }
 }
 
 if (affectedModules.size === 0) {
-  console.log('\x1b[32m✔ [Frontend Sync]: No se detectaron cambios en contratos ni servicios backend en esta actualización.\x1b[0m');
-  process.exit(0);
+  console.log(
+    '\x1b[32m✔ [Frontend Sync]: No se detectaron cambios en contratos ni servicios backend en esta actualización.\x1b[0m',
+  )
+  process.exit(0)
 }
 
-console.log('\n\x1b[1m\x1b[33m' + '='.repeat(80));
-console.log('🔔 [HELP CHAIR · AVISO DE SINCRONIZACIÓN DE CONTRATOS]');
-console.log('='.repeat(80) + '\x1b[0m\n');
-console.log('Se detectaron cambios recientes en el backend o contratos de los siguientes módulos:\n');
+console.log('\n\x1b[1m\x1b[33m' + '='.repeat(80))
+console.log('🔔 [HELP CHAIR · AVISO DE SINCRONIZACIÓN DE CONTRATOS]')
+console.log('='.repeat(80) + '\x1b[0m\n')
+console.log(
+  'Se detectaron cambios recientes en el backend o contratos de los siguientes módulos:\n',
+)
 
 for (const mod of affectedModules) {
-  const info = OWNERS_MAP[mod];
-  console.log(`\x1b[36m📦 Módulo: ${info.name}\x1b[0m`);
-  console.log(`   • Responsables (.github/CODEOWNERS): \x1b[35m${info.owners}\x1b[0m`);
-  console.log(`   • Contrato: \x1b[33mcontracts/${mod}/openapi.yaml\x1b[0m`);
-  console.log(`   • Archivo de tipos a revisar: \x1b[32m${info.typesPath}\x1b[0m`);
-  console.log(`   • Carpeta Frontend: \x1b[34m${info.frontendPath}\x1b[0m\n`);
+  const info = OWNERS_MAP[mod]
+  console.log(`\x1b[36m📦 Módulo: ${info.name}\x1b[0m`)
+  console.log(`   • Responsables (.github/CODEOWNERS): \x1b[35m${info.owners}\x1b[0m`)
+  console.log(`   • Contrato: \x1b[33mcontracts/${mod}/openapi.yaml\x1b[0m`)
+  console.log(`   • Archivo de tipos a revisar: \x1b[32m${info.typesPath}\x1b[0m`)
+  console.log(`   • Carpeta Frontend: \x1b[34m${info.frontendPath}\x1b[0m\n`)
 }
 
-console.log('\x1b[33m👉 ACCIÓN RECOMENDADA:');
-console.log('   Si eres desarrollador de Frontend, verifica si cambiaron propiedades,');
-console.log('   endpoints o tipos en el contrato antes de continuar con la interfaz.\x1b[0m\n');
-console.log('\x1b[33m' + '='.repeat(80) + '\x1b[0m\n');
+console.log('\x1b[33m👉 ACCIÓN RECOMENDADA:')
+console.log('   Si eres desarrollador de Frontend, verifica si cambiaron propiedades,')
+console.log('   endpoints o tipos en el contrato antes de continuar con la interfaz.\x1b[0m\n')
+console.log('\x1b[33m' + '='.repeat(80) + '\x1b[0m\n')

@@ -1,30 +1,49 @@
 openapi: 3.0.3
 info:
   title: Help Chair - Problemas (Gestión de Problemas y Errores Conocidos)
-  version: 0.1.0
+  version: 1.1.0
   description: |
-    Contrato v0 (borrador, Fase 1). Dueño: Equipo 5 (Problemas + KB). Consumidores: Incidencias, Eventos, Frontend y Knowledge.
+    Contrato v1 (1.1.0). Dueño: Equipo 5 (Problemas + KB). Consumidores: Incidencias, Eventos, Frontend y Knowledge.
 
     Práctica ITIL v4 de Gestión de Problemas: causa raíz, incidentes vinculados y errores conocidos.
 
-    - Todas las rutas requieren un token JWT emitido por el servicio de Accesos (`Authorization: Bearer ...`).
-    - Los IDs de otros servicios (`asignado_a_id`, `incidente_id`, `articulo_kb_id`) son texto y no
-      se validan contra su servicio dueño: cada servicio tiene su propia base de datos (sin llaves foráneas).
+    - Todas las rutas de negocio requieren un token JWT emitido por el servicio de Accesos (`Authorization: Bearer ...`);
+      `/health/live` y `/health/ready` son públicas, con la misma definición que en el contrato de Knowledge.
+    - Los IDs de otros servicios (`asignado_a_id`, `incidente_id`) son texto y no se validan contra
+      su servicio dueño: cada servicio tiene su propia base de datos (sin llaves foráneas).
+    - Desde 1.1.0 (#265), `articulo_kb_id` sí se valida contra Knowledge al crear o actualizar un error
+      conocido, si viene en el cuerpo y no es `""`: debe ser el UUID de un artículo **publicado**
+      (se aceptan mayúsculas; se guarda en minúsculas). `""` quita el vínculo sin consultar Knowledge.
+      Formato inválido, borrador, archivado, inexistente o sin permiso en Knowledge → 400
+      `datos_invalidos` con `campos.articulo_kb_id`. Si Knowledge no responde o no puede confirmar el
+      artículo → 503 `conocimiento_no_disponible` y no se guarda nada. Los valores guardados antes de
+      1.1.0 se devuelven tal cual.
     - Estados del problema: registrado -> en_analisis -> causa_identificada -> error_conocido -> resuelto -> cerrado.
-      El estado solo cambia con `POST /problemas/{id}/estado/`, no con `PATCH`.
+      El estado solo cambia con `POST /api/problems/v1/problemas/{id}/estado/`, no con `PATCH`.
     - Fechas en ISO 8601 con zona horaria (UTC).
+    - Autorización normativa: contracts/knowledge/authorization.md (#255), matriz
+      adoptada por Pablo e implementada en PR478, verificada localmente con Accesos
+      real y pendiente de integración/revisión. Requiere
+      rol firmado, scopes existentes, empresa y condiciones del objeto; no acredita
+      despliegue. Validación JWT actual RS256/JWKS de Accesos (PR381/392 integrados).
+    - Las rutas usan el prefijo /api/problems/v1, igual que el resto de servicios (el proxy de Vite y el gateway enrutan por /api/<servicio>).
 servers:
-  - url: http://localhost:8005/api/v1
+  - url: http://localhost:8005
     description: Entorno local
 security:
   - bearerAuth: []
+x-identity-errors-status: propuesta-pendiente-revision
+x-authorization-status: adoptada-contribuciones-verificadas-localmente
+x-authorization-policy: ../knowledge/authorization.md
 tags:
   - name: problemas
     description: Problemas y sus incidentes vinculados
   - name: errores-conocidos
     description: Errores conocidos (causa raíz documentada + workaround)
+  - name: salud
+    description: Rutas existentes; no acredita una ejecución ni migraciones aplicadas.
 paths:
-  /problemas/:
+  /api/problems/v1/problemas/:
     get:
       tags: [problemas]
       operationId: listProblemas
@@ -52,6 +71,8 @@ paths:
               schema: { $ref: '#/components/schemas/ProblemaPaginado' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404':
           description: Página fuera de rango
           content:
@@ -75,7 +96,9 @@ paths:
               schema: { $ref: '#/components/schemas/Problema' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
-  /problemas/{id}/:
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
+  /api/problems/v1/problemas/{id}/:
     parameters:
       - $ref: '#/components/parameters/ProblemaId'
     get:
@@ -89,12 +112,14 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Problema' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
     patch:
       tags: [problemas]
       operationId: updateProblema
       summary: Actualiza parcialmente un problema
-      description: No cambia el estado; para eso usa `POST /problemas/{id}/estado/`.
+      description: No cambia el estado; para eso usa `POST /api/problems/v1/problemas/{id}/estado/`.
       requestBody:
         required: true
         content:
@@ -108,8 +133,10 @@ paths:
               schema: { $ref: '#/components/schemas/Problema' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
-  /problemas/{id}/estado/:
+  /api/problems/v1/problemas/{id}/estado/:
     parameters:
       - $ref: '#/components/parameters/ProblemaId'
     post:
@@ -119,6 +146,9 @@ paths:
       description: |
         Al pasar a `resuelto` el servicio llena `resuelto_en`. Pasar a `causa_identificada` o
         `error_conocido` requiere que el problema tenga `causa_raiz` (en el problema o en esta solicitud).
+        Al reabrir de `resuelto` a `en_analisis`, `resuelto_en` vuelve a null; cerrar conserva la fecha.
+        `cerrado` es terminal. Repetir el estado actual responde 409 sin cambiar fechas ni contenido.
+        Solo se admiten `estado` y `causa_raiz`, ambos cadenas; campos adicionales responden 400.
       requestBody:
         required: true
         content:
@@ -132,6 +162,8 @@ paths:
               schema: { $ref: '#/components/schemas/Problema' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409':
           description: Transición no permitida desde el estado actual (p. ej. reabrir un problema cerrado)
@@ -139,7 +171,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example: { codigo: transicion_invalida, detalle: 'No se puede pasar de cerrado a en_analisis.' }
-  /problemas/{id}/incidentes/:
+  /api/problems/v1/problemas/{id}/incidentes/:
     parameters:
       - $ref: '#/components/parameters/ProblemaId'
     get:
@@ -155,6 +187,8 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/ProblemaIncidente' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
     post:
       tags: [problemas]
@@ -173,21 +207,23 @@ paths:
               schema: { $ref: '#/components/schemas/ProblemaIncidente' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409':
           description: El incidente ya está vinculado a este problema
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-              example: { codigo: incidente_ya_vinculado, detalle: 'INC-1 ya está vinculado a PRB-42.' }
-  /problemas/{id}/incidentes/{incidente_id}/:
+              example: { codigo: incidente_ya_vinculado, detalle: '1045 ya está vinculado a PRB-42.' }
+  /api/problems/v1/problemas/{id}/incidentes/{incidente_id}/:
     parameters:
       - $ref: '#/components/parameters/ProblemaId'
       - name: incidente_id
         in: path
         required: true
         description: ID del incidente en el servicio de Incidencias
-        schema: { type: string, maxLength: 64, example: INC-1 }
+        schema: { type: string, maxLength: 64, example: '42' }
     delete:
       tags: [problemas]
       operationId: unlinkProblemaIncidente
@@ -196,12 +232,20 @@ paths:
         '204':
           description: Incidente desvinculado
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404':
           description: El problema no existe o el incidente no está vinculado a él
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-  /errores-conocidos/:
+        '409':
+          description: El vínculo conserva evidencia de un episodio y no puede eliminarse.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { codigo: vinculo_protegido, detalle: El vínculo conserva evidencia de un episodio y no puede eliminarse. }
+  /api/problems/v1/errores-conocidos/:
     get:
       tags: [errores-conocidos]
       operationId: listErroresConocidos
@@ -226,6 +270,8 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorConocidoPaginado' }
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404':
           description: Página fuera de rango
           content:
@@ -246,13 +292,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorConocido' }
-        '400':
-          description: Datos inválidos o `problema_id` inexistente
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+        '400': { $ref: '#/components/responses/ErrorConocidoInvalido' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
-  /errores-conocidos/{id}/:
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/VerificacionNoDisponible' }
+  /api/problems/v1/errores-conocidos/{id}/:
     parameters:
       - name: id
         in: path
@@ -269,6 +313,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorConocido' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/IdentidadNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
     patch:
       tags: [errores-conocidos]
@@ -285,9 +331,63 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorConocido' }
-        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '400': { $ref: '#/components/responses/ErrorConocidoInvalido' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '503': { $ref: '#/components/responses/VerificacionNoDisponible' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
+  /health/live:
+    get:
+      tags: [salud]
+      operationId: saludProceso
+      summary: Comprobar respuesta del proceso
+      x-implementation-status: existente-en-codigo
+      security: []
+      responses:
+        '200':
+          description: El proceso responde; no comprueba la BD.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+              example: { status: ok }
+  /health/ready:
+    get:
+      tags: [salud]
+      operationId: saludBaseDatos
+      summary: Comprobar conexión a la BD propia
+      x-implementation-status: existente-en-codigo
+      security: []
+      description: SELECT 1; no demuestra migraciones ni API de negocio operativa.
+      responses:
+        '200':
+          description: Conexión a BD disponible.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, database]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  database: { type: string, enum: [up] }
+              example: { status: ok, database: up }
+        '503':
+          description: BD no disponible; respuesta real distinta del error de negocio.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, database]
+                properties:
+                  status: { type: string, enum: [unavailable] }
+                  database: { type: string, enum: [down] }
+              example: { status: unavailable, database: down }
 components:
   securitySchemes:
     bearerAuth:
@@ -326,10 +426,82 @@ components:
             campos: { titulo: Este campo es obligatorio. }
     NoAutenticado:
       description: Falta el token JWT o es inválido / expiró
+      headers:
+        WWW-Authenticate:
+          description: Desafío de autenticación, sin credenciales ni tokens.
+          schema: { type: string, enum: [Bearer] }
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
-          example: { codigo: no_autenticado, detalle: 'Token ausente, inválido o expirado.' }
+          example: { codigo: no_autenticado, detalle: 'Identidad de Accesos no válida.' }
+    SinPermiso:
+      description: |
+        Identidad válida sin autorización para la operación. Las asociaciones de
+        permisos y visibilidad siguen pendientes; no hay bypass de administrador.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: sin_permiso, detalle: 'Operación sin permisos de dominio acordados.' }
+    IdentidadNoDisponible:
+      description: |
+        Verificación de identidad no disponible por ausencia del validador o su
+        configuración, o por fallo de JWKS sin clave vigente utilizable. No revela
+        detalles de red, contexto del stack, claves, cabeceras o tokens.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { codigo: identidad_no_disponible, detalle: 'La verificación de identidad no está disponible.' }
+    ErrorConocidoInvalido:
+      description: |
+        Datos inválidos (en el alta, también `problema_id` inexistente). `articulo_kb_id` da 400 si
+        no es un UUID (p. ej. `KB-128`, llaves, `urn:uuid:` o espacios; no se consulta Knowledge) o
+        si Knowledge responde que el artículo no está publicado, está archivado, no existe o no es
+        accesible, o que no hay permiso para consultarlo.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            formato:
+              value:
+                codigo: datos_invalidos
+                detalle: La solicitud tiene campos inválidos.
+                campos: { articulo_kb_id: Debe ser el UUID de un artículo de KB. }
+            borrador:
+              value:
+                codigo: datos_invalidos
+                detalle: La solicitud tiene campos inválidos.
+                campos: { articulo_kb_id: El artículo de KB no está publicado. }
+            archivado:
+              value:
+                codigo: datos_invalidos
+                detalle: La solicitud tiene campos inválidos.
+                campos: { articulo_kb_id: El artículo de KB está archivado. }
+            no_encontrado:
+              value:
+                codigo: datos_invalidos
+                detalle: La solicitud tiene campos inválidos.
+                campos: { articulo_kb_id: No existe el artículo de KB o no tienes acceso a él. }
+            sin_permiso:
+              value:
+                codigo: datos_invalidos
+                detalle: La solicitud tiene campos inválidos.
+                campos: { articulo_kb_id: No tienes permiso para consultar este artículo de KB. }
+    VerificacionNoDisponible:
+      description: |
+        `identidad_no_disponible`: como en `IdentidadNoDisponible`.
+        `conocimiento_no_disponible`: se envió un `articulo_kb_id` no vacío y Knowledge no pudo
+        confirmarlo (caído, timeout, 5xx, 401, respuesta inesperada o `KB_BASE_URL` sin
+        configurar). No se guarda nada. No revela URL, cabeceras ni tokens.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            identidad:
+              value: { codigo: identidad_no_disponible, detalle: 'La verificación de identidad no está disponible.' }
+            conocimiento:
+              value:
+                codigo: conocimiento_no_disponible
+                detalle: No se pudo verificar el artículo en la Base de Conocimiento. Intenta más tarde.
     NoEncontrado:
       description: Recurso inexistente
       content:
@@ -395,7 +567,11 @@ components:
     ProblemaActualizar:
       type: object
       minProperties: 1
-      description: Todos los campos son opcionales. El estado se cambia con su propio endpoint.
+      additionalProperties: false
+      description: |
+        Todos los campos son opcionales. El estado se cambia con su propio endpoint.
+        Borrar causa_raiz mientras el estado actual sea causa_identificada o error_conocido
+        responde 400; la validación usa el estado confirmado bajo bloqueo.
       properties:
         titulo: { type: string, minLength: 1, maxLength: 200 }
         descripcion: { type: string, minLength: 1 }
@@ -407,6 +583,7 @@ components:
         asignado_a_id: usr-17
     CambioEstado:
       type: object
+      additionalProperties: false
       required: [estado]
       properties:
         estado: { $ref: '#/components/schemas/EstadoProblema' }
@@ -425,7 +602,7 @@ components:
       example:
         id: 7
         problema_id: 42
-        incidente_id: INC-1
+        incidente_id: '42'
         vinculado_en: '2026-11-10T14:06:00Z'
     VincularIncidente:
       type: object
@@ -433,7 +610,7 @@ components:
       properties:
         incidente_id: { type: string, minLength: 1, maxLength: 64, description: ID del incidente en Incidencias }
       example:
-        incidente_id: INC-1
+        incidente_id: '42'
     ErrorConocido:
       type: object
       required: [id, problema_id, titulo, descripcion, causa_raiz, workaround, articulo_kb_id, activo, creado_en, actualizado_en]
@@ -444,7 +621,7 @@ components:
         descripcion: { type: string }
         causa_raiz: { type: string }
         workaround: { type: string, description: Solución temporal mientras no hay solución definitiva }
-        articulo_kb_id: { type: string, maxLength: 64, description: 'ID del artículo en Knowledge (sin FK); cadena vacía si no hay' }
+        articulo_kb_id: { type: string, maxLength: 64, description: 'UUID en minúsculas de un artículo de Knowledge (sin FK) o cadena vacía si no hay. Los guardados antes de 1.1.0 pueden ser texto libre.' }
         activo: { type: boolean }
         creado_en: { type: string, format: date-time, readOnly: true }
         actualizado_en: { type: string, format: date-time, readOnly: true }
@@ -455,7 +632,7 @@ components:
         descripcion: El servidor SMTP rechaza conexiones TLS.
         causa_raiz: El certificado TLS no se renueva automáticamente.
         workaround: Renovar el certificado a mano y reiniciar el servicio de correo.
-        articulo_kb_id: KB-128
+        articulo_kb_id: 10900000-0000-4000-8000-000000000002
         activo: true
         creado_en: '2026-11-12T09:30:00Z'
         actualizado_en: '2026-11-12T09:30:00Z'
@@ -468,7 +645,7 @@ components:
         descripcion: { type: string, minLength: 1 }
         causa_raiz: { type: string, minLength: 1 }
         workaround: { type: string, minLength: 1 }
-        articulo_kb_id: { type: string, maxLength: 64, default: '' }
+        articulo_kb_id: { type: string, maxLength: 36, pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$', default: '', description: 'UUID de un artículo publicado en Knowledge o cadena vacía. Acepta mayúsculas; se guarda en minúsculas.' }
         activo: { type: boolean, default: true }
       example:
         problema_id: 42
@@ -485,10 +662,10 @@ components:
         descripcion: { type: string, minLength: 1 }
         causa_raiz: { type: string, minLength: 1 }
         workaround: { type: string, minLength: 1 }
-        articulo_kb_id: { type: string, maxLength: 64 }
+        articulo_kb_id: { type: string, maxLength: 36, pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$', description: 'UUID de un artículo publicado en Knowledge; cadena vacía quita el vínculo. Acepta mayúsculas; se guarda en minúsculas.' }
         activo: { type: boolean }
       example:
-        articulo_kb_id: KB-128
+        articulo_kb_id: 10900000-0000-4000-8000-000000000002
         activo: false
     Paginado:
       type: object
@@ -543,7 +720,7 @@ components:
             descripcion: El servidor SMTP rechaza conexiones TLS.
             causa_raiz: El certificado TLS no se renueva automáticamente.
             workaround: Renovar el certificado a mano y reiniciar el servicio de correo.
-            articulo_kb_id: KB-128
+            articulo_kb_id: 10900000-0000-4000-8000-000000000002
             activo: true
             creado_en: '2026-11-12T09:30:00Z'
             actualizado_en: '2026-11-12T09:30:00Z'

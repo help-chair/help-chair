@@ -1,0 +1,1317 @@
+openapi: 3.0.3
+info:
+  title: Help Chair - incidents
+  version: 1.0.0
+  description: Gestión de Incidencias (ITIL v4 · Incident Management) de Help Chair.
+    Registra incidentes, calcula su prioridad (impacto × urgencia) y su SLA, los asigna,
+    escala (manual o por SLA vencido) y lleva su ciclo de vida hasta el cierre con
+    encuesta de satisfacción. Todas las rutas exigen el JWT de Accesos (Bearer) con
+    los permisos `tickets:ver`, `tickets:atender` o `tickets:escalar` según la operación.
+paths:
+  /api/incidents/v1/escalations/:
+    get:
+      operationId: escalations_list
+      description: Del más reciente al más antiguo. Es la lista del panel «Escalamientos».
+      summary: Listar escalamientos
+      parameters:
+      - in: query
+        name: incident
+        schema:
+          type: integer
+        description: Filtra por ID del incidente.
+      - name: page
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - in: query
+        name: pending
+        schema:
+          type: boolean
+        description: true = solo los que aún no se llaman; false = solo los ya llamados.
+      tags:
+      - escalations
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEscalationList'
+          description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/incidents/v1/escalations/{id}/:
+    get:
+      operationId: escalations_retrieve
+      description: Escalamientos de incidentes. Se crean con POST /incidents/{id}/escalate/
+        o por SLA.
+      summary: Ver un escalamiento
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este escalamiento.
+        required: true
+      tags:
+      - escalations
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Escalation'
+          description: ''
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/incidents/v1/escalations/{id}/mark-called/:
+    post:
+      operationId: escalations_mark_called_create
+      description: Incidentes ya llamó a alguien de mayor cargo. Responde 400 si ya
+        estaba marcado. Requiere `tickets:escalar`.
+      summary: Marcar un escalamiento como llamado
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este escalamiento.
+        required: true
+      tags:
+      - escalations
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Escalation'
+          description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/incidents/v1/incidents/:
+    get:
+      operationId: incidents_list
+      description: Ordenados por prioridad (P1 primero) y luego del más reciente al
+        más antiguo. Sin el permiso `tickets:atender` solo aparecen los propios.
+      summary: Listar incidentes
+      parameters:
+      - in: query
+        name: affected_service
+        schema:
+          type: string
+        description: Filtra por servicio afectado.
+      - in: query
+        name: assigned_to
+        schema:
+          type: string
+        description: Filtra por ID del agente asignado.
+      - name: page
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - in: query
+        name: priority
+        schema:
+          type: string
+          enum:
+          - P1
+          - P2
+          - P3
+          - P4
+        description: Filtra por prioridad.
+      - in: query
+        name: reported_by
+        schema:
+          type: string
+        description: Filtra por ID de quien reportó.
+      - in: query
+        name: sla_status
+        schema:
+          type: string
+          enum:
+          - vencido
+        description: '`vencido`: solo incidentes abiertos con el SLA vencido.'
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - asignado
+          - cancelado
+          - cerrado
+          - en_espera
+          - en_proceso
+          - nuevo
+          - reabierto
+          - rechazado
+          - resuelto
+        description: Filtra por estado.
+      - in: query
+        name: support_level
+        schema:
+          type: integer
+          enum:
+          - 1
+          - 2
+          - 3
+        description: Filtra por nivel.
+      tags:
+      - incidents
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedIncidentList'
+          description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: incidents_create
+      description: El incidente nace en estado «nuevo», su prioridad se calcula con
+        la matriz impacto × urgencia y su fecha objetivo con el SLA de la prioridad.
+        Si ya existe uno con el mismo `source_event_id` (reintento de Eventos), responde
+        200 con ese.
+      summary: Registrar un incidente
+      tags:
+      - incidents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IncidentCreateRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+          description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/incidents/v1/incidents/{id}/:
+    get:
+      operationId: incidents_retrieve
+      description: Incidentes (ITIL v4 · Incident Management). Requiere el JWT de
+        Accesos.
+      summary: Ver un incidente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este incidente.
+        required: true
+      tags:
+      - incidents
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+          description: ''
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: incidents_partial_update
+      description: Sirve para asignar, cambiar impacto o urgencia (la prioridad y
+        el SLA se recalculan) o cambiar de estado siguiendo las transiciones permitidas.
+        Rechazar, cancelar o reabrir exige `status_reason`. Pasar a `en_espera` pausa
+        el SLA.
+      summary: Actualizar parcialmente un incidente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este incidente.
+        required: true
+      tags:
+      - incidents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedIncidentRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+          description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/incidents/v1/incidents/{id}/escalate/:
+    post:
+      operationId: incidents_escalate_create
+      description: 'Escalamiento manual: sube el incidente al siguiente nivel de soporte
+        (1 → 2 → 3), mueve el grupo a `nivel-N` y registra el escalamiento como pendiente
+        de llamada. Responde 400 si ya está en el nivel 3 o si está resuelto o en
+        un estado final. Requiere `tickets:escalar`.'
+      summary: Escalar un incidente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este incidente.
+        required: true
+      tags:
+      - incidents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EscalateRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Escalation'
+          description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/incidents/v1/incidents/{id}/history/:
+    get:
+      operationId: incidents_history_list
+      description: 'Lista de todos los cambios realizados en el incidente, del más
+        reciente al más antiguo: quién, qué campo, valor anterior y valor nuevo.'
+      summary: Ver historial de cambios de un incidente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este incidente.
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      tags:
+      - incidents
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedIncidentHistoryList'
+          description: ''
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/incidents/v1/incidents/{id}/survey/:
+    post:
+      operationId: incidents_survey_create
+      description: Quien reportó el incidente califica la atención (1–5) cuando ya
+        está resuelto o cerrado. Solo se responde una vez; si estaba resuelto, el
+        incidente se cierra (el reportante confirma que el servicio quedó restablecido).
+      summary: Responder la encuesta de satisfacción
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este incidente.
+        required: true
+      tags:
+      - incidents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SatisfactionSurveyRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SatisfactionSurvey'
+          description: ''
+        '400':
+          description: Datos inválidos o transición no permitida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Falta el JWT de Accesos o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: El rol no tiene el permiso que pide la operación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe o pertenece a otra empresa o a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  schemas:
+    EscalateRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Por qué el nivel actual no puede resolverlo.
+          maxLength: 2000
+        escalated_by:
+          type: string
+          minLength: 1
+          description: ID de quien escala (Accesos). Con JWT se toma del token.
+          maxLength: 64
+      required:
+      - reason
+    Escalation:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        incident:
+          type: integer
+          readOnly: true
+          title: Incidente
+        incident_code:
+          type: string
+          readOnly: true
+        level:
+          allOf:
+          - $ref: '#/components/schemas/SupportLevelEnum'
+          readOnly: true
+          title: Nivel
+          description: |-
+            Nivel al que se escaló (2 o 3).
+
+            * `1` - Nivel 1
+            * `2` - Nivel 2
+            * `3` - Nivel 3
+        reason:
+          type: string
+          readOnly: true
+          title: Motivo
+        escalated_by:
+          type: string
+          readOnly: true
+          title: Escalado por
+          description: ID del usuario que escala (Accesos) o «sistema».
+        automatic:
+          type: boolean
+          readOnly: true
+          title: Automático
+          description: True si lo escaló el monitor de SLA.
+        escalated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Escalado
+        called_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Llamada realizada
+          description: Cuándo se llamó al cargo mayor. Vacío = pendiente.
+      required:
+      - automatic
+      - called_at
+      - escalated_at
+      - escalated_by
+      - id
+      - incident
+      - incident_code
+      - level
+      - reason
+    ImpactEnum:
+      enum:
+      - alto
+      - medio
+      - bajo
+      type: string
+      description: |-
+        * `alto` - Alto
+        * `medio` - Medio
+        * `bajo` - Bajo
+    Incident:
+      type: object
+      description: Lectura y actualización parcial. `changed_by` queda en el historial.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          readOnly: true
+          description: Identificador legible del incidente, p. ej. INC-000042.
+        company_id:
+          type: string
+          readOnly: true
+          title: Empresa
+          description: Empresa dueña del incidente (claim «empresa» del JWT de Accesos).
+        title:
+          type: string
+          title: Título
+          maxLength: 200
+        description:
+          type: string
+          title: Descripción
+        impact:
+          allOf:
+          - $ref: '#/components/schemas/ImpactEnum'
+          title: Impacto
+        urgency:
+          allOf:
+          - $ref: '#/components/schemas/UrgencyEnum'
+          title: Urgencia
+        priority:
+          allOf:
+          - $ref: '#/components/schemas/PriorityEnum'
+          readOnly: true
+          title: Prioridad
+          description: |-
+            Se calcula sola con la matriz impacto × urgencia.
+
+            * `P1` - P1 - Crítica
+            * `P2` - P2 - Alta
+            * `P3` - P3 - Media
+            * `P4` - P4 - Baja
+        status:
+          allOf:
+          - $ref: '#/components/schemas/IncidentStatusEnum'
+          title: Estado
+          description: |-
+            Estado ITIL. Al crear siempre es «nuevo»; después solo puede cambiar siguiendo las transiciones permitidas. Rechazar, cancelar o reabrir exige `status_reason`.
+
+            * `nuevo` - Nuevo
+            * `asignado` - Asignado
+            * `en_proceso` - En proceso
+            * `en_espera` - En espera
+            * `resuelto` - Resuelto
+            * `cerrado` - Cerrado
+            * `rechazado` - Rechazado
+            * `cancelado` - Cancelado
+            * `reabierto` - Reabierto
+        status_reason:
+          type: string
+          title: Motivo del estado
+          description: Motivo del último rechazo, cancelación o reapertura.
+        resolution_notes:
+          type: string
+          title: Notas de resolución
+          description: Qué se hizo para restablecer el servicio.
+        support_level:
+          allOf:
+          - $ref: '#/components/schemas/SupportLevelEnum'
+          readOnly: true
+          title: Nivel de soporte
+          description: |-
+            Empieza en 1. Sube al escalar (manual o por SLA vencido).
+
+            * `1` - Nivel 1
+            * `2` - Nivel 2
+            * `3` - Nivel 3
+        affected_service:
+          type: string
+          title: Servicio afectado
+          description: ID del servicio del catálogo (Eventos).
+          maxLength: 100
+        reported_by:
+          type: string
+          title: Reportado por
+          description: ID del usuario que reporta (Accesos).
+          maxLength: 64
+        reporter_email:
+          title: Correo de contacto
+          description: Correo al que se avisa el registro y la resolución (opcional).
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        assigned_to:
+          type: string
+          title: Asignado a
+          description: ID del agente asignado (Accesos). Vacío = sin asignar.
+          maxLength: 64
+        assignment_group:
+          type: string
+          title: Grupo
+          description: Grupo o departamento resolutor (Accesos).
+          maxLength: 100
+        source_event_id:
+          type: string
+          title: Evento de origen
+          description: ID del evento que originó el incidente (Eventos).
+          maxLength: 64
+        problem_id:
+          type: string
+          title: Problema relacionado
+          description: ID del problema asociado (Problemas).
+          maxLength: 64
+        response_due_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Vence atención
+          description: Fecha límite de la primera respuesta (asignar o sacar de «nuevo»).
+        responded_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Atendido
+        response_status:
+          allOf:
+          - $ref: '#/components/schemas/ResponseStatusEnum'
+          readOnly: true
+          description: |-
+            SLA de atención: pendiente, vencida, cumplida o incumplida.
+
+            * `sin_sla` - Sin SLA
+            * `pendiente` - Pendiente
+            * `vencida` - Vencida
+            * `cumplida` - Cumplida
+            * `incumplida` - Incumplida
+        sla_due_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Vence SLA
+          description: Fecha objetivo de resolución (SLA de Eventos o tabla por prioridad).
+        sla_status:
+          allOf:
+          - $ref: '#/components/schemas/SlaStatusEnum'
+          readOnly: true
+          description: |-
+            Estado del SLA ahora: en tiempo, por vencer, vencido, pausado, cumplido…
+
+            * `sin_sla` - Sin SLA
+            * `en_tiempo` - En tiempo
+            * `por_vencer` - Por vencer
+            * `vencido` - Vencido
+            * `pausado` - Pausado
+            * `cumplido` - Cumplido
+            * `incumplido` - Incumplido
+        sla_source:
+          allOf:
+          - $ref: '#/components/schemas/SlaSourceEnum'
+          readOnly: true
+          title: Origen del SLA
+        sla_paused_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: SLA en pausa desde
+        sla_breached_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: SLA vencido
+        survey:
+          allOf:
+          - $ref: '#/components/schemas/SatisfactionSurvey'
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Creado
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Actualizado
+        resolved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Resuelto
+        closed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Cerrado
+      required:
+      - closed_at
+      - code
+      - company_id
+      - created_at
+      - id
+      - impact
+      - priority
+      - reported_by
+      - resolved_at
+      - responded_at
+      - response_due_at
+      - response_status
+      - sla_breached_at
+      - sla_due_at
+      - sla_paused_at
+      - sla_source
+      - sla_status
+      - support_level
+      - survey
+      - title
+      - updated_at
+      - urgency
+    IncidentCreateRequest:
+      type: object
+      description: Alta de un incidente. Nace en «nuevo» y su prioridad sale de la
+        matriz.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          title: Título
+          maxLength: 200
+        description:
+          type: string
+          title: Descripción
+        impact:
+          allOf:
+          - $ref: '#/components/schemas/ImpactEnum'
+          title: Impacto
+        urgency:
+          allOf:
+          - $ref: '#/components/schemas/UrgencyEnum'
+          title: Urgencia
+        status:
+          allOf:
+          - $ref: '#/components/schemas/IncidentStatusEnum'
+          title: Estado
+          description: |-
+            Estado ITIL. Al crear siempre es «nuevo»; después solo puede cambiar siguiendo las transiciones permitidas. Rechazar, cancelar o reabrir exige `status_reason`.
+
+            * `nuevo` - Nuevo
+            * `asignado` - Asignado
+            * `en_proceso` - En proceso
+            * `en_espera` - En espera
+            * `resuelto` - Resuelto
+            * `cerrado` - Cerrado
+            * `rechazado` - Rechazado
+            * `cancelado` - Cancelado
+            * `reabierto` - Reabierto
+        status_reason:
+          type: string
+          title: Motivo del estado
+          description: Motivo del último rechazo, cancelación o reapertura.
+        resolution_notes:
+          type: string
+          title: Notas de resolución
+          description: Qué se hizo para restablecer el servicio.
+        affected_service:
+          type: string
+          title: Servicio afectado
+          description: ID del servicio del catálogo (Eventos).
+          maxLength: 100
+        reported_by:
+          type: string
+          minLength: 1
+          title: Reportado por
+          description: ID del usuario que reporta (Accesos). Con JWT, si quien registra
+            no atiende tickets, siempre es él mismo.
+          maxLength: 64
+        reporter_email:
+          title: Correo de contacto
+          description: Correo al que se avisa el registro y la resolución (opcional).
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        assigned_to:
+          type: string
+          title: Asignado a
+          description: ID del agente asignado (Accesos). Vacío = sin asignar.
+          maxLength: 64
+        assignment_group:
+          type: string
+          title: Grupo
+          description: Grupo o departamento resolutor (Accesos).
+          maxLength: 100
+        source_event_id:
+          type: string
+          title: Evento de origen
+          description: ID del evento que originó el incidente (Eventos).
+          maxLength: 64
+        problem_id:
+          type: string
+          title: Problema relacionado
+          description: ID del problema asociado (Problemas).
+          maxLength: 64
+      required:
+      - impact
+      - title
+      - urgency
+    IncidentHistory:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        incident:
+          type: integer
+          readOnly: true
+          title: Incidente
+        changed_by:
+          type: string
+          readOnly: true
+          title: Cambiado por
+          description: ID del usuario (Accesos) que realizó el cambio.
+        field_name:
+          type: string
+          readOnly: true
+          title: Campo
+        old_value:
+          type: string
+          readOnly: true
+          nullable: true
+          title: Valor anterior
+        new_value:
+          type: string
+          readOnly: true
+          nullable: true
+          title: Valor nuevo
+        changed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Cambiado en
+      required:
+      - changed_at
+      - changed_by
+      - field_name
+      - id
+      - incident
+      - new_value
+      - old_value
+    IncidentStatusEnum:
+      enum:
+      - nuevo
+      - asignado
+      - en_proceso
+      - en_espera
+      - resuelto
+      - cerrado
+      - rechazado
+      - cancelado
+      - reabierto
+      type: string
+      description: |-
+        * `nuevo` - Nuevo
+        * `asignado` - Asignado
+        * `en_proceso` - En proceso
+        * `en_espera` - En espera
+        * `resuelto` - Resuelto
+        * `cerrado` - Cerrado
+        * `rechazado` - Rechazado
+        * `cancelado` - Cancelado
+        * `reabierto` - Reabierto
+    PaginatedEscalationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Escalation'
+    PaginatedIncidentHistoryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/IncidentHistory'
+    PaginatedIncidentList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Incident'
+    PatchedIncidentRequest:
+      type: object
+      description: Lectura y actualización parcial. `changed_by` queda en el historial.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          title: Título
+          maxLength: 200
+        description:
+          type: string
+          title: Descripción
+        impact:
+          allOf:
+          - $ref: '#/components/schemas/ImpactEnum'
+          title: Impacto
+        urgency:
+          allOf:
+          - $ref: '#/components/schemas/UrgencyEnum'
+          title: Urgencia
+        status:
+          allOf:
+          - $ref: '#/components/schemas/IncidentStatusEnum'
+          title: Estado
+          description: |-
+            Estado ITIL. Al crear siempre es «nuevo»; después solo puede cambiar siguiendo las transiciones permitidas. Rechazar, cancelar o reabrir exige `status_reason`.
+
+            * `nuevo` - Nuevo
+            * `asignado` - Asignado
+            * `en_proceso` - En proceso
+            * `en_espera` - En espera
+            * `resuelto` - Resuelto
+            * `cerrado` - Cerrado
+            * `rechazado` - Rechazado
+            * `cancelado` - Cancelado
+            * `reabierto` - Reabierto
+        status_reason:
+          type: string
+          title: Motivo del estado
+          description: Motivo del último rechazo, cancelación o reapertura.
+        resolution_notes:
+          type: string
+          title: Notas de resolución
+          description: Qué se hizo para restablecer el servicio.
+        affected_service:
+          type: string
+          title: Servicio afectado
+          description: ID del servicio del catálogo (Eventos).
+          maxLength: 100
+        reported_by:
+          type: string
+          minLength: 1
+          title: Reportado por
+          description: ID del usuario que reporta (Accesos).
+          maxLength: 64
+        reporter_email:
+          title: Correo de contacto
+          description: Correo al que se avisa el registro y la resolución (opcional).
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        assigned_to:
+          type: string
+          title: Asignado a
+          description: ID del agente asignado (Accesos). Vacío = sin asignar.
+          maxLength: 64
+        assignment_group:
+          type: string
+          title: Grupo
+          description: Grupo o departamento resolutor (Accesos).
+          maxLength: 100
+        source_event_id:
+          type: string
+          title: Evento de origen
+          description: ID del evento que originó el incidente (Eventos).
+          maxLength: 64
+        problem_id:
+          type: string
+          title: Problema relacionado
+          description: ID del problema asociado (Problemas).
+          maxLength: 64
+        changed_by:
+          type: string
+          writeOnly: true
+          minLength: 1
+          description: ID del usuario (Accesos) que realiza el cambio. Con JWT se
+            toma del token.
+    PriorityEnum:
+      enum:
+      - P1
+      - P2
+      - P3
+      - P4
+      type: string
+      description: |-
+        * `P1` - P1 - Crítica
+        * `P2` - P2 - Alta
+        * `P3` - P3 - Media
+        * `P4` - P4 - Baja
+    ResponseStatusEnum:
+      enum:
+      - sin_sla
+      - pendiente
+      - vencida
+      - cumplida
+      - incumplida
+      type: string
+      description: |-
+        * `sin_sla` - Sin SLA
+        * `pendiente` - Pendiente
+        * `vencida` - Vencida
+        * `cumplida` - Cumplida
+        * `incumplida` - Incumplida
+    SatisfactionSurvey:
+      type: object
+      properties:
+        rating:
+          type: integer
+          maximum: 5
+          minimum: 1
+          description: Calificación de 1 (mal) a 5 (excelente).
+        comment:
+          type: string
+          title: Comentario
+        submitted_by:
+          type: string
+          readOnly: true
+          title: Respondida por
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Respondida
+      required:
+      - created_at
+      - rating
+      - submitted_by
+    SatisfactionSurveyRequest:
+      type: object
+      properties:
+        rating:
+          type: integer
+          maximum: 5
+          minimum: 1
+          description: Calificación de 1 (mal) a 5 (excelente).
+        comment:
+          type: string
+          title: Comentario
+      required:
+      - rating
+    SlaSourceEnum:
+      enum:
+      - local
+      - events
+      type: string
+      description: |-
+        * `local` - Calculado por Incidencias
+        * `events` - Recibido de Eventos
+    SlaStatusEnum:
+      enum:
+      - sin_sla
+      - en_tiempo
+      - por_vencer
+      - vencido
+      - pausado
+      - cumplido
+      - incumplido
+      type: string
+      description: |-
+        * `sin_sla` - Sin SLA
+        * `en_tiempo` - En tiempo
+        * `por_vencer` - Por vencer
+        * `vencido` - Vencido
+        * `pausado` - Pausado
+        * `cumplido` - Cumplido
+        * `incumplido` - Incumplido
+    SupportLevelEnum:
+      enum:
+      - 1
+      - 2
+      - 3
+      type: integer
+      description: |-
+        * `1` - Nivel 1
+        * `2` - Nivel 2
+        * `3` - Nivel 3
+    UrgencyEnum:
+      enum:
+      - alta
+      - media
+      - baja
+      type: string
+      description: |-
+        * `alta` - Alta
+        * `media` - Media
+        * `baja` - Baja
+    Error:
+      type: object
+      description: Error de la API. Misma forma en todos los servicios de Help Chair.
+      required:
+      - codigo
+      - detalle
+      properties:
+        codigo:
+          type: string
+          description: Código estable, p. ej. `datos_invalidos`.
+        detalle:
+          type: string
+          description: Mensaje en español para mostrar.
+        campos:
+          type: object
+          additionalProperties:
+            type: string
+          description: Un mensaje por campo inválido (solo en errores de validación).
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+servers:
+- url: http://localhost:8004
+  description: Local

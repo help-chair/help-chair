@@ -18,7 +18,7 @@ else
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help setup run migrate makemigrations test lint format build seed openapi lock clean
+.PHONY: help setup run migrate makemigrations test lint format build seed openapi contrato llaves lock clean
 
 help: ## Muestra esta ayuda
 	@echo "Servicio $(SERVICE) · modo: $(MODE)"
@@ -55,9 +55,33 @@ build: ## Construye la imagen OCI (Podman o Docker)
 seed: ## Carga el catálogo de roles (idempotente)
 	$(RUN) python manage.py seed
 
-openapi: ## Exporta el contrato a contracts/$(SERVICE)/openapi.yaml
-	@mkdir -p ../../contracts/$(SERVICE)
-	$(RUN) python manage.py spectacular --file ../../contracts/$(SERVICE)/openapi.yaml --validate
+# --- Integración y smoke (#192) ---------------------------------------------
+# `integracion` levanta el servicio de verdad con su PostgreSQL y le corre el
+# smoke encima. Es lo que distingue estas pruebas de `make test`, que usa SQLite
+# y el cliente de Django sin pasar por HTTP ni por gunicorn.
+
+integracion: ## Levanta el compose, corre el smoke contra el servicio real y lo baja
+	@test -f .env || { echo "Falta .env: cp .env.example .env"; exit 1; }
+	$(CONTAINER)-compose --env-file .env up -d --build access
+	@trap '$(CONTAINER)-compose --env-file .env down -v' EXIT; \
+	 ACCESS_URL=http://127.0.0.1:$${ACCESS_API_PORT:-8012} SMOKE_TIMEOUT=90 \
+	   python3 scripts/smoke.py
+
+smoke: ## Corre el smoke contra una URL ya levantada (ACCESS_URL=...)
+	ACCESS_URL=$${ACCESS_URL:-http://127.0.0.1:8002} python3 scripts/smoke.py
+
+llaves: ## Genera una llave RSA para JWT_PRIVATE_KEY y la imprime en una linea
+	@$(RUN) python -c "from config.llaves import generar_llave_privada as g; print(g().replace(chr(10), chr(92)+'n'))"
+
+contrato: ## Arma la pagina navegable del contrato en build/contrato.html
+	$(RUN) python tools/publica_contrato.py
+
+openapi: ## Genera el esquema a build/ y lo compara con el contrato (nunca lo sobreescribe)
+	@mkdir -p build
+	$(RUN) python manage.py spectacular --file build/openapi.generado.yaml --validate
+	@echo
+	$(RUN) python tools/reconcilia_contrato.py \
+		build/openapi.generado.yaml ../../contracts/$(SERVICE)/openapi.yaml
 
 lock: ## (requiere uv) Actualiza uv.lock y regenera requirements*.txt
 	uv lock -q

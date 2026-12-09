@@ -92,6 +92,10 @@ La **invitación de usuarios por correo** (fase 4, ya planeada) reutiliza el mis
 
 ## 9. Degradaciones (plan B)
 
+Procedimiento operativo de instalación manual, parámetros, recuperación y checklist:
+[`runbooks/alta-empresa.md`](runbooks/alta-empresa.md). Se utiliza si el job automático
+no está disponible; no omite verificación de correo ni activación del administrador.
+
 | Si falla | Entonces |
 |---|---|
 | SMTP real no disponible | `PUBLIC_SHOW_ACTIVATION_LINK=true`: el enlace de activación se muestra **una sola vez** en la pantalla de progreso del navegador que hizo el registro. Se pierde la verificación de correo; solo para demostración |

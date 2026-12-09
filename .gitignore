@@ -23,3 +23,12 @@ obj/
 __pycache__/
 *.pyc
 target/
+
+kubeconfig-*.yaml
+
+# Reportes de seguridad locales (#355)
+.security-reports/
+# Reportes del despliegue a producción (#360)
+.release-reports/
+
+platform/deploy/cluster/testing.env

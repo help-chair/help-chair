@@ -4,3 +4,8 @@ coverage
 .env
 *.local
 *.tsbuildinfo
+
+# Playwright (npm run e2e): reportes, capturas, videos y trazas
+playwright-report
+test-results
+blob-report

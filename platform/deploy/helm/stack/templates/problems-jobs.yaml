@@ -1,0 +1,136 @@
+{{- $services := include "stack.services" . | fromYaml }}
+{{- $svc := get $services "problems" }}
+{{- $ctx := dict "root" . "name" "problems" "svc" $svc }}
+{{- $obs := .Values.problemsObservations }}
+{{- if and $svc.enabled (or $obs.enabled $obs.provision.enabled) }}
+{{- if not (and .Values.broker.enabled .Values.broker.tls.enabled) }}{{- fail "Problems observations requiere broker TLS habilitado" }}{{- end }}
+{{- $url := required "problemsObservations.url obligatorio" $obs.url }}
+{{- if not (hasPrefix "tls://" $url) }}{{- fail "problemsObservations.url requiere tls://" }}{{- end }}
+{{- $_ := required "problemsObservations.tlsSecret obligatorio" $obs.tlsSecret }}
+{{- range $mode := list "consumer" "provision" }}
+{{- if or (and (eq $mode "consumer") $obs.enabled) (and (eq $mode "provision") $obs.provision.enabled) }}
+{{- $name := printf "problems-observations-%s" $mode }}
+{{- $secret := $obs.tlsSecret }}
+{{- if eq $mode "provision" }}
+{{- $secret = required "problemsObservations.provision.tlsSecret obligatorio" $obs.provision.tlsSecret }}
+{{- if eq $secret $obs.tlsSecret }}{{- fail "Provision requiere identidad TLS distinta del consumidor" }}{{- end }}
+{{- end }}
+---
+apiVersion: {{ if eq $mode "consumer" }}apps/v1{{ else }}batch/v1{{ end }}
+kind: {{ if eq $mode "consumer" }}Deployment{{ else }}Job{{ end }}
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" (dict "root" $ "name" $name "component" "worker") | nindent 4 }}
+spec:
+  {{- if eq $mode "consumer" }}
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      {{- include "stack.selector" (dict "root" $ "name" $name) | nindent 6 }}
+  {{- else }}
+  backoffLimit: 0
+  {{- end }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include "stack.appConfig" $ctx | sha256sum }}
+      labels:
+        {{- include "stack.labels" (dict "root" $ "name" $name "component" "worker") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- if eq $mode "provision" }}
+      restartPolicy: Never
+      {{- end }}
+      {{- with $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml (mustMergeOverwrite (deepCopy $svc.podSecurityContext) (dict "fsGroup" $svc.podSecurityContext.runAsGroup)) | nindent 8 }}
+      containers:
+        - name: {{ $mode }}
+          image: {{ include "stack.image" $ctx }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          command: [python, manage.py, {{ if eq $mode "consumer" }}consume_observations{{ else }}provision_observations{{ end }}]
+          envFrom:
+            - configMapRef: {name: problems-config}
+          env:
+            {{- include "stack.appEnv" $ctx | nindent 12 }}
+            - {name: OBSERVATIONS_NATS_URL, value: {{ $url | quote }}}
+            - {name: OBSERVATIONS_NATS_SUBJECT, value: {{ required "problemsObservations.subject obligatorio" $obs.subject | quote }}}
+            - {name: OBSERVATIONS_NATS_STREAM, value: {{ required "problemsObservations.stream obligatorio" $obs.stream | quote }}}
+            - {name: OBSERVATIONS_NATS_CONSUMER, value: {{ required "problemsObservations.consumer obligatorio" $obs.consumer | quote }}}
+            - {name: OBSERVATIONS_TLS_CA, value: /etc/broker-tls/ca.crt}
+            - {name: OBSERVATIONS_TLS_CERT, value: /etc/broker-tls/tls.crt}
+            - {name: OBSERVATIONS_TLS_KEY, value: /etc/broker-tls/tls.key}
+            {{- if eq $mode "provision" }}
+            - {name: OBSERVATIONS_MAX_BYTES, value: {{ required "provision.maxBytes obligatorio" $obs.provision.maxBytes | quote }}}
+            - {name: OBSERVATIONS_MAX_AGE_SECONDS, value: {{ required "provision.maxAgeSeconds obligatorio" $obs.provision.maxAgeSeconds | quote }}}
+            - {name: OBSERVATIONS_ACK_WAIT_SECONDS, value: {{ required "provision.ackWaitSeconds obligatorio" $obs.provision.ackWaitSeconds | quote }}}
+            - {name: OBSERVATIONS_MAX_DELIVER, value: {{ required "provision.maxDeliver obligatorio" $obs.provision.maxDeliver | quote }}}
+            {{- end }}
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml $svc.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - {name: broker-tls, mountPath: /etc/broker-tls, readOnly: true}
+      volumes:
+        - name: broker-tls
+          secret:
+            secretName: {{ $secret | quote }}
+            defaultMode: 0440
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if and $svc.enabled .Values.recurrence.enabled }}
+{{- $r := .Values.recurrence }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: problems-recurrence
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" (dict "root" $ "name" "problems-recurrence" "component" "job") | nindent 4 }}
+spec:
+  suspend: {{ $r.suspend }}
+  schedule: {{ required "recurrence.schedule obligatorio" $r.schedule | quote }}
+  timeZone: UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            {{- include "stack.labels" (dict "root" $ "name" "problems-recurrence" "component" "job") | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          {{- with .Values.global.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml $svc.podSecurityContext | nindent 12 }}
+          containers:
+            - name: recurrence
+              image: {{ include "stack.image" $ctx }}
+              imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+              command: [python, manage.py, run_recurrence]
+              envFrom:
+                - configMapRef: {name: problems-config}
+              env:
+                {{- include "stack.appEnv" $ctx | nindent 16 }}
+                - {name: PATTERNS_THRESHOLD, value: {{ required "recurrence.threshold obligatorio" $r.threshold | quote }}}
+                - {name: PATTERNS_WINDOW_DAYS, value: {{ required "recurrence.windowDays obligatorio" $r.windowDays | quote }}}
+                - {name: PATTERNS_POLICY, value: {{ required "recurrence.policy obligatorio" $r.policy | quote }}}
+              resources:
+                {{- toYaml $svc.resources | nindent 16 }}
+              securityContext:
+                {{- toYaml $svc.containerSecurityContext | nindent 16 }}
+{{- end }}

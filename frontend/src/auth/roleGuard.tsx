@@ -21,10 +21,7 @@ import type { RolId } from '@/features/access/types'
  * @param userRole     - The active user's role (may be undefined when logged out).
  * @returns `true` if the user holds one of the allowed roles.
  */
-export function useHasRole(
-  allowedRoles: RolId[],
-  userRole: RolId | undefined,
-): boolean {
+export function useHasRole(allowedRoles: RolId[], userRole: RolId | undefined): boolean {
   return !!userRole && allowedRoles.includes(userRole)
 }
 
@@ -57,9 +54,7 @@ export function withRole<P extends object>(
     const { currentRole, ...rest } = props
     if (!currentRole || !allowedRoles.includes(currentRole)) {
       return (
-        <div className="p-4 text-center text-red-600">
-          No tienes permiso para ver esta sección.
-        </div>
+        <div className="p-4 text-center text-red-600">No tienes permiso para ver esta sección.</div>
       )
     }
     return <Component {...(rest as P)} />

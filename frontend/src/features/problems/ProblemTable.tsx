@@ -3,6 +3,7 @@ import { SearchX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select } from '@/components/ui/form'
+import { ESCRITORIO, useMediaQuery } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
 import { ANALISTAS, ESTADOS, ORIGENES, PRIORIDADES, codigoProblema, formatFecha } from './data'
 import { EstadoBadge, OrigenEtiqueta, PrioridadBadge } from './ProblemBadges'
@@ -40,6 +41,7 @@ export function ProblemTable({
   resaltadoId,
   onVerDetalle,
 }: ProblemTableProps) {
+  const esEscritorio = useMediaQuery(ESCRITORIO)
   const [estado, setEstado] = useState<EstadoProblema | 'todos'>('todos')
   const [prioridad, setPrioridad] = useState<Prioridad | 'todas'>('todas')
   const [origen, setOrigen] = useState<Origen | 'todos'>('todos')
@@ -115,16 +117,16 @@ export function ProblemTable({
           <p className="text-base font-semibold text-slate-800">
             Ningún problema coincide con esos filtros
           </p>
-          <p className="mb-4 text-sm text-slate-500">Prueba con otra combinación o quítalos.</p>
+          <p className="mb-4 text-sm text-slate-600">Prueba con otra combinación o quítalos.</p>
           <Button variant="outline" size="sm" onClick={quitarFiltros}>
             Quitar filtros
           </Button>
         </div>
-      ) : (
+      ) : esEscritorio ? (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[56rem] text-left text-sm">
             <caption className="sr-only">Problemas registrados</caption>
-            <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+            <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
               <tr>
                 {COLUMNAS.map((columna) => (
                   <th key={columna} scope="col" className="whitespace-nowrap px-4 py-3">
@@ -149,13 +151,13 @@ export function ProblemTable({
                       <p className="whitespace-nowrap font-mono text-xs font-bold text-slate-900">
                         {codigo}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-slate-600">
                         <time dateTime={problema.creado_en}>{formatFecha(problema.creado_en)}</time>
                       </p>
                     </td>
                     <td className="min-w-[18rem] px-4 py-3">
                       <p className="font-semibold text-slate-800">{problema.titulo}</p>
-                      <p className="mt-1 text-xs text-slate-500">{problema.descripcion}</p>
+                      <p className="mt-1 text-xs text-slate-600">{problema.descripcion}</p>
                       <p className="mt-2">
                         <OrigenEtiqueta origen={problema.origen} />
                       </p>
@@ -174,7 +176,7 @@ export function ProblemTable({
                           {analista}
                         </span>
                       ) : (
-                        <span className="whitespace-nowrap text-slate-500">Sin asignar</span>
+                        <span className="whitespace-nowrap text-slate-600">Sin asignar</span>
                       )}
                     </td>
                     <td className="px-4 py-3">
@@ -194,6 +196,53 @@ export function ProblemTable({
             </tbody>
           </table>
         </div>
+      ) : (
+        <ul
+          aria-label="Problemas registrados"
+          className="divide-y divide-border border-t border-border"
+        >
+          {visibles.map((problema) => {
+            const codigo = codigoProblema(problema.id)
+            const total = incidentes.filter((vinculo) => vinculo.problema_id === problema.id).length
+            const analista = ANALISTAS[problema.asignado_a_id]
+            return (
+              <li
+                key={problema.id}
+                className={cn('space-y-2.5 p-4', problema.id === resaltadoId && 'bg-primary/5')}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-xs font-bold text-slate-900">{codigo}</span>
+                    <PrioridadBadge prioridad={problema.prioridad} />
+                    <EstadoBadge estado={problema.estado} />
+                  </div>
+                  <span className="text-xs text-slate-600">
+                    <time dateTime={problema.creado_en}>{formatFecha(problema.creado_en)}</time>
+                  </span>
+                </div>
+                <div>
+                  <p className="font-semibold text-slate-900">{problema.titulo}</p>
+                  <p className="mt-1 text-xs text-slate-600">{problema.descripcion}</p>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                    <OrigenEtiqueta origen={problema.origen} />
+                    <span>· {total} incidencias</span>
+                    <span>· {analista ?? 'Sin asignar'}</span>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Ver análisis de ${codigo}`}
+                    onClick={() => onVerDetalle(problema.id)}
+                  >
+                    Ver análisis
+                  </Button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
       )}
     </Card>
   )

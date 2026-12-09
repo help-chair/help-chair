@@ -1,9 +1,30 @@
-import { useEffect, useReducer, useState } from 'react'
-import { createSampleData, nextTicketId } from './data'
-import type { Escalation, NewTicketInput, Ticket } from './types'
+import { useCallback, useEffect, useReducer, useState } from 'react'
+import { mensajeDeError } from '@/api/client'
+import {
+  cargarIncidentes,
+  cerrarIncidente,
+  escalarIncidente,
+  NIVEL_PROBLEMA,
+  registrarComoProblema,
+  registrarIncidente,
+  registrarLlamada,
+} from './api'
+import type { Escalation, EscalationLevel, NewTicketInput, Ticket } from './types'
 
-// Estado del módulo, en memoria (se pierde al recargar). Para conectarlo a services/incidents,
-// cambia el cuerpo de estas acciones por llamadas a la API en src/api/; los componentes no cambian.
+// Estado del módulo: todo sale de services/incidents. Crear, escalar y cerrar esperan la respuesta
+// del servicio, igual que «marcar llamada» (`/escalations/{id}/mark-called/` desde la v1).
+
+/** Resultado de escalar: nivel nuevo y, en el último nivel, el problema registrado. */
+export interface Escalado {
+  nivel: EscalationLevel
+  problema?: string
+  errorProblema?: string
+}
+
+export type EstadoCarga = 'cargando' | 'lista' | 'error'
+
+/** La acción salió bien o devuelve el mensaje de error para mostrarlo. */
+export type Resultado<T> = { ok: true; valor: T } | { ok: false; detalle: string }
 
 interface TicketsState {
   tickets: Ticket[]
@@ -11,40 +32,29 @@ interface TicketsState {
 }
 
 type Action =
-  | { type: 'escalate'; ticketId: string; at: string }
-  | { type: 'close'; ticketId: string; at: string }
+  | { type: 'load'; tickets: Ticket[]; escalations: Escalation[] }
+  | { type: 'replace'; ticket: Ticket; escalation?: Escalation }
+  | { type: 'close'; ticket: Ticket }
   | { type: 'create'; ticket: Ticket }
   | { type: 'markCalled'; escalationId: string; at: string }
 
 function ticketsReducer(state: TicketsState, action: Action): TicketsState {
   switch (action.type) {
-    case 'escalate': {
-      const ticket = state.tickets.find((item) => item.id === action.ticketId)
-      if (!ticket || ticket.status !== 'abierto' || ticket.level === 3) return state
-      const level = ticket.level === 1 ? 2 : 3
-      const escalation: Escalation = {
-        id: `ESC-${ticket.id}-${level}`,
-        ticketId: ticket.id,
-        level,
-        escalatedAt: action.at,
-      }
+    case 'load':
+      return { tickets: action.tickets, escalations: action.escalations }
+    case 'replace':
       return {
-        tickets: state.tickets.map((item): Ticket =>
-          item.id === ticket.id ? { ...item, level } : item,
-        ),
-        escalations: [escalation, ...state.escalations],
+        tickets: state.tickets.map((item) => (item.id === action.ticket.id ? action.ticket : item)),
+        escalations: action.escalation
+          ? [action.escalation, ...state.escalations]
+          : state.escalations,
       }
-    }
     case 'close':
       return {
-        tickets: state.tickets.map((item): Ticket =>
-          item.id === action.ticketId && item.status === 'abierto'
-            ? { ...item, status: 'cerrado', closedAt: action.at }
-            : item,
-        ),
+        tickets: state.tickets.map((item) => (item.id === action.ticket.id ? action.ticket : item)),
         // Al cerrar el caso se retiran sus avisos de llamada que seguían pendientes.
         escalations: state.escalations.filter(
-          (escalation) => escalation.ticketId !== action.ticketId || escalation.calledAt,
+          (escalation) => escalation.ticketId !== action.ticket.id || escalation.calledAt,
         ),
       }
     case 'create':
@@ -61,45 +71,132 @@ function ticketsReducer(state: TicketsState, action: Action): TicketsState {
   }
 }
 
-/** Tickets y escalamientos de Incidentes con sus acciones: escalar, cerrar, crear y marcar llamada. */
-export function useTickets() {
-  const [state, dispatch] = useReducer(ticketsReducer, undefined, () => createSampleData())
+/** Incidentes y avisos de escalamiento con sus acciones: escalar, cerrar, crear y marcar llamada. */
+export function useTickets(cargar = cargarIncidentes) {
+  const [state, dispatch] = useReducer(ticketsReducer, undefined, () => ({
+    tickets: [],
+    escalations: [],
+  }))
+  const [carga, setCarga] = useState<EstadoCarga>('cargando')
+  const [errorCarga, setErrorCarga] = useState('')
 
-  /** Sube el caso un nivel y devuelve el nivel nuevo, o `null` si ya no se puede escalar. */
-  function escalate(ticketId: string) {
+  const recargar = useCallback(() => {
+    setCarga('cargando')
+    cargar().then(
+      (datos) => {
+        dispatch({ type: 'load', ...datos })
+        setCarga('lista')
+      },
+      (error: unknown) => {
+        setErrorCarga(mensajeDeError(error, 'Verifica tu conexión con el servicio de Incidencias.'))
+        setCarga('error')
+      },
+    )
+  }, [cargar])
+
+  /** Vuelve a leer la lista sin mostrar la carga (tras un fallo a medias, p. ej.). */
+  const sincronizar = useCallback(() => {
+    cargar().then(
+      (datos) => dispatch({ type: 'load', ...datos }),
+      () => undefined,
+    )
+  }, [cargar])
+
+  useEffect(() => {
+    recargar()
+  }, [recargar])
+
+  /**
+   * Sube el caso un nivel en el servicio. Al llegar a Nivel 3 lo registra además como problema
+   * en el servicio de Problemas; si eso falla, el escalamiento ya quedó hecho y se avisa aparte.
+   */
+  async function escalate(ticketId: string): Promise<Resultado<Escalado>> {
     const ticket = state.tickets.find((item) => item.id === ticketId)
-    if (!ticket || ticket.status !== 'abierto' || ticket.level === 3) return null
-    dispatch({ type: 'escalate', ticketId, at: new Date().toISOString() })
-    return ticket.level === 1 ? 2 : 3
+    if (!ticket || ticket.status !== 'abierto' || ticket.level === 3) {
+      return { ok: false, detalle: `${ticketId} ya no se puede escalar.` }
+    }
+    try {
+      const { ticket: actualizado, escalation: registrado } = await escalarIncidente(ticket)
+      const escalation: Escalation = registrado ?? {
+        id: `ESC-${actualizado.id}-${actualizado.level}`,
+        ticketId: actualizado.id,
+        level: actualizado.level as Escalation['level'],
+        escalatedAt: new Date().toISOString(),
+      }
+      dispatch({ type: 'replace', ticket: actualizado, escalation })
+      if (actualizado.level < NIVEL_PROBLEMA || actualizado.problemId) {
+        return { ok: true, valor: { nivel: actualizado.level, problema: actualizado.problemId } }
+      }
+      try {
+        const conProblema = await registrarComoProblema(actualizado)
+        dispatch({ type: 'replace', ticket: conProblema })
+        return { ok: true, valor: { nivel: conProblema.level, problema: conProblema.problemId } }
+      } catch (error) {
+        return {
+          ok: true,
+          valor: {
+            nivel: actualizado.level,
+            errorProblema: mensajeDeError(error, 'Problemas no respondió.'),
+          },
+        }
+      }
+    } catch (error) {
+      return { ok: false, detalle: mensajeDeError(error, `No se pudo escalar ${ticketId}.`) }
+    }
   }
 
-  /** Cierra el caso y devuelve cuántos avisos de llamada pendientes se retiraron. */
-  function close(ticketId: string) {
-    const pending = state.escalations.filter(
+  /** Cierra el caso en el servicio y devuelve cuántos avisos de llamada pendientes se retiraron. */
+  async function close(ticketId: string, agenteId?: string): Promise<Resultado<number>> {
+    const ticket = state.tickets.find((item) => item.id === ticketId)
+    if (!ticket || ticket.status !== 'abierto') {
+      return { ok: false, detalle: `${ticketId} ya está cerrado.` }
+    }
+    const pendientes = state.escalations.filter(
       (escalation) => escalation.ticketId === ticketId && !escalation.calledAt,
     ).length
-    dispatch({ type: 'close', ticketId, at: new Date().toISOString() })
-    return pending
-  }
-
-  /** Registra un caso nuevo en el Nivel 1 y devuelve su ID. */
-  function create(input: NewTicketInput) {
-    const ticket: Ticket = {
-      ...input,
-      id: nextTicketId(state.tickets),
-      createdAt: new Date().toISOString(),
-      status: 'abierto',
-      level: 1,
+    try {
+      dispatch({ type: 'close', ticket: await cerrarIncidente(ticket, agenteId) })
+      return { ok: true, valor: pendientes }
+    } catch (error) {
+      // El cierre son varios pasos: si uno falla, se relee el estado real del servicio.
+      sincronizar()
+      return { ok: false, detalle: mensajeDeError(error, `No se pudo cerrar ${ticketId}.`) }
     }
-    dispatch({ type: 'create', ticket })
-    return ticket.id
   }
 
-  function markCalled(escalationId: string) {
-    dispatch({ type: 'markCalled', escalationId, at: new Date().toISOString() })
+  /** Registra el caso en el servicio y devuelve su código (p. ej. INC-000042). */
+  async function create(input: NewTicketInput): Promise<Resultado<string>> {
+    try {
+      const ticket = await registrarIncidente(input)
+      dispatch({ type: 'create', ticket })
+      return { ok: true, valor: ticket.id }
+    } catch (error) {
+      return { ok: false, detalle: mensajeDeError(error, 'No se pudo registrar el incidente.') }
+    }
   }
 
-  return { ...state, escalate, close, create, markCalled }
+  /** Registra en el servicio que ya se llamó al cargo mayor. */
+  async function markCalled(escalation: Escalation): Promise<Resultado<null>> {
+    try {
+      const llamado = await registrarLlamada(escalation)
+      dispatch({
+        type: 'markCalled',
+        escalationId: escalation.id,
+        at: llamado.calledAt ?? new Date().toISOString(),
+      })
+      return { ok: true, valor: null }
+    } catch (error) {
+      return {
+        ok: false,
+        detalle: mensajeDeError(
+          error,
+          `No se pudo registrar la llamada de ${escalation.ticketId}.`,
+        ),
+      }
+    }
+  }
+
+  return { ...state, carga, errorCarga, recargar, escalate, close, create, markCalled }
 }
 
 /** Hora actual que se renueva cada minuto («hace 12 min», «nuevo en la última hora»). */

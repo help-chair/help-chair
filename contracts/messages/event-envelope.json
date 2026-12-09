@@ -16,7 +16,7 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
       "description": "Tipo del mensaje, en minúsculas y separado por puntos: event.routed, event.state_changed...",
-      "examples": ["event.routed", "event.state_changed"]
+      "examples": ["event.routed", "event.state_changed", "event.threshold_reached"]
     },
     "version": {
       "type": "integer",
@@ -66,6 +66,15 @@
           "payload": { "$ref": "#/$defs/EventStateChangedPayload" }
         }
       }
+    },
+    {
+      "if": { "properties": { "type": { "const": "event.threshold_reached" } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "origin": { "const": "events" },
+          "payload": { "$ref": "#/$defs/EventThresholdReachedPayload" }
+        }
+      }
     }
   ],
   "$defs": {
@@ -83,7 +92,7 @@
     },
     "EventRoutedPayload": {
       "title": "event.routed (v1)",
-      "description": "Eventos publica el destino decidido por el motor de reglas. Solo se publica cuando el destino es otro servicio (ACCESS, REQUESTS, INCIDENTS o PROBLEMS); LOG_ONLY, EVENTS y SOLUTION_AUTHOR se resuelven dentro de Eventos. Consumidores: Peticiones, Incidencias, Problemas y Accesos (cada uno filtra por `destination`).",
+      "description": "Eventos publica el destino decidido por el motor de reglas. Hoy solo se publica para ACCESS (regla 4). REQUESTS, INCIDENTS y PROBLEMS se entregan por HTTP. LOG_ONLY, EVENTS y SOLUTION_AUTHOR se resuelven dentro de Eventos. Consumidores: Peticiones, Incidencias, Problemas y Accesos (cada uno filtra por `destination`).",
       "type": "object",
       "required": [
         "event_id", "destination", "rule_code", "event_type", "category", "state", "title", "message",
@@ -109,6 +118,12 @@
         "first_seen_at": { "type": "string", "format": "date-time" },
         "last_seen_at": { "type": "string", "format": "date-time" },
         "reporter_ref": { "type": ["string", "null"], "description": "Usuario a notificar (referencia a Accesos)." },
+        "sla_policy_id": { "type": ["integer", "null"], "description": "ID de la política SLA aplicada en Eventos (si existe)." },
+        "response_minutes": { "type": ["integer", "null"], "minimum": 1, "description": "Minutos objetivo de atención/respuesta según la política SLA." },
+        "resolution_minutes": { "type": ["integer", "null"], "minimum": 1, "description": "Minutos objetivo de resolución según la política SLA." },
+        "uses_business_hours": { "type": ["boolean", "null"], "description": "Indica si la política SLA usa horario laboral configurado por la empresa." },
+        "response_due_at": { "type": ["string", "null"], "format": "date-time", "description": "Fecha/hora límite calculada para la primera atención." },
+        "resolution_due_at": { "type": ["string", "null"], "format": "date-time", "description": "Fecha/hora límite calculada para la resolución." },
         "payload": { "type": "object", "description": "Datos crudos del evento tal como llegaron." }
       }
     },
@@ -127,6 +142,26 @@
         "changed_at": { "type": "string", "format": "date-time" },
         "actor_type": { "type": "string", "enum": ["USER", "SYSTEM", "RULE"] },
         "actor_ref": { "type": ["string", "null"] }
+      }
+    },
+    "EventThresholdReachedPayload": {
+      "title": "event.threshold_reached (v1)",
+      "description": "Eventos publica el cruce del umbral de recurrencia de la regla 3. Los consumidores deduplican por el id del sobre.",
+      "type": "object",
+      "required": [
+        "event_id", "occurrence_count", "threshold_count", "window_days", "policy"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string", "format": "uuid", "description": "event.id; referencia estable entre servicios." },
+        "occurrence_count": { "type": "integer", "minimum": 1, "description": "Ocurrencias en la ventana al cruzar el umbral." },
+        "threshold_count": { "type": "integer", "minimum": 1, "description": "Umbral de la política aplicada." },
+        "window_days": { "type": "integer", "minimum": 1, "description": "Ventana de recurrencia en días." },
+        "policy": {
+          "type": "string",
+          "pattern": "^(default|policy:[1-9][0-9]*)$",
+          "description": "Origen de la política aplicada: `policy:<id>` o `default`."
+        }
       }
     }
   },
@@ -158,7 +193,29 @@
         "first_seen_at": "2026-11-20T10:00:00Z",
         "last_seen_at": "2026-11-20T10:00:00Z",
         "reporter_ref": null,
+        "sla_policy_id": null,
+        "response_minutes": null,
+        "resolution_minutes": null,
+        "uses_business_hours": null,
+        "response_due_at": null,
+        "resolution_due_at": null,
         "payload": { "host": "pagos-01", "latency_ms": 5000 }
+      }
+    },
+    {
+      "id": "b02c7442-36c0-4b8f-986c-53cde8065fa0",
+      "type": "event.threshold_reached",
+      "version": 1,
+      "origin": "events",
+      "timestamp": "2026-11-20T10:00:01Z",
+      "occurred_at": "2026-11-20T10:00:00Z",
+      "correlation_id": null,
+      "payload": {
+        "event_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "occurrence_count": 3,
+        "threshold_count": 3,
+        "window_days": 7,
+        "policy": "default"
       }
     }
   ]

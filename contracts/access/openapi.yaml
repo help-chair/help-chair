@@ -1,9 +1,10 @@
 openapi: 3.0.3
 info:
   title: Help Chair - Accesos (autenticación, usuarios y roles)
-  version: 0.1.0
+  version: 1.0.0
   description: |
-    Contrato v0 (borrador, Fase 1-2). Dueño: Equipo 2 (Accesos).
+    Contrato v1. Interfaz congelada al cierre de la Fase 2 (22-nov-2026); el estado de
+    implementación de más abajo está al 27-nov-2026. Dueño: Equipo 2 (Accesos).
     Consumidores: Equipo 6 (Frontend, Service Desk), Equipo 7 (Plataforma, aprovisionador)
     y el resto de servicios del stack, que validan el JWT con la clave pública.
 
@@ -16,30 +17,47 @@ info:
     - El estado del onboarding (`onboarding_completed`) vive en el perfil del administrador (D-25).
 
     **Token de sesión (JWT).** Claims: `sub` (id de usuario), `empresa` (subdominio), `rol`,
-    `permisos`, `iat`, `exp`, `iss`. En la v0 se firma con HS256, con la clave del stack. La firma
-    asimétrica RS256 y la clave pública de `/api/access/v1/.well-known/jwks.json`, con la que los
-    demás servicios validarán el token sin llamar a Accesos, llegan en la Fase 3.
+    `permisos`, `iat`, `exp`, `iss`. SimpleJWT añade además `token_type` (`access` o
+    `refresh`) y `jti`; no son parte del acuerdo, pero viajan en el token.
+
+    **Se firma con RS256 desde la Fase 3** (D-29 en `docs/DECISIONS.md`, ya resuelta).
+    La clave pública se publica como JWK en `/api/access/v1/.well-known/jwks.json`,
+    con un `kid` que es la huella RFC 7638 de la propia clave, y los tokens lo llevan
+    en la cabecera. Los demás servicios validan el token con esa ruta, sin llamar a
+    Accesos y sin recibir ninguna clave por configuración.
+
+    **Accesos ya no firma con HS256.** Un servicio que caiga a HS256 porque le falta
+    una clave estaría validando con una llave que no es la de Accesos, y aceptaría
+    tokens que este servicio nunca emitió. La guía para integrarse, con el ejemplo de
+    SimpleJWT y los errores comunes, está en `services/access/docs/validar-el-token.md`.
 
     **Eventos de seguridad.** Cada intento de autenticación publica un evento hacia Eventos por el
     broker (`login_exitoso`, `login_fallido`, `cuenta_bloqueada`, `usuario_invitado`, `rol_cambiado`),
     con el sobre común de `contracts/messages/`. No forman parte de esta API REST.
 
-    **Estado de implementación (v0, cierre de la Fase 1).** Hoy solo responden las dos primeras rutas.
-    Las demás están descritas para que Frontend y Plataforma programen contra ellas, y se implementan
-    en la fase que indica `docs/ROADMAP.md`. Pedir una ruta pendiente devuelve 404.
+    **Estado de implementación (27-nov-2026).** Las dieciséis operaciones de este
+    contrato responden, `/.well-known/jwks.json` incluida.
+    `services/access/tools/reconcilia_contrato.py` compara el esquema que genera el
+    código contra este archivo y falla si se separan, así que la lista de operaciones y
+    los códigos de respuesta de aquí abajo están al día por construcción.
 
-    | Ruta | Estado |
-    |---|---|
-    | `POST /login` · `POST /refresh` | implementadas |
-    | `POST /logout` | Fase 2 (necesita lista de tokens revocados) |
-    | `GET`/`POST /usuarios`, `/usuarios/{id}`, `/usuarios/{id}/desbloquear` | Fase 2 |
-    | `GET /roles` · `GET`/`POST /departamentos` | Fase 2 |
-    | `POST /activate` · `POST /internal/v1/bootstrap-admin` | Fase 3 |
-    | `GET /me` · `PATCH /me/onboarding` | Fase 3 |
-    | `GET /.well-known/jwks.json` | Fase 3 (llega con la firma RS256) |
+    El bloqueo por intentos fallidos **sí está**: pasados los intentos que fija
+    `INTENTOS_ANTES_DE_BLOQUEAR`, el login responde 423 y la cuenta queda bloqueada
+    hasta que un administrador la libera con `POST /usuarios/{id}/desbloquear`. No es
+    bloqueo por tiempo: no se desbloquea sola.
 
-    Los límites de uso (429) y el bloqueo automático por intentos fallidos también entran en la Fase 2:
-    el modelo ya guarda el contador, pero el login todavía no lo consulta.
+    De los eventos de seguridad se emiten `access.login.exitoso`, `access.login.fallido` y
+    `access.cuenta.bloqueada`, por el patrón *outbox*: se escriben en la base junto con
+    el cambio que los provoca y un publicador aparte (`manage.py publicar_eventos`,
+    #172) los manda al broker. El subject es el tipo del evento tal cual, así que un
+    consumidor se suscribe a `access.>`, y el `id` del sobre viaja también en la
+    cabecera `Nats-Msg-Id` para deduplicar. `usuario_invitado` y `rol_cambiado` siguen
+    pendientes.
+
+    **Lo que falta.** La invitación crea la cuenta en estado `invitado` pero todavía
+    **no envía el correo**; mientras tanto el enlace de activación se entrega por
+    `/internal/v1/bootstrap-admin` o a mano. Los límites de uso (429) están declarados
+    en este contrato pero el servicio todavía no los aplica.
 servers:
   - url: https://{subdominio}.help-chair.com
     description: Stack de una empresa
@@ -68,6 +86,15 @@ paths:
       description: |
         Tras `MAX_INTENTOS` fallos consecutivos (3 por omisión) la cuenta se bloquea y responde 423
         hasta que un administrador la desbloquea. Cada intento publica un evento de seguridad.
+
+        Si `GATEWAY_URL` está configurado, la empresa se resuelve por el dominio del correo
+        contra el directorio del gateway. Sin esa variable se usa `EMPRESA_DOMINIOS` y, si
+        tampoco está, el `EMPRESA_ID` del stack. De ahí salen los 403 `dominio_no_registrado`
+        y `empresa_no_corresponde`, y el 503 `gateway_no_disponible`.
+
+        La respuesta también deja la cookie httpOnly `hc_refresh` con el token de refresco y
+        la cookie legible `hc_csrf`. El campo `refresco` del cuerpo se sigue entregando: las
+        dos formas conviven en la v1.
       security: []
       requestBody:
         required: true
@@ -80,13 +107,26 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Sesion' }
+        '400':
+          description: Falta el correo o la contraseña, o vienen mal formados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '401':
           description: Correo o contraseña incorrectos (misma respuesta en ambos casos)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '403':
-          description: La cuenta existe pero aún no se activa (invitación pendiente)
+          description: >-
+            La cuenta existe pero aún no se activa (`cuenta_no_activada`), el dominio del correo
+            no pertenece a ninguna empresa registrada (`dominio_no_registrado`), o el correo es
+            de otra empresa y no de este stack (`empresa_no_corresponde`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: El cuerpo no viene en application/json
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -96,29 +136,73 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '429': { $ref: '#/components/responses/DemasiadasSolicitudes' }
+        '503':
+          description: >-
+            No se pudo consultar el directorio de empresas del gateway (`gateway_no_disponible`).
+            Es un fallo temporal de una dependencia, no de las credenciales: reintentar.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/access/v1/refresh:
     post:
       tags: [autenticacion]
       operationId: refreshToken
       summary: Renueva el token de acceso
+      description: |
+        El token de refresco se acepta de dos formas, y el cliente elige:
+
+        1. En el cuerpo, en el campo `refresco`. Es lo que había en la v0 y **sigue
+           soportado**: un cliente que no cambie nada sigue funcionando.
+        2. En la cookie httpOnly `hc_refresh`, que el servicio deja al iniciar sesión.
+           Por eso el campo del cuerpo ya no es obligatorio.
+
+        Cuando el token llega por cookie se exige defensa CSRF de doble envío: la cookie
+        legible `hc_csrf` y la cabecera `X-CSRF-Token` tienen que coincidir. Si falta
+        alguna o no coinciden, responde 401 `csrf_invalido`. Cuando el token llega en el
+        cuerpo no se exige, porque un sitio de terceros no puede leerlo.
+
+        La empresa del token renovado se toma de la configuración del stack y **no** se
+        vuelve a resolver por dominio: el refresco es ruta caliente y el dominio ya se
+        validó al iniciar sesión.
       security: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: false
+          description: Obligatoria solo cuando el refresco viaja en la cookie `hc_refresh`.
+          schema: { type: string }
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              required: [refresco]
               properties:
-                refresco: { type: string, description: Token de refresco entregado al iniciar sesión }
+                refresco:
+                  type: string
+                  description: >-
+                    Token de refresco entregado al iniciar sesión. Si se omite, se toma de la
+                    cookie httpOnly `hc_refresh`.
       responses:
         '200':
           description: Sesión renovada
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Sesion' }
+        '400':
+          description: No vino el token ni en el cuerpo ni en la cookie `hc_refresh`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '401':
-          description: Token de refresco inválido, revocado o expirado
+          description: >-
+            Token de refresco inválido, revocado o expirado (`token_invalido`), o el token vino
+            por cookie sin una cabecera `X-CSRF-Token` que coincida (`csrf_invalido`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: El cuerpo no viene en application/json
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -127,19 +211,36 @@ paths:
       tags: [autenticacion]
       operationId: logout
       summary: Cierra la sesión y revoca el token de refresco
+      description: >-
+        Acepta el token igual que `refresh`: en el cuerpo o en la cookie httpOnly
+        `hc_refresh`, con la misma exigencia de CSRF cuando viaja por cookie. Además de
+        revocar el token, borra las cookies `hc_refresh` y `hc_csrf`.
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: false
+          description: Obligatoria solo cuando el refresco viaja en la cookie `hc_refresh`.
+          schema: { type: string }
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              required: [refresco]
               properties:
-                refresco: { type: string }
+                refresco:
+                  type: string
+                  description: Si se omite, se toma de la cookie httpOnly `hc_refresh`.
       responses:
         '204':
           description: Sesión cerrada (respuesta idéntica si el token ya no era válido)
-        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '401':
+          description: >-
+            Sin token válido (`no_autenticado`), o el token vino por cookie sin una cabecera
+            `X-CSRF-Token` que coincida (`csrf_invalido`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/access/v1/activate:
     post:
       tags: [cuenta]
@@ -304,6 +405,51 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
+    delete:
+      tags: [usuarios]
+      operationId: deleteUser
+      summary: Elimina una cuenta con invitación pendiente o suspendida
+      description: |
+        Solo se eliminan cuentas en estado `invitado` o `suspendido`. No se puede eliminar la
+        propia cuenta ni la cuenta de servicio. Para quitar el acceso a una cuenta activa se
+        suspende primero. Requiere `usuarios:administrar`.
+      responses:
+        '204': { description: Cuenta eliminada }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/PermisoDenegado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: La cuenta no se puede eliminar (activa/bloqueada, propia o de servicio)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/access/v1/usuarios/{id}/reenviar-invitacion:
+    post:
+      tags: [usuarios]
+      operationId: resendInvitation
+      summary: Reenvía la invitación a una cuenta que aún no se activa
+      description: |
+        Emite un enlace nuevo (el anterior deja de servir) y lo envía por correo. Si el correo no
+        sale, la respuesta incluye `enlace_activacion`. Requiere `usuarios:administrar`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Invitación reenviada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/PermisoDenegado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: La cuenta ya no está en estado `invitado`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/access/v1/usuarios/{id}/desbloquear:
     post:
       tags: [usuarios]
@@ -531,6 +677,7 @@ components:
         - tickets:ver
         - tickets:atender
         - tickets:escalar
+        - tickets:resolver
         - empresa:configurar
         - usuarios:administrar
     Rol:
@@ -561,6 +708,16 @@ components:
         estado: { $ref: '#/components/schemas/EstadoUsuario' }
         ultimo_acceso: { type: string, format: date-time, nullable: true }
         creado_en: { type: string, format: date-time }
+        enlace_activacion:
+          type: string
+          format: uri
+          description: |
+            Solo en la respuesta de `inviteUser` y `resendInvitation`, una sola vez: cuando el correo
+            no pudo enviarse (sin SMTP o SMTP caído) o la empresa lo pide con
+            `INVITACION_DEVOLVER_ENLACE`. Es de un solo uso.
+        correo_enviado:
+          type: boolean
+          description: Solo en `inviteUser` y `resendInvitation`. `true` si el correo salió hacia el SMTP.
     UsuarioActual:
       allOf:
         - $ref: '#/components/schemas/Usuario'
@@ -633,7 +790,9 @@ components:
           description: |
             Valores previstos: `credenciales_invalidas`, `cuenta_bloqueada`, `cuenta_no_activada`,
             `token_invalido`, `no_autenticado`, `permiso_denegado`, `correo_duplicado`,
-            `administrador_existente`, `ultimo_administrador`, `departamento_duplicado`.
+            `administrador_existente`, `ultimo_administrador`, `departamento_duplicado`,
+            `dominio_no_registrado`, `empresa_no_corresponde`, `gateway_no_disponible`,
+            `csrf_invalido`.
           example: credenciales_invalidas
         detalle: { type: string, description: Mensaje para mostrar al usuario }
         campos:

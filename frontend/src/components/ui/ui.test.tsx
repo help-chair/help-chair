@@ -25,7 +25,7 @@ describe('Button', () => {
 
     const button = screen.getByRole('button', { name: 'Eliminar' })
     expect(button).toBeDisabled()
-    expect(button.className).toContain('bg-itil-exception')
+    expect(button.className).toContain('bg-red-700')
   })
 })
 
@@ -88,6 +88,19 @@ describe('Field y controles', () => {
       </Select>,
     )
     expect(screen.getByRole('combobox', { name: 'Departamento' })).toBeInTheDocument()
+  })
+
+  it('el ancho del Select va al contenedor para que la flecha quede dentro de la caja', () => {
+    render(
+      <Select aria-label="Rol" className="h-9 w-44 sm:w-40">
+        <option value="a">Agente</option>
+      </Select>,
+    )
+
+    const select = screen.getByRole('combobox', { name: 'Rol' })
+    expect(select.parentElement).toHaveClass('relative', 'w-44', 'sm:w-40')
+    expect(select).toHaveClass('w-full', 'h-9')
+    expect(select).not.toHaveClass('w-44')
   })
 })
 

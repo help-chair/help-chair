@@ -1,0 +1,11 @@
+image: {repository: ghcr.io/help-chair/hc-frontend, tag: "", pullPolicy: IfNotPresent}
+imagePullSecrets: []
+baseDomain: ""            # obligatorio: el mismo dominio base que el stack de las empresas
+replicas: 1
+resources:
+  requests: {cpu: 25m, memory: 32Mi}
+  limits: {cpu: 200m, memory: 64Mi}
+ingress:
+  enabled: true
+  className: traefik
+  tls: {enabled: false, clusterIssuer: ""}

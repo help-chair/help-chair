@@ -21,7 +21,10 @@ export default function PublicSite({ path }: { path: string }) {
     page = (
       <div className="space-y-3 text-center">
         <h1 className="text-xl font-bold">Página no encontrada</h1>
-        <Link to="/" className="text-sm underline">
+        <Link
+          to="/"
+          className="rounded-sm text-sm font-medium text-primary underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
           Volver al inicio
         </Link>
       </div>

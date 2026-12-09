@@ -142,3 +142,24 @@ kubectl -n empresa-demo delete job manual-events-backup-test
 | `pg_restore` falla con `fe_sendauth: no password supplied` | Variables pasadas por `--env` en CLI sobrescritas/omitidas al usar `--overrides` con `containers`. | Incluir `envFrom` con `secretRef` hacia `<servicio>-secret` dentro de `--overrides` y exportar `PGPASSWORD="$POSTGRES_PASSWORD"`. |
 | `kubectl run ... --rm` muestra `error: --rm should only be used for attached containers` | Falta `-i` (o `--attach`) junto con `--rm`. | Agregar `-i` al comando `kubectl run`. |
 | `error: Invalid JSON Patch` en `--overrides` | Comillas dobles sin escapar dentro de `"command"` en JSON. | Escapar comillas internas (`\"`) o usar comillas simples dentro del comando `sh`. |
+
+---
+
+## Almacenamiento fuera del nodo (`backups.offsite`) y alertas ante fallo (`backups.alerts`)
+
+### Configuración fuera del nodo (S3-compatible / GCS)
+
+Para evitar que los respaldos dependan únicamente del nodo donde reside el `PersistentVolumeClaim` (`local-path` en `k3s`), crea el secreto `backups-offsite` en el namespace de la empresa con credenciales HMAC / S3 (`ACCESS_KEY_ID` y `SECRET_ACCESS_KEY`) y activa `backups.offsite`:
+
+```bash
+kubectl -n empresa-demo create secret generic backups-offsite \
+  --from-literal=ACCESS_KEY_ID="<ACCESS_KEY>" \
+  --from-literal=SECRET_ACCESS_KEY="<SECRET_KEY>"
+
+helm upgrade empresa-demo platform/deploy/helm/stack -n empresa-demo \
+  -f platform/deploy/helm/stack/values-production.yaml \
+  --set global.imageTag="$IMAGE_TAG" \
+  --set backups.offsite.enabled=true \
+  --set backups.offsite.endpoint="[https://storage.googleapis.com](https://storage.googleapis.com)" \
+  --set backups.offsite.bucket="help-chair-prod-backups" \
+  --wait --timeout 10m

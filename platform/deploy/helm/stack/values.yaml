@@ -174,11 +174,11 @@ quota:                            # ResourceQuota + LimitRange del namespace de 
   hard:
     requests.cpu: "4"
     requests.memory: 6Gi
-    limits.cpu: "20"              # RollingUpdate + seeds/jobs; presupuesto, no reserva física
-    limits.memory: 12Gi
-    persistentvolumeclaims: "12"
+    limits.cpu: "22"              # RollingUpdate + seeds/jobs + backups; presupuesto, no reserva física
+    limits.memory: 14Gi
+    persistentvolumeclaims: "14"
     requests.storage: 40Gi        # seis BD de 5Gi + broker y margen; ajustar al perfil
-    pods: "40"
+    pods: "48"
   containerDefault:
     limits: {cpu: 500m, memory: 256Mi}
     requests: {cpu: 50m, memory: 64Mi}
@@ -186,12 +186,34 @@ quota:                            # ResourceQuota + LimitRange del namespace de 
 backups:                          # En platform/deploy/helm/stack/values.yaml
   enabled: false                  # activar en testing / production
   schedule: "0 3 * * *"           # diario a las 03:00 UTC
-  retentionDays: 7                # retención de 7 días
+  retentionDays: 7                # retención de 7 a 14 días
   storage: 1Gi                    # tamaño del PVC por base de datos
   storageClass: ""                # vacío = clase por defecto del clúster
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {cpu: 250m, memory: 256Mi}
+  offsite:                        # copia fuera del nodo del clúster (S3-compatible / GCS / MinIO)
+    enabled: false
+    image: docker.io/rclone/rclone:1.69.1
+    endpoint: ""                  # p. ej. https://storage.googleapis.com o https://s3.us-central1.amazonaws.com
+    bucket: ""                    # nombre del bucket externo
+    prefix: "help-chair"          # prefijo dentro del bucket
+    region: "us-central1"
+    port: 443
+    ipBlocks: []                  # CIDRs opcionales para NetworkPolicy egress
+    secretName: "backups-offsite" # Secret con claves ACCESS_KEY_ID y SECRET_ACCESS_KEY
+    resources:
+      requests: {cpu: 25m, memory: 64Mi}
+      limits: {cpu: 200m, memory: 192Mi}
+  alerts:                         # alerta ante fallo de respaldo
+    enabled: false
+    webhookUrl: ""                # URL HTTP(S) (Slack/Discord/Alertmanager/Gateway) para aviso inmediato
+    secretName: ""                # Secret opcional con clave WEBHOOK_URL
+    port: 443
+    ipBlocks: []                  # CIDRs opcionales para NetworkPolicy egress
+    prometheusRule:
+      enabled: false              # activa regla PrometheusRule si el clúster tiene kube-prometheus-stack
+      staleHours: 26
 
 seed:                             # empresa de demostración (solo dev y testing; el aprovisionador en producción)
   enabled: false

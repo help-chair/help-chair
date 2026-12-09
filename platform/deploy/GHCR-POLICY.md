@@ -24,6 +24,8 @@ Para identificar las imágenes se utilizarán dos tipos de etiquetas:
 
 No se utilizará la etiqueta `latest`.
 
+La etiqueta de versión la agrega el workflow *Publicar imágenes* cuando se sube una etiqueta `vX.Y.Z` al repositorio (#360). Si ya existe la imagen del SHA etiquetado (la que se probó en testing), se reutiliza: `vX.Y.Z` y el SHA apuntan al mismo digest. Si no existe, se construye una sola vez con las dos etiquetas. Producción despliega siempre por SHA, y el job `deploy-production` comprueba antes que la versión y el SHA coincidan (ver `docs/runbooks/despliegue-produccion.md`).
+
 ## Publicación desde Jenkins
 
 Jenkins utilizará la credencial `ghcr-push`, configurada mediante las variables `GHCR_USER` y `GHCR_TOKEN`.

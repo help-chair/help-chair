@@ -79,10 +79,15 @@ pipeline {
       steps {
         dir('frontend') {
           script {
-            if (!env.TESTING_IP?.trim()) {
-              error('Falta configurar TESTING_IP')
+            if (env.HC_TESTING_URL?.trim()) {
+              env.E2E_BASE_URL = env.HC_TESTING_URL.trim()
+            } else if (env.BASE_DOMAIN?.trim() && env.BASE_DOMAIN.trim() != 'auto') {
+              env.E2E_BASE_URL = "https://${params.NAMESPACE}.${env.BASE_DOMAIN.trim()}"
+            } else if (env.TESTING_IP?.trim() && env.TESTING_IP.trim() != 'pendiente') {
+              env.E2E_BASE_URL = "http://${params.NAMESPACE}.${env.TESTING_IP.trim()}.sslip.io"
+            } else {
+              error('Falta configurar HC_TESTING_URL, BASE_DOMAIN o TESTING_IP')
             }
-            env.E2E_BASE_URL = "http://${params.NAMESPACE}.${env.TESTING_IP}.sslip.io"
           }
 
           sh 'node --version && npm --version'

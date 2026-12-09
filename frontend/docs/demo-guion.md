@@ -19,7 +19,7 @@ Verificado sobre `develop` (`npm run build` → `tsc -b && vite build`):
   - Imagen multi-stage (`node:22-alpine` → `nginx-unprivileged:1.27-alpine`, usuario no-root UID 101, puerto `8080`).
   - Sin URLs fijas en el bundle: genera `/config.json` en arranque con `BASE_DOMAIN`.
   - Endpoints de salud verificados: `GET /health/live` y `GET /health/ready` → `200 {"status":"ok"}`.
-- **Pruebas unitarias y consola:** 31 archivos / 277 pruebas en verde (`vitest`), 0 `console.error` y 0 `console.warn` en producción a 1280 px y 375 px (ver [#159](https://github.com/help-chair/help-chair/issues/159)).
+- **Pruebas unitarias y consola:** 32 archivos / 292 pruebas en verde (`vitest`), 0 `console.error` y 0 `console.warn` en producción a 1280 px y 375 px (ver [#159](https://github.com/help-chair/help-chair/issues/159)). Evidencia de QA con 33 capturas en [`frontend/docs/qa/`](qa/README.md).
 
 ---
 
@@ -28,9 +28,10 @@ Verificado sobre `develop` (`npm run build` → `tsc -b && vite build`):
 1. Confirmar que el clúster/entorno objetivo responde:
    - Sitio público: `https://<BASE_DOMAIN>/`
    - Empresa de demostración: `https://<empresa-demo>.<BASE_DOMAIN>/`
-2. Tener listas las credenciales de 3 roles en la empresa demo (sembrada con `seed_demo` en Eventos y catálogo en Peticiones/KB):
+2. Tener listas las credenciales de 4 roles en la empresa demo (sembrada con `seed_demo` en Eventos y catálogo en Peticiones/KB). **No escribas contraseñas en este documento ni en el repositorio:**
    - **Administrador** (permisos `empresa:configurar` y `usuarios:administrar`).
-   - **Agente N1 / N2** (permisos `tickets:ver`, `tickets:atender`, `tickets:escalar`).
+   - **Agente N2** (`tickets:ver`, `tickets:atender`, `tickets:escalar`, `tickets:resolver`): necesario para publicar artículos de KB.
+   - **Agente N1** (`tickets:ver`, `tickets:atender`, `tickets:escalar`).
    - **Usuario final** (permiso `tickets:ver`).
 3. Abrir una ventana de navegador en modo incógnito (sin extensiones que ensucien la consola) a **1280×800**, y tener listo el modo responsivo (**375 px**) para mostrar el menú móvil.
 4. Tener el **video de respaldo** pregrabado a la mano en local por contingencia de red.
@@ -55,22 +56,26 @@ Verificado sobre `develop` (`npm run build` → `tsc -b && vite build`):
    - Mostrar el **Catálogo de Servicios de Negocio** (`demo-platform-core`, `demo-collaboration`).
    - Cambiar una celda de la **Matriz de Prioridad 3×3** y mostrar el guardado inmediato.
    - Mostrar **Políticas de SLA** (tiempos de respuesta/resolución) y **Políticas de Recurrencia** (umbrales N/T para R3 y R7).
-3. Abrir **Accesos**: mostrar el directorio de usuarios, departamentos, roles y el botón de invitación por correo.
+3. Abrir **Accesos**: mostrar el directorio de usuarios, departamentos, roles y el formulario de invitación. Al invitar a alguien, explicar que el correo de activación se envía por SMTP; en testing lo captura **Mailpit** (`kubectl -n empresa-demo port-forward svc/mailpit 8025:8025` → `http://localhost:8025`) y, si el servicio no tiene SMTP, la pantalla muestra el **enlace de activación de un solo uso** para copiarlo.
 
 ### Bloque 3 · Consola de Eventos, Incidencias y Problemas como Agente (3 min)
 
 1. Abrir **Gestión de Eventos**:
    - Mostrar los eventos reales sembrados (`seed_demo`: R1–R9), filtrar por **Excepciones** y abrir **Ver** en un evento.
    - Mostrar SLA, enrutamiento, historial de cambios y ejecutar un **triage** (`PATCH /events/{id}`) asignando responsable/nota para ver la transición automática a `Asignado`.
+   - **Flujo nuevo · Escalar o derivar el evento:** en el bloque _Escalar o derivar evento a otro módulo ITIL_ pulsar **Escalar a Incidencia** (crea el incidente con `source_event_id`, anota el evento y lo pasa a `Asignado`) y usar el botón **Abrir INC-…** para saltar directo a Incidencias. Mencionar que también se puede **Derivar a Problema** o **Convertir en Petición**.
    - Abrir la **campana de notificaciones** en el encabezado.
-2. Abrir **Incidencias**: mostrar la tabla, crear un ticket demostrando el cálculo automático de prioridad (`Impacto × Urgencia`) y escalar a Nivel 2.
-3. Abrir **Problemas**: mostrar el análisis de causa raíz (5 porqués), incidencias vinculadas y errores conocidos (KEDB).
+2. Abrir **Incidencias**: mostrar la tabla, crear un ticket demostrando el cálculo automático de prioridad (`Impacto × Urgencia`) y escalar a Nivel 2. Escalar un caso a **Nivel 3** lo registra automáticamente en Problemas: pulsar la etiqueta **Problema #N** de la tabla para saltar a su detalle.
+3. Abrir **Problemas**: mostrar el análisis de causa raíz (5 porqués), las incidencias vinculadas (clicables, vuelven a Incidencias) y los errores conocidos (KEDB). Al publicar un error conocido, elegir un **artículo publicado** de la Base de Conocimiento en el selector y luego usar **Abrir artículo…** para saltar a la KB.
+4. Abrir **Peticiones → Cola de atención** (rol agente o administrador): **aprobar** o **rechazar con motivo** una solicitud pendiente, pulsar **Atender** y luego **Resolver**. Anunciar que, al resolverla, el solicitante ya puede calificarla en su encuesta.
+5. Abrir **Base de Conocimiento** como **Agente N2 / Administrador**: **Nuevo artículo** (borrador), abrirlo y **Publicar artículo**; mostrar el panel de estados y borradores, visible solo para soporte.
+6. Volver al **Dashboard Principal**: señalar que las tarjetas (Eventos, Incidencias abiertas, Peticiones activas, Cumplimiento SLA) y los paneles N1/N2 muestran **datos reales** que cambian tras las acciones anteriores.
 
 ### Bloque 4 · Autoservicio como Usuario Final y Responsividad (2 min)
 
 1. Cerrar sesión e iniciar sesión como **Usuario final** (destacar que el menú se adapta por RBAC y oculta _Operación_ y _Administración_).
-2. Abrir **Base de Conocimiento**: buscar una solución publicada y mostrar el artículo.
-3. Abrir **Peticiones**: levantar una solicitud desde el catálogo, mostrar el seguimiento en **Mis peticiones** y el flujo de encuesta de satisfacción.
+2. Abrir **Base de Conocimiento**: buscar una solución publicada y mostrar el artículo. Al final del artículo, pulsar **Sí, me sirvió** (registra el uso y la valoración reales) o **Solicitar apoyo al Service Desk** para saltar a Peticiones. Destacar que **no** aparece el panel de borradores (solo soporte).
+3. Abrir **Peticiones**: levantar una solicitud desde el catálogo, mostrar el seguimiento en **Mis peticiones** y, si un agente ya la resolvió, el flujo de encuesta de satisfacción.
 4. Cambiar el ancho a **375 px** (DevTools) para demostrar el menú hamburguesa accesible y las tarjetas móviles sin scroll horizontal.
 
 ---
@@ -84,7 +89,15 @@ En caso de caída de red, VPN o indisponibilidad del clúster durante la present
 
 ---
 
-## 5. Pendientes externos para cerrar `#161`
+## 5. Limitaciones conocidas a mencionar (o evitar) en la demo
+
+- **Registro de empresas nuevas (`/registro`):** depende de `platform/gateway` e issue `#349`; si no está publicado, usar el **Plan B**.
+- **Escalar eventos y flujos de escritura:** ensayarlos antes con datos de `empresa-demo`; crean registros reales (incidencias, problemas, peticiones, artículos).
+- **Correos de invitación:** en testing llegan a Mailpit, no a Gmail ni a otros dominios externos.
+
+---
+
+## 6. Pendientes externos para cerrar `#161`
 
 - [ ] Validación final corriendo en el dominio de producción.
 - [ ] Ensayo general completo con todos los equipos.

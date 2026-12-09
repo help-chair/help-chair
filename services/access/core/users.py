@@ -1,13 +1,16 @@
-"""Administración de usuarios: listar, invitar, modificar y desbloquear.
+"""Administración de usuarios: listar, invitar, reenviar, modificar, desbloquear y eliminar.
 
-Implementa `/api/access/v1/usuarios`, `/usuarios/{id}` y `/usuarios/{id}/desbloquear`
-del contrato `contracts/access/openapi.yaml`. Todo pide `usuarios:administrar`.
+Implementa `/api/access/v1/usuarios`, `/usuarios/{id}`, `/usuarios/{id}/desbloquear` y
+`/usuarios/{id}/reenviar-invitacion` del contrato `contracts/access/openapi.yaml`.
+Todo pide `usuarios:administrar`.
 
-**Falta a propósito:** la invitación crea la cuenta en estado `invitado` pero
-todavía no manda el correo con el enlace de activación, porque el token vive en
-`/activate` y ese endpoint aún no existe. Hasta entonces, un invitado no puede
-entrar por sí solo. Ver `docs/ROADMAP.md`, fase 3.
+La invitación crea la cuenta en estado `invitado`, emite un token de activación y envía
+el enlace por correo. Si el correo no sale (sin SMTP o con SMTP caído), o si
+`INVITACION_DEVOLVER_ENLACE` está activo, el enlace también se devuelve una sola vez en la
+respuesta para que el administrador pueda copiarlo.
 """
+
+import logging
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -27,10 +30,13 @@ from .models import ActivationToken, Departamento, EstadoUsuario, Permiso, Rol
 from .permissions import requiere
 
 Usuario = get_user_model()
+logger = logging.getLogger(__name__)
 
 # El contrato solo deja suspender o reactivar desde aquí; el bloqueo por intentos
 # fallidos se levanta con /desbloquear, no cambiando el estado a mano.
 ESTADOS_EDITABLES = [EstadoUsuario.ACTIVO, EstadoUsuario.SUSPENDIDO]
+# Eliminar es irreversible: solo cuentas sin uso (invitadas) o ya suspendidas.
+ESTADOS_ELIMINABLES = (EstadoUsuario.INVITADO, EstadoUsuario.SUSPENDIDO)
 
 
 class CorreoDuplicado(APIException):
@@ -45,6 +51,14 @@ class DatosInvalidos(ValidationError):
     """422: el contrato lo pide así para la invitación, donde DRF usaría 400."""
 
     status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+
+
+class EliminacionNoPermitida(APIException):
+    """409: la cuenta no se puede eliminar (se conserva su historial)."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "eliminacion_no_permitida"
+    default_detail = "Esta cuenta no se puede eliminar."
 
 
 class SinAdministradores(APIException):
@@ -161,7 +175,17 @@ def construir_enlace_activacion(token: str) -> str:
     return f"https://{settings.EMPRESA_ID}.help-chair.com/activar?token={token}"
 
 
-def enviar_correo_invitacion(usuario, enlace: str) -> None:
+def enviar_correo_invitacion(usuario, enlace: str) -> bool:
+    """Envía la invitación. Devuelve False (sin propagar) si el correo no pudo salir."""
+    try:
+        _enviar_correo(usuario, enlace)
+    except Exception:
+        logger.exception("No se pudo enviar la invitación a %s", usuario.correo)
+        return False
+    return True
+
+
+def _enviar_correo(usuario, enlace: str) -> None:
     send_mail(
         subject="Invitación a Help Chair",
         message=(
@@ -175,6 +199,21 @@ def enviar_correo_invitacion(usuario, enlace: str) -> None:
         recipient_list=[usuario.correo],
         fail_silently=False,
     )
+
+
+def respuesta_con_invitacion(usuario, token_en_claro: str) -> dict:
+    """Envía el correo y arma la respuesta; el enlace se expone solo si hace falta.
+
+    `correo_enviado` dice si el correo salió. El enlace (de un solo uso) se devuelve cuando no
+    hay SMTP, cuando el envío falló o cuando `INVITACION_DEVOLVER_ENLACE` está activo.
+    """
+    enlace = construir_enlace_activacion(token_en_claro)
+    respuesta = usuario_a_dict(usuario)
+    enviado = smtp_configurado() and enviar_correo_invitacion(usuario, enlace)
+    respuesta["correo_enviado"] = enviado
+    if not enviado or settings.INVITACION_DEVOLVER_ENLACE:
+        respuesta["enlace_activacion"] = enlace
+    return respuesta
 
 
 class UserListCreateView(APIView):
@@ -243,15 +282,10 @@ class UserListCreateView(APIView):
             _, token_en_claro = ActivationToken.issue(usuario, settings.ACTIVACION_VIGENCIA_HORAS)
             events.usuario_creado(usuario, creado_por=request.user)
 
-        enlace = construir_enlace_activacion(token_en_claro)
-        respuesta = usuario_a_dict(usuario)
-
-        if smtp_configurado():
-            enviar_correo_invitacion(usuario, enlace)
-        else:
-            respuesta["enlace_activacion"] = enlace
-
-        return Response(respuesta, status=status.HTTP_201_CREATED)
+        return Response(
+            respuesta_con_invitacion(usuario, token_en_claro),
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class UserDetailView(APIView):
@@ -312,6 +346,57 @@ class UserDetailView(APIView):
         usuario.save(update_fields=campos)
         usuario.refresh_from_db()
         return Response(usuario_a_dict(usuario))
+
+    @extend_schema(
+        tags=["usuarios"],
+        operation_id="deleteUser",
+        summary="Elimina una cuenta que nunca se usó o que ya está suspendida",
+        description=(
+            "Solo se eliminan cuentas `invitado` o `suspendido`, nunca la propia ni la cuenta de "
+            "servicio. Para quitar el acceso a una cuenta activa, primero se suspende (así se "
+            "conserva la trazabilidad). Requiere `usuarios:administrar`."
+        ),
+        responses={204: None},
+    )
+    def delete(self, request, id):
+        usuario = usuario_o_404(id)
+        if usuario.pk == request.user.pk:
+            raise EliminacionNoPermitida("No puedes eliminar tu propia cuenta.")
+        cuenta_servicio = (settings.SERVICE_ACCOUNT_EMAIL or "").strip().lower()
+        if cuenta_servicio and usuario.correo.lower() == cuenta_servicio:
+            raise EliminacionNoPermitida("La cuenta de servicio de la plataforma no se elimina.")
+        if usuario.estado not in ESTADOS_ELIMINABLES:
+            raise EliminacionNoPermitida(
+                "Solo se eliminan cuentas con invitación pendiente o suspendidas. "
+                "Suspende la cuenta primero."
+            )
+        logger.info("Usuario %s eliminado por %s", usuario.correo, request.user.correo)
+        usuario.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class UserResendInvitationView(APIView):
+    """`POST /usuarios/{id}/reenviar-invitacion`."""
+
+    permission_classes = [IsAuthenticated, requiere(Permiso.USUARIOS_ADMINISTRAR)]
+
+    @extend_schema(
+        tags=["usuarios"],
+        operation_id="resendInvitation",
+        summary="Reenvía la invitación a una cuenta que aún no se activa",
+        description=(
+            "Emite un enlace nuevo (el anterior deja de servir) y lo envía por correo. Si el "
+            "correo no sale, devuelve `enlace_activacion` para copiarlo."
+        ),
+        request=None,
+        responses={200: UsuarioSerializer},
+    )
+    def post(self, request, id):
+        usuario = usuario_o_404(id)
+        if usuario.estado != EstadoUsuario.INVITADO:
+            raise EliminacionNoPermitida("Solo se reenvía a cuentas con invitación pendiente.")
+        _, token_en_claro = ActivationToken.issue(usuario, settings.ACTIVACION_VIGENCIA_HORAS)
+        return Response(respuesta_con_invitacion(usuario, token_en_claro))
 
 
 class UserUnlockView(APIView):

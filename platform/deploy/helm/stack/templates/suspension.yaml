@@ -12,11 +12,12 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: estado-empresa
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" $ctxState | nindent 4 }}
     help-chair.io/estado: activa
 data:
-  empresa: {{ .Values.global.tenantId | quote }}
+  empresa: {{ include "stack.tenantId" . | quote }}
   estado: activa
   desde: ""
 {{- if .Values.ingress.enabled }}
@@ -27,6 +28,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: suspendida
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" $ctx | nindent 4 }}
 data:
@@ -43,7 +45,7 @@ data:
       # Las llamadas a la API reciben el mismo formato de error que el resto de la plataforma.
       location /api/ {
         default_type application/json;
-        return 503 '{"code":"empresa_suspendida","detail":"La empresa {{ .Values.global.tenantId }} está suspendida. Sus datos se conservan; contacta a soporte de Help Chair para reactivarla."}';
+        return 503 '{"code":"empresa_suspendida","detail":"La empresa {{ include "stack.tenantId" $ }} está suspendida. Sus datos se conservan; contacta a soporte de Help Chair para reactivarla."}';
       }
       location = /suspendida.html {
         internal;
@@ -71,7 +73,7 @@ data:
     <body>
       <main>
         <h1>Esta empresa está suspendida</h1>
-        <p>El servicio de <strong>{{ .Values.global.tenantId }}</strong> está suspendido temporalmente.
+        <p>El servicio de <strong>{{ include "stack.tenantId" $ }}</strong> está suspendido temporalmente.
            Sus datos se conservan y estarán disponibles en cuanto se reactive.</p>
         <p>Si necesitas acceso, contacta al administrador de tu empresa o a soporte de Help Chair.</p>
       </main>
@@ -82,6 +84,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: suspendida
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" $ctx | nindent 4 }}
 spec:
@@ -129,6 +132,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: suspendida
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" $ctx | nindent 4 }}
 spec:

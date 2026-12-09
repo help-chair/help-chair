@@ -1,5 +1,5 @@
 // Endpoints de Accesos usados por el sitio. Contrato: contracts/access/openapi.yaml.
-import { apiGet, apiPatch, apiPost } from './client'
+import { apiDelete, apiGet, apiPatch, apiPost } from './client'
 import type {
   ActualizacionUsuario,
   Credenciales,
@@ -114,6 +114,16 @@ export function updateUser(id: string, cambios: ActualizacionUsuario) {
 /** Levanta el bloqueo por intentos fallidos y reinicia el contador. */
 export function unlockUser(id: string) {
   return apiPost<Usuario>(`${BASE}/usuarios/${encodeURIComponent(id)}/desbloquear`, {})
+}
+
+/** Emite un enlace nuevo para una cuenta con invitación pendiente y lo envía por correo. */
+export function resendInvitation(id: string) {
+  return apiPost<Usuario>(`${BASE}/usuarios/${encodeURIComponent(id)}/reenviar-invitacion`, {})
+}
+
+/** Elimina una cuenta con invitación pendiente o suspendida (409 si está activa). */
+export function deleteUser(id: string) {
+  return apiDelete<void>(`${BASE}/usuarios/${encodeURIComponent(id)}`)
 }
 
 export function listRoles() {

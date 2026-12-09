@@ -20,6 +20,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ $wname }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" (dict "root" $ "name" $wname "component" "worker") | nindent 4 }}
 spec:

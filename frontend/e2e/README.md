@@ -9,6 +9,7 @@ Validan en un navegador real que el camino feliz del Service Desk funciona de pu
 | [`peticiones.spec.ts`](peticiones.spec.ts) | Peticiones: registrar, consultar y dar seguimiento al estado (#20; local y testing) |
 | [`responsive.spec.ts`](responsive.spec.ts) | Diseño responsivo a 375, 768 y 1280 px (#157; solo en local) |
 | [`sesion.ts`](sesion.ts) | Credenciales e inicio de sesión que comparten las pruebas |
+| [`aislamiento.spec.ts`](aislamiento.spec.ts) | Aislamiento entre dos empresas por la interfaz y la API (#356; solo contra testing) |
 | [`api-falsa.ts`](api-falsa.ts) | API simulada para el modo local (no se usa contra testing) |
 | [`../Jenkinsfile`](../Jenkinsfile) | Etapa **E2E (testing)** |
 
@@ -47,6 +48,17 @@ La petición termina cancelada, así que no deja trabajo pendiente en testing. E
 | Lista de incidentes | En escritorio, la tabla con el botón **Escalar** dentro de la ventana; en móvil y tablet, tarjetas (sin tabla). En los tres, escalar muestra su aviso. |
 | En cada paso | Ni la página ni el contenedor principal tienen scroll horizontal. |
 
+**Aislamiento entre empresas** (`aislamiento.spec.ts`, #356): comprueba que un usuario de la empresa A no ve nada de la empresa B. Necesita dos empresas desplegadas, así que solo corre contra testing: sin `E2E_BASE_URL` y `E2E_OTRA_EMPRESA_URL` se omite.
+
+| Prueba | Qué hace | Qué comprueba |
+|---|---|---|
+| API | Entra en A por la API y usa ese token en B, en una ruta de lectura de cada servicio (Accesos, Eventos, Incidencias, Problemas, Knowledge y Peticiones) | Antes, que el token sí funciona en A (`/me` → 200). Después, que cada ruta de B responde 401, 403 o nada |
+| Interfaz | Entra en A y, en el mismo navegador, abre B; luego intenta entrar en B con la cuenta de A | B muestra «Inicia sesión», no el menú. Accesos de B responde 401 o 403 al login y se ve el aviso de error |
+
+Un 2xx en B es una fuga. Cualquier otra respuesta (404, 5xx, redirección) tampoco demuestra el aislamiento y hace fallar la prueba, para que alguien la revise. El reporte HTML adjunta `aislamiento-api.json` con el estado de cada ruta.
+
+No cubre lo que no se ve desde el navegador: que un pod de A no alcance los servicios de B lo prueba `make test-isolation` ([`platform/deploy/cluster/test_isolation.py`](../../platform/deploy/cluster/test_isolation.py)), y el alta de las empresas, [`run_provisioning_e2e.py`](../../platform/deploy/cluster/tests/run_provisioning_e2e.py).
+
 ## 2. Correrlas en local (sin backends)
 
 ```bash
@@ -81,12 +93,21 @@ E2E_BASE_URL=http://empresa-demo.<IP>.sslip.io E2E_USER='<correo>' E2E_PASSWORD=
 
 Con `E2E_BASE_URL` no se usa la API simulada: responden Accesos, Eventos e Incidencias del ambiente.
 
+Para la prueba de aislamiento agrega la URL de una segunda empresa (`$env:E2E_OTRA_EMPRESA_URL` en PowerShell). `E2E_USER` y `E2E_PASSWORD` siguen siendo de la primera:
+
+```bash
+E2E_BASE_URL=http://empresa-demo.<IP>.sslip.io E2E_OTRA_EMPRESA_URL=http://<otra-empresa>.<IP>.sslip.io \
+  E2E_USER='<correo>' E2E_PASSWORD='<contraseña>' npx playwright test aislamiento
+```
+
 ## 4. En Jenkins
 
 La etapa **E2E (testing)** de `frontend/Jenkinsfile` corre:
 
 - **sola en `develop`**, en cuanto Plataforma define la variable global `HC_TESTING_URL` (antes se omite y no rompe el build);
 - **en cualquier rama, a mano**: *Build with Parameters* → marca `RUN_E2E` (y, si quieres otra URL, llena `E2E_BASE_URL`).
+
+La prueba de aislamiento corre dentro de la misma etapa cuando hay una segunda empresa: el parámetro `OTRA_EMPRESA_URL` o, si está vacío, la variable global `HC_TESTING_OTRA_EMPRESA_URL`. Sin ninguna de las dos se omite y el log lo dice.
 
 Pasos de la etapa:
 1. Instala dependencias si la etapa de CI no corrió.
@@ -150,6 +171,8 @@ Cuando Accesos envíe el enlace de las invitaciones, cambia a una cuenta **Agent
    ```bash
    # Pruebas E2E del frontend contra testing (frontend/e2e/README.md)
    HC_TESTING_URL=http://empresa-demo.<IP>.sslip.io
+   # Segunda empresa para la prueba de aislamiento (#356); vacía = se omite
+   HC_TESTING_OTRA_EMPRESA_URL=
    E2E_TESTING_USER=<correo del usuario de pruebas (paso 5.2)>
    E2E_TESTING_PASSWORD=
    ```
@@ -162,6 +185,8 @@ Cuando Accesos envíe el enlace de las invitaciones, cambia a una cuenta **Agent
          env:
            - key: "HC_TESTING_URL"
              value: "${HC_TESTING_URL:-}"
+           - key: "HC_TESTING_OTRA_EMPRESA_URL"
+             value: "${HC_TESTING_OTRA_EMPRESA_URL:-}"
    ```
 
 3. En el mismo archivo, junto a `github-readonly` y `ghcr-push`, la credencial:

@@ -34,8 +34,10 @@ export interface Usuario {
   estado: EstadoUsuario
   ultimo_acceso?: string | null
   creado_en?: string
-  /** Devuelto una sola vez por Accesos cuando no hay servidor SMTP configurado. */
+  /** Devuelto una sola vez por Accesos si el correo no salió o la empresa lo pide. */
   enlace_activacion?: string
+  /** Solo al invitar o reenviar: `false` si el correo no pudo enviarse. */
+  correo_enviado?: boolean
 }
 
 /** GET /api/access/v1/me: el usuario de la sesión, con sus permisos efectivos. */

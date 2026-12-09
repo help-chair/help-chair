@@ -46,4 +46,16 @@ make security-zap TARGET_URL=http://empresa-demo.203.0.113.10.sslip.io
 
 ## Estado
 
-`make security-deps` se ejecutó el 2 de diciembre de 2026: sin vulnerabilidades conocidas en los 6 servicios ni en el frontend. Trivy y ZAP **no se han ejecutado todavía** (necesitan un motor de contenedores, imágenes publicadas en GHCR y el ambiente de testing).
+| Escaneo | Última ejecución | Resultado |
+|---|---|---|
+| `make security-deps` | 2 y 8 de diciembre de 2026 | Sin vulnerabilidades conocidas en los 6 servicios ni en el frontend |
+| `make security-images` (Trivy) | 8 de diciembre de 2026, workflow *Seguridad* con `IMAGE_TAG=725375dbad42…` | **0 críticas sin justificar** en las 7 imágenes; `.trivyignore` sin excepciones |
+| `make security-zap` | Pendiente | Necesita el ambiente de testing desplegado (el workflow *Desplegar a testing* espera los secrets de GCP) |
+
+Los reportes JSON de cada ejecución quedan en el artefacto `security-reports` del run (30 días).
+
+La primera ejecución real de Trivy sacó a la luz dos fallas, ya corregidas:
+- el `GITHUB_TOKEN` no puede leer los paquetes privados de GHCR, así que ahora se usan `GHCR_USER`/`GHCR_TOKEN`;
+- `upload-artifact` ignoraba la carpeta oculta `.security-reports/`, que ahora se incluye con `include-hidden-files`.
+
+Además, `scan.sh` distingue un fallo del escaneo de un hallazgo.

@@ -17,6 +17,7 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ $full }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" (dict "root" $ "name" $full "component" "job") | nindent 4 }}
   annotations:

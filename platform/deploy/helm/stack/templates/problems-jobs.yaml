@@ -20,6 +20,7 @@ apiVersion: {{ if eq $mode "consumer" }}apps/v1{{ else }}batch/v1{{ end }}
 kind: {{ if eq $mode "consumer" }}Deployment{{ else }}Job{{ end }}
 metadata:
   name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" (dict "root" $ "name" $name "component" "worker") | nindent 4 }}
 spec:
@@ -92,6 +93,9 @@ apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: problems-recurrence
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" (dict "root" $ "name" "problems-recurrence" "component" "job") | nindent 4 }}
 spec:
   suspend: {{ $r.suspend }}
   schedule: {{ required "recurrence.schedule obligatorio" $r.schedule | quote }}
@@ -101,6 +105,9 @@ spec:
     spec:
       backoffLimit: 0
       template:
+        metadata:
+          labels:
+            {{- include "stack.labels" (dict "root" $ "name" "problems-recurrence" "component" "job") | nindent 12 }}
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false

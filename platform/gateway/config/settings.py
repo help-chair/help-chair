@@ -41,6 +41,34 @@ INSTALLED_APPS = [
 PROVISIONER_NOTIFY_TOKEN = env("PROVISIONER_NOTIFY_TOKEN", default="")
 PROVISIONER_NOTIFY_TOKEN_FILE = env("PROVISIONER_NOTIFY_TOKEN_FILE", default="")
 
+PUBLIC_BASE_DOMAIN = env("PUBLIC_BASE_DOMAIN", default="help-chair.com")
+PUBLIC_SCHEME = env("PUBLIC_SCHEME", default="https")
+PUBLIC_VERIFICATION_TTL_HOURS = env.int("PUBLIC_VERIFICATION_TTL_HOURS", default=24)
+PUBLIC_SEND_VERIFICATION_EMAIL = env.bool("PUBLIC_SEND_VERIFICATION_EMAIL", default=True)
+PUBLIC_VERIFICATION_URL_TEMPLATE = env(
+    "PUBLIC_VERIFICATION_URL_TEMPLATE",
+    default="",
+)
+PUBLIC_SHOW_ACTIVATION_LINK = env.bool("PUBLIC_SHOW_ACTIVATION_LINK", default=False)
+PUBLIC_ACTIVATE_ON_INFRA_READY = env.bool("PUBLIC_ACTIVATE_ON_INFRA_READY", default=False)
+PROVISIONER_TRIGGER_URL = env("PROVISIONER_TRIGGER_URL", default="")
+
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND",
+    default="django.core.mail.backends.smtp.EmailBackend",
+)
+EMAIL_HOST = env("EMAIL_HOST", default="127.0.0.1")
+EMAIL_PORT = env.int("EMAIL_PORT", default=1025)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+EMAIL_TIMEOUT = env.float("EMAIL_TIMEOUT", default=10.0)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@help-chair.local")
+
+PROVISIONER_TRIGGER_TOKEN = env("PROVISIONER_TRIGGER_TOKEN", default="")
+PROVISIONER_TRIGGER_TIMEOUT = env.float("PROVISIONER_TRIGGER_TIMEOUT", default=5.0)
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",

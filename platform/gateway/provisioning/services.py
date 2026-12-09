@@ -2,6 +2,8 @@ from dataclasses import dataclass
 
 from django.db import IntegrityError, transaction
 
+from .models import CompanyRegistration
+
 ALLOWED_STATUSES = {"provisioning", "ready", "error"}
 REQUIRED_FIELDS = (
     "schema_version",
@@ -83,6 +85,48 @@ def _map_directory_status(infra_status: str, current_status: str) -> str:
     if infra_status == "ready":
         return "activa" if current_status == "activa" else "aprovisionando"
     return "aprovisionando"
+
+
+def _sync_company_registration_from_record(record) -> None:
+    registration = CompanyRegistration.objects.filter(pk=record.request_id).first()
+    if registration is None:
+        registration = (
+            CompanyRegistration.objects.filter(subdomain=record.tenant_id)
+            .order_by("-created_at")
+            .first()
+        )
+    if registration is None:
+        return
+
+    is_local = record.host.startswith(("localhost", "127.0.0.1"))
+    scheme = "http" if is_local else "https"
+    derived_url = f"{scheme}://{record.host}" if record.host else ""
+
+    if record.last_infra_status == "error" or record.directory_status == "error":
+        registration.status = CompanyRegistration.STATUS_ERROR
+        stage = record.last_error_stage or record.last_stage
+        registration.status_message = (
+            f"Error durante el aprovisionamiento ({stage})."
+            if stage
+            else "Error durante el aprovisionamiento."
+        )
+    elif record.last_infra_status == "ready" or record.directory_status == "activa":
+        if registration.status != CompanyRegistration.STATUS_ACTIVE:
+            registration.status = CompanyRegistration.STATUS_PROVISIONING
+            registration.status_message = "Infraestructura lista; finalizando activación."
+        if derived_url and not registration.service_url:
+            registration.service_url = derived_url
+    else:
+        verified_pending = (
+            registration.email_verified_at is not None
+            and registration.status == CompanyRegistration.STATUS_PENDING_VERIFICATION
+        )
+        if verified_pending:
+            registration.status = CompanyRegistration.STATUS_PROVISIONING
+        if derived_url and not registration.service_url:
+            registration.service_url = derived_url
+
+    registration.save(update_fields=["status", "service_url", "status_message", "updated_at"])
 
 
 def process_provisioning_notification(
@@ -174,6 +218,8 @@ def process_provisioning_notification(
         if infra_status == "error":
             record.last_error_stage = data["stage"].strip()
         record.save()
+
+        _sync_company_registration_from_record(record)
 
     return NotificationResult(
         http_status=200,

@@ -17,9 +17,18 @@ ingress:
   enabled: true
   className: traefik
   tls: {enabled: true, secretName: "", clusterIssuer: letsencrypt-prod}
+frontend:
+  externalName: frontend.frontend.svc.cluster.local
 networkPolicy:
   enabled: true
   # Configurar selectores y puertos reales mediante ingressExceptions.
   # No se permite todo el namespace platform.
 quota:
   enabled: true
+backups:
+  enabled: true
+  schedule: "0 3 * * *"
+  retentionDays: 14
+  storage: 2Gi
+  alerts:
+    enabled: true

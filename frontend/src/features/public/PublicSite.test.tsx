@@ -449,6 +449,57 @@ describe('/estado/:id', () => {
     expect(spy).toHaveBeenCalledTimes(2)
   })
 
+  it('marca el subpaso actual en tiempo real cuando el gateway informa provisioning_step (#158)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    saveTrackingToken('abc', 'seg')
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        json({
+          id: 'abc',
+          subdomain: 'acme',
+          status: 'provisioning',
+          provisioning_step: 'services',
+        }),
+      )
+      .mockResolvedValueOnce(
+        json({
+          id: 'abc',
+          subdomain: 'acme',
+          status: 'error',
+          provisioning_step: 'admin_user',
+        }),
+      )
+    render(<PublicSite path="/estado/abc" />)
+    await avanzar(0)
+
+    const barra = screen.getByRole('progressbar', { name: 'Avance del alta' })
+    expect(barra).toHaveAttribute('aria-valuenow', '65')
+    const subpasos = screen.getByRole('list', { name: 'Qué incluye este paso' })
+    expect(subpasos).toHaveTextContent('Bases de datos (completado)')
+    expect(subpasos).toHaveTextContent('Servicios del help desk (en curso)')
+    expect(subpasos).toHaveTextContent('Cuenta del administrador inicial (pendiente)')
+
+    await avanzar(POLL_MS)
+
+    const subpasosError = screen.getByRole('list', { name: 'Qué incluye este paso' })
+    expect(subpasosError).toHaveTextContent('Bases de datos (completado)')
+    expect(subpasosError).toHaveTextContent('Servicios del help desk (completado)')
+    expect(subpasosError).toHaveTextContent('Cuenta del administrador inicial (falló)')
+  })
+
+  it('ante un 403 de token inválido deja de consultar igual que en 404', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    saveTrackingToken('abc', 'seg-invalido')
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(json({ code: 'forbidden', detail: 'Token inválido' }, 403))
+    render(<PublicSite path="/estado/abc" />)
+    await avanzar(POLL_MS * 3)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/no encontramos este registro/i)
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
   it('no consulta con la pestaña oculta y retoma al volver', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     saveTrackingToken('abc', 'seg')

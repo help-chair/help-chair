@@ -1,5 +1,13 @@
 {{- if .Values.backups.enabled }}
 {{- $b := .Values.backups }}
+{{- $offsite := $b.offsite }}
+{{- $alerts := $b.alerts }}
+{{- if and $offsite.enabled (empty $offsite.endpoint) }}
+{{- fail "backups.offsite.endpoint es obligatorio cuando backups.offsite.enabled=true" }}
+{{- end }}
+{{- if and $offsite.enabled (empty $offsite.bucket) }}
+{{- fail "backups.offsite.bucket es obligatorio cuando backups.offsite.enabled=true" }}
+{{- end }}
 {{- $services := include "stack.services" . | fromYaml }}
 {{- range $name := keys $services | sortAlpha }}
 {{- $svc := get $services $name }}
@@ -13,6 +21,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ $pvcName }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" (dict "root" $ "name" $jobName "component" "backup") | nindent 4 }}
 spec:
@@ -28,6 +37,7 @@ apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: {{ $jobName }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "stack.labels" (dict "root" $ "name" $jobName "component" "backup") | nindent 4 }}
 spec:
@@ -52,6 +62,141 @@ spec:
           {{- end }}
           securityContext:
             {{- toYaml $db.securityContext | nindent 12 }}
+          {{- if $offsite.enabled }}
+          initContainers:
+            - name: pg-dump
+              image: {{ $db.image }}
+              imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+              env:
+                - name: PGHOST
+                  value: {{ printf "%s-db" $name | quote }}
+                - name: PGPORT
+                  value: "5432"
+                - name: PGUSER
+                  value: {{ include "stack.dbUser" $ctx | quote }}
+                - name: PGDATABASE
+                  value: {{ include "stack.dbName" $ctx | quote }}
+                - name: RETENTION_DAYS
+                  value: {{ int $b.retentionDays | quote }}
+                {{- if $svc.externalRuntimeSecret }}
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "stack.secretName" $ctx }}
+                      key: DATABASE_URL
+                {{- else }}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "stack.secretName" $ctx }}
+                      key: POSTGRES_PASSWORD
+                {{- end }}
+                {{- if $alerts.enabled }}
+                {{- if $alerts.secretName }}
+                - name: BACKUP_ALERT_WEBHOOK
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $alerts.secretName | quote }}
+                      key: WEBHOOK_URL
+                {{- else if $alerts.webhookUrl }}
+                - name: BACKUP_ALERT_WEBHOOK
+                  value: {{ $alerts.webhookUrl | quote }}
+                {{- end }}
+                {{- end }}
+              command:
+                - sh
+                - -ec
+                - |
+                  notify_failure() {
+                    rc=$?
+                    if [ "$rc" -ne 0 ]; then
+                      echo "ALERTA_BACKUP_FALLIDO: servicio=${PGDATABASE} namespace={{ $.Release.Namespace }} exit=${rc}" >&2
+                      if [ -n "${BACKUP_ALERT_WEBHOOK:-}" ] && command -v wget >/dev/null 2>&1; then
+                        payload="{\"text\":\"[Help Chair] Fallo respaldo BD ${PGDATABASE} en {{ $.Release.Namespace }} (exit ${rc})\"}"
+                        wget -q -O /dev/null --header="Content-Type: application/json" --post-data="$payload" "$BACKUP_ALERT_WEBHOOK" || true
+                      fi
+                    fi
+                  }
+                  trap notify_failure EXIT
+
+                  for i in $(seq 1 15); do
+                    pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" && break
+                    sleep 2
+                  done
+
+                  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+                  target="/backups/${PGDATABASE}-${ts}.dump"
+                  tmp="${target}.tmp"
+                  if [ -n "${DATABASE_URL:-}" ]; then
+                    pg_dump --format=custom --no-owner --no-acl --dbname="$DATABASE_URL" -f "$tmp"
+                  else
+                    pg_dump --format=custom --no-owner --no-acl -f "$tmp"
+                  fi
+                  pg_restore --list "$tmp" >/dev/null
+                  sha256sum "$tmp" | awk '{print $1}' > "${target}.sha256"
+                  mv "$tmp" "$target"
+                  cp "$target" "/backups/${PGDATABASE}-latest.dump"
+                  cp "${target}.sha256" "/backups/${PGDATABASE}-latest.dump.sha256"
+                  keep_days=$((RETENTION_DAYS - 1))
+                  find /backups -maxdepth 1 -type f \( -name "${PGDATABASE}-*.dump" -o -name "${PGDATABASE}-*.sha256" \) -mtime "+${keep_days}" -delete
+                  echo "Backup local completado: $target (retención: ${RETENTION_DAYS} días)"
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          containers:
+            - name: offsite-sync
+              image: {{ $offsite.image }}
+              imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+              env:
+                - name: RCLONE_CONFIG_OFFSITE_TYPE
+                  value: s3
+                - name: RCLONE_CONFIG_OFFSITE_PROVIDER
+                  value: Other
+                - name: RCLONE_CONFIG_OFFSITE_ENDPOINT
+                  value: {{ $offsite.endpoint | quote }}
+                - name: RCLONE_CONFIG_OFFSITE_REGION
+                  value: {{ $offsite.region | quote }}
+                - name: OFFSITE_BUCKET
+                  value: {{ $offsite.bucket | quote }}
+                - name: OFFSITE_PREFIX
+                  value: {{ printf "%s/%s/%s" (trimSuffix "/" $offsite.prefix) $.Release.Namespace (include "stack.dbName" $ctx) | quote }}
+                - name: RETENTION_DAYS
+                  value: {{ int $b.retentionDays | quote }}
+                - name: RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $offsite.secretName | quote }}
+                      key: ACCESS_KEY_ID
+                - name: RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $offsite.secretName | quote }}
+                      key: SECRET_ACCESS_KEY
+              args:
+                - copy
+                - /backups
+                - offsite:{{ $offsite.bucket }}/{{ printf "%s/%s/%s" (trimSuffix "/" $offsite.prefix) $.Release.Namespace (include "stack.dbName" $ctx) }}
+                - --include
+                - "{{ include "stack.dbName" $ctx }}-*.dump*"
+                - --checksum
+              resources:
+                {{- toYaml $offsite.resources | nindent 16 }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+                - name: tmp
+                  mountPath: /tmp
+          {{- else }}
           containers:
             - name: pg-dump
               image: {{ $db.image }}
@@ -80,10 +225,34 @@ spec:
                       name: {{ include "stack.secretName" $ctx }}
                       key: POSTGRES_PASSWORD
                 {{- end }}
+                {{- if $alerts.enabled }}
+                {{- if $alerts.secretName }}
+                - name: BACKUP_ALERT_WEBHOOK
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $alerts.secretName | quote }}
+                      key: WEBHOOK_URL
+                {{- else if $alerts.webhookUrl }}
+                - name: BACKUP_ALERT_WEBHOOK
+                  value: {{ $alerts.webhookUrl | quote }}
+                {{- end }}
+                {{- end }}
               command:
                 - sh
                 - -ec
                 - |
+                  notify_failure() {
+                    rc=$?
+                    if [ "$rc" -ne 0 ]; then
+                      echo "ALERTA_BACKUP_FALLIDO: servicio=${PGDATABASE} namespace={{ $.Release.Namespace }} exit=${rc}" >&2
+                      if [ -n "${BACKUP_ALERT_WEBHOOK:-}" ] && command -v wget >/dev/null 2>&1; then
+                        payload="{\"text\":\"[Help Chair] Fallo respaldo BD ${PGDATABASE} en {{ $.Release.Namespace }} (exit ${rc})\"}"
+                        wget -q -O /dev/null --header="Content-Type: application/json" --post-data="$payload" "$BACKUP_ALERT_WEBHOOK" || true
+                      fi
+                    fi
+                  }
+                  trap notify_failure EXIT
+
                   for i in $(seq 1 15); do
                     pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" && break
                     sleep 2
@@ -98,10 +267,11 @@ spec:
                     pg_dump --format=custom --no-owner --no-acl -f "$tmp"
                   fi
                   pg_restore --list "$tmp" >/dev/null
+                  sha256sum "$tmp" | awk '{print $1}' > "${target}.sha256"
                   mv "$tmp" "$target"
                   keep_days=$((RETENTION_DAYS - 1))
-                  find /backups -maxdepth 1 -type f -name "${PGDATABASE}-*.dump" -mtime "+${keep_days}" -delete
-                  echo "Backup completado: $target (retención: ${RETENTION_DAYS} días)"
+                  find /backups -maxdepth 1 -type f \( -name "${PGDATABASE}-*.dump" -o -name "${PGDATABASE}-*.sha256" \) -mtime "+${keep_days}" -delete
+                  echo "Backup completado: $target (retención: ${RETENTION_DAYS} días, sha256: $(cat "${target}.sha256"))"
               resources:
                 {{- toYaml $b.resources | nindent 16 }}
               securityContext:
@@ -111,10 +281,45 @@ spec:
               volumeMounts:
                 - name: backups
                   mountPath: /backups
+          {{- end }}
           volumes:
             - name: backups
               persistentVolumeClaim:
                 claimName: {{ $pvcName }}
+            {{- if $offsite.enabled }}
+            - name: tmp
+              emptyDir: {}
+            {{- end }}
 {{- end }}
+{{- end }}
+{{- if and $alerts.enabled $alerts.prometheusRule.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: database-backups-alerts
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "stack.labels" (dict "root" $ "name" "backups-alerts" "component" "backup") | nindent 4 }}
+spec:
+  groups:
+    - name: help-chair.database-backups
+      rules:
+        - alert: DatabaseBackupJobFailed
+          expr: kube_job_status_failed{namespace={{ $.Release.Namespace | quote }},job_name=~".*-db-backup-.*"} > 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Fallo en respaldo de base de datos ({{ $.Release.Namespace }})"
+            description: "El Job {{ "{{ $labels.job_name }}" }} falló en el namespace {{ $.Release.Namespace }}."
+        - alert: DatabaseBackupStale
+          expr: (time() - max by (cronjob) (kube_cronjob_status_last_successful_time{namespace={{ $.Release.Namespace | quote }},cronjob=~".*-db-backup"})) > {{ mul (int $alerts.prometheusRule.staleHours) 3600 }}
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Respaldo de base de datos atrasado ({{ $.Release.Namespace }})"
+            description: "El CronJob {{ "{{ $labels.cronjob }}" }} lleva más de {{ int $alerts.prometheusRule.staleHours }}h sin completarse."
 {{- end }}
 {{- end }}

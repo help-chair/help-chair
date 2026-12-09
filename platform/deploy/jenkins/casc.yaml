@@ -102,6 +102,21 @@ jenkins:
             value: "${BASE_DOMAIN:-auto}"
           - key: TLS_MODE
             value: "${TLS_MODE:-selfsigned}"
+          - key: HC_TESTING_URL
+            value: "${HC_TESTING_URL:-}"
+          - key: HC_TESTING_OTRA_EMPRESA_URL   # aislamiento entre empresas (#356)
+            value: "${HC_TESTING_OTRA_EMPRESA_URL:-}"
+          # Producción (#360, Jenkinsfile.production). "pendiente"/"ninguna" = sin configurar.
+          - key: PRODUCTION_TENANTS        # namespaces <empresa>-production, separados por comas
+            value: "${PRODUCTION_TENANTS:-pendiente}"
+          - key: PRODUCTION_APPROVERS      # usuarios de Jenkins que pueden aprobar, separados por comas
+            value: "${PRODUCTION_APPROVERS:-admin}"
+          - key: PRODUCTION_URLS           # URLs públicas que deben responder tras desplegar
+            value: "${PRODUCTION_URLS:-ninguna}"
+          - key: PRODUCTION_IAP_VM         # VM a la que se abre el túnel IAP (ninguna = API directa)
+            value: "${PRODUCTION_IAP_VM:-ninguna}"
+          - key: PRODUCTION_ZONE
+            value: "${PRODUCTION_ZONE:-us-central1-a}"
 
 # Credenciales cifradas dentro de Jenkins; el valor real viene del .env
 credentials:
@@ -132,6 +147,24 @@ credentials:
               description: "Cuenta de servicio de GCP con el rol de túnel IAP"
               fileName: "gcp-deployer-key.json"
               secretBytes: "${GCP_DEPLOYER_KEY_B64:-bm8tY29uZmlndXJhZG8=}"
+          - file:
+              scope: GLOBAL
+              id: "kubeconfig-production"
+              description: "Despliegue a producción (33-make-production-deployer-kubeconfig.sh; caduca)"
+              fileName: "kubeconfig-production.yaml"
+              secretBytes: "${KUBECONFIG_PRODUCTION_B64:-bm8tY29uZmlndXJhZG8=}"
+          - file:
+              scope: GLOBAL
+              id: "kubeconfig-provisioner"
+              description: "Alta de tenants (Jenkinsfile.provision); en local apunta al túnel IAP"
+              fileName: "kubeconfig-provisioner.yaml"
+              secretBytes: "${KUBECONFIG_PROVISIONER_B64:-bm8tY29uZmlndXJhZG8=}"
+          - usernamePassword:
+              scope: GLOBAL
+              id: "e2e-testing-user"
+              description: "Usuario de pruebas E2E con Playwright contra el ambiente de testing (#154)"
+              username: "${E2E_TESTING_USER:-e2e@demo.help-chair.test}"
+              password: "${E2E_TESTING_PASSWORD:-no-configurado}"
 
 unclassified:
   location:
@@ -218,6 +251,49 @@ jobs:
           }
         }
         logRotator { numToKeep(15) }
+      }
+  - script: |
+      // Despliegue a producción (#360): solo descubre etiquetas vMAYOR.MENOR.PARCHE (sin ramas ni PR).
+      // Cada etiqueta nueva crea un build que espera aprobación (PRODUCTION_APPROVERS) antes de desplegar.
+      // Las etiquetas con más de 3 días no se construyen solas: evita redesplegar versiones viejas
+      // en el primer escaneo. Para repetir una versión antigua, lanzar su build a mano.
+      // Solo admin puede lanzar o cancelar builds (ningún rol de equipo coincide con este job).
+      multibranchPipelineJob('deploy-production') {
+        displayName('hc-deploy-production')
+        description('Despliega una etiqueta vX.Y.Z en producción tras aprobación manual (docs/runbooks/despliegue-produccion.md)')
+        branchSources {
+          branchSource {
+            source {
+              github {
+                id('hc-deploy-production')
+                repoOwner('help-chair')
+                repository('help-chair')
+                repositoryUrl('https://github.com/help-chair/help-chair')
+                configuredByUrl(false)
+                credentialsId('github-readonly')
+                traits {
+                  gitHubTagDiscovery {}
+                  headRegexFilter { regex('v[0-9]+[.][0-9]+[.][0-9]+') }
+                }
+              }
+            }
+            buildStrategies {
+              buildTags {
+                atLeastDays('-1')
+                atMostDays('3')
+              }
+            }
+          }
+        }
+        factory {
+          workflowBranchProjectFactory { scriptPath('platform/deploy/Jenkinsfile.production') }
+        }
+        triggers {
+          periodicFolderTrigger { interval('2m') }
+        }
+        orphanedItemStrategy {
+          discardOldItems { numToKeep(20) }
+        }
       }
   - script: |
       // Escaneos de seguridad (#355): pip-audit, npm audit, Trivy (IMAGE_TAG) y ZAP (TARGET_URL).

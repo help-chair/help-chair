@@ -26,5 +26,10 @@ urlpatterns = [
         users.UserUnlockView.as_view(),
         name="usuarios-desbloquear",
     ),
+    path(
+        "usuarios/<uuid:id>/reenviar-invitacion",
+        users.UserResendInvitationView.as_view(),
+        name="usuarios-reenviar-invitacion",
+    ),
     path(".well-known/jwks.json", auth.JwksView.as_view(), name="auth-jwks"),
 ]

@@ -4,16 +4,19 @@ import {
   Lock,
   MailPlus,
   Search,
+  Send,
   ShieldCheck,
+  Trash2,
   Unlock,
   UserCheck,
-  UserX,
 } from 'lucide-react'
 import {
+  deleteUser,
   inviteUser,
   listDepartments,
   listRoles,
   listUsers,
+  resendInvitation,
   unlockUser,
   updateUser,
 } from '@/api/access'
@@ -22,6 +25,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, Input, Select } from '@/components/ui/form'
+import { Modal } from '@/components/ui/modal'
 import { ESCRITORIO, useMediaQuery } from '@/lib/useMediaQuery'
 import { NOMBRE_ROL } from './roles'
 import type { Departamento, EstadoUsuario, Rol, RolId, Usuario, UsuarioActual } from './types'
@@ -76,6 +80,8 @@ export function UsersPage({ usuario }: UsersPageProps) {
   })
   const [errorInvitacion, setErrorInvitacion] = useState('')
   const [enlaceDirecto, setEnlaceDirecto] = useState<{ correo: string; url: string } | null>(null)
+  const [porEliminar, setPorEliminar] = useState<Usuario | null>(null)
+  const [eliminando, setEliminando] = useState(false)
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -123,6 +129,141 @@ export function UsersPage({ usuario }: UsersPageProps) {
     }
   }
 
+  /** Quita de la respuesta lo que solo se muestra una vez (el enlace) antes de guardarla en la lista. */
+  function sinSecretos(u: Usuario): Usuario {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { enlace_activacion, correo_enviado, ...resto } = u
+    return resto
+  }
+
+  /** Avisa si el correo salió y, si no, muestra el enlace de un solo uso para copiarlo. */
+  function avisarInvitacion(u: Usuario, alEnviar: string) {
+    setEnlaceDirecto(u.enlace_activacion ? { correo: u.correo, url: u.enlace_activacion } : null)
+    setAviso(
+      u.correo_enviado === false
+        ? `La cuenta de ${u.correo} quedó lista, pero el correo no pudo enviarse. Comparte el enlace de activación de abajo.`
+        : alEnviar,
+    )
+  }
+
+  async function reenviar(fila: Usuario) {
+    setAviso(null)
+    setError(null)
+    try {
+      const respuesta = await resendInvitation(fila.id)
+      setUsuarios((actuales) =>
+        actuales.map((u) => (u.id === respuesta.id ? sinSecretos(respuesta) : u)),
+      )
+      avisarInvitacion(
+        respuesta,
+        `Invitación reenviada a ${fila.correo}. El enlace anterior ya no sirve.`,
+      )
+    } catch (e) {
+      setError(mensajeDeError(e, 'No se pudo reenviar la invitación. Inténtalo de nuevo.'))
+    }
+  }
+
+  async function confirmarEliminar() {
+    if (!porEliminar) return
+    const objetivo = porEliminar
+    setEliminando(true)
+    setAviso(null)
+    setError(null)
+    try {
+      await deleteUser(objetivo.id)
+      setUsuarios((actuales) => actuales.filter((u) => u.id !== objetivo.id))
+      setAviso(`La cuenta de ${objetivo.nombre} se eliminó.`)
+      setPorEliminar(null)
+    } catch (e) {
+      setPorEliminar(null)
+      setError(mensajeDeError(e, 'No se pudo eliminar la cuenta. Inténtalo de nuevo.'))
+    } finally {
+      setEliminando(false)
+    }
+  }
+
+  /** Acciones de una fila según el estado de la cuenta (tabla y tarjetas comparten esto). */
+  function renderAcciones(fila: Usuario, esYo: boolean) {
+    if (esYo) return <span className="text-xs text-slate-600">Tu cuenta</span>
+    const eliminar = (
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Eliminar la cuenta de ${fila.nombre}`}
+        onClick={() => setPorEliminar(fila)}
+      >
+        <Trash2 size={16} aria-hidden="true" />
+        Eliminar
+      </Button>
+    )
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        {fila.estado === 'bloqueado' && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void accion(
+                () => unlockUser(fila.id),
+                (u) => `Cuenta de ${u.nombre} reactivada.`,
+              )
+            }
+          >
+            <Unlock size={16} aria-hidden="true" />
+            Desbloquear
+          </Button>
+        )}
+        {fila.estado === 'suspendido' && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void accion(
+                  () => updateUser(fila.id, { estado: 'activo' }),
+                  (u) => `Cuenta de ${u.nombre} reactivada.`,
+                )
+              }
+            >
+              <UserCheck size={16} aria-hidden="true" />
+              Reactivar
+            </Button>
+            {eliminar}
+          </>
+        )}
+        {fila.estado === 'invitado' && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`Reenviar la invitación a ${fila.nombre}`}
+              onClick={() => void reenviar(fila)}
+            >
+              <Send size={16} aria-hidden="true" />
+              Reenviar
+            </Button>
+            {eliminar}
+          </>
+        )}
+        {fila.estado === 'activo' && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              void accion(
+                () => updateUser(fila.id, { estado: 'suspendido' }),
+                (u) => `Cuenta de ${u.nombre} suspendida.`,
+              )
+            }
+          >
+            <Lock size={16} aria-hidden="true" />
+            Suspender
+          </Button>
+        )}
+      </div>
+    )
+  }
+
   async function enviarInvitacion() {
     const correo = invitacion.correo.trim().toLowerCase()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
@@ -143,12 +284,9 @@ export function UsersPage({ usuario }: UsersPageProps) {
     }
     try {
       const nuevo = await inviteUser(datosInvitacion)
-      setUsuarios((actuales) => [...actuales, nuevo])
+      setUsuarios((actuales) => [...actuales, sinSecretos(nuevo)])
       setInvitacion({ nombre: '', correo: '', rol: 'usuario_final', departamento: '' })
-      setEnlaceDirecto(
-        nuevo.enlace_activacion ? { correo: nuevo.correo, url: nuevo.enlace_activacion } : null,
-      )
-      setAviso(`Invitación enviada a ${correo}.`)
+      avisarInvitacion(nuevo, `Invitación enviada a ${correo}.`)
     } catch (e) {
       setErrorInvitacion(
         e instanceof ApiError && e.status === 409
@@ -444,57 +582,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
                         {fechaCorta(fila.ultimo_acceso)}
                       </td>
                       {puedeAdministrar && (
-                        <td className="px-6 py-4">
-                          {esYo ? (
-                            <span className="text-xs text-slate-600">Tu cuenta</span>
-                          ) : fila.estado === 'bloqueado' ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                void accion(
-                                  () => unlockUser(fila.id),
-                                  (u) => `Cuenta de ${u.nombre} reactivada.`,
-                                )
-                              }
-                            >
-                              <Unlock size={16} aria-hidden="true" />
-                              Desbloquear
-                            </Button>
-                          ) : fila.estado === 'suspendido' ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                void accion(
-                                  () => updateUser(fila.id, { estado: 'activo' }),
-                                  (u) => `Cuenta de ${u.nombre} reactivada.`,
-                                )
-                              }
-                            >
-                              <UserCheck size={16} aria-hidden="true" />
-                              Reactivar
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                void accion(
-                                  () => updateUser(fila.id, { estado: 'suspendido' }),
-                                  (u) => `Cuenta de ${u.nombre} suspendida.`,
-                                )
-                              }
-                            >
-                              {fila.estado === 'invitado' ? (
-                                <UserX size={16} aria-hidden="true" />
-                              ) : (
-                                <Lock size={16} aria-hidden="true" />
-                              )}
-                              Suspender
-                            </Button>
-                          )}
-                        </td>
+                        <td className="px-6 py-4">{renderAcciones(fila, esYo)}</td>
                       )}
                     </tr>
                   )
@@ -579,56 +667,7 @@ export function UsersPage({ usuario }: UsersPageProps) {
                     <span className="text-xs text-slate-600">
                       Último acceso: {fechaCorta(fila.ultimo_acceso)}
                     </span>
-                    {puedeAdministrar &&
-                      (esYo ? (
-                        <span className="text-xs text-slate-600">Tu cuenta</span>
-                      ) : fila.estado === 'bloqueado' ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            void accion(
-                              () => unlockUser(fila.id),
-                              (u) => `Cuenta de ${u.nombre} reactivada.`,
-                            )
-                          }
-                        >
-                          <Unlock size={16} aria-hidden="true" />
-                          Desbloquear
-                        </Button>
-                      ) : fila.estado === 'suspendido' ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            void accion(
-                              () => updateUser(fila.id, { estado: 'activo' }),
-                              (u) => `Cuenta de ${u.nombre} reactivada.`,
-                            )
-                          }
-                        >
-                          <UserCheck size={16} aria-hidden="true" />
-                          Reactivar
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            void accion(
-                              () => updateUser(fila.id, { estado: 'suspendido' }),
-                              (u) => `Cuenta de ${u.nombre} suspendida.`,
-                            )
-                          }
-                        >
-                          {fila.estado === 'invitado' ? (
-                            <UserX size={16} aria-hidden="true" />
-                          ) : (
-                            <Lock size={16} aria-hidden="true" />
-                          )}
-                          Suspender
-                        </Button>
-                      ))}
+                    {puedeAdministrar && renderAcciones(fila, esYo)}
                   </div>
                 </li>
               )
@@ -636,6 +675,34 @@ export function UsersPage({ usuario }: UsersPageProps) {
           </ul>
         )}
       </Card>
+
+      <Modal
+        open={porEliminar !== null}
+        onClose={() => setPorEliminar(null)}
+        title="Eliminar cuenta"
+        description="Esta acción no se puede deshacer."
+      >
+        <div className="space-y-4 p-5">
+          <p className="text-sm text-slate-700">
+            ¿Eliminar la cuenta de <strong>{porEliminar?.nombre}</strong> ({porEliminar?.correo})?
+            Se quita del directorio y su enlace de activación deja de servir. Si solo quieres
+            retirarle el acceso a una cuenta activa, usa <em>Suspender</em>.
+          </p>
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" onClick={() => setPorEliminar(null)}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={eliminando}
+              onClick={() => void confirmarEliminar()}
+            >
+              {eliminando ? 'Eliminando…' : 'Eliminar cuenta'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

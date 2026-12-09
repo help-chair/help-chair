@@ -4,7 +4,7 @@ FROM jenkins/jenkins:2.580.2-lts-jdk21
 # Herramientas que necesitan los Jenkinsfile de los servicios (make lint test)
 USER root
 ARG KUBECTL_VERSION=v1.35.0
-ARG HELM_VERSION=v4.3.1
+ARG HELM_VERSION=v3.16.4
 RUN set -eux; arch="$(dpkg --print-architecture)"; \
     apt-get update; \
     apt-get install -y --no-install-recommends make openssl ca-certificates gnupg xz-utils; \
@@ -43,6 +43,12 @@ RUN set -eux; arch="$(dpkg --print-architecture)"; \
     tar -xJf /tmp/node.txz -C /usr/local --strip-components=1 --exclude='*/CHANGELOG.md' --exclude='*/README.md' --exclude='*/LICENSE'; \
     rm /tmp/trivy.tgz /tmp/node.txz; \
     trivy --version; node --version; npm --version
+
+# Librerías del sistema que requiere Chromium para ejecutar Playwright E2E (#154)
+ARG PLAYWRIGHT_VERSION=1.65.1
+RUN npx --yes "playwright@${PLAYWRIGHT_VERSION}" install-deps chromium \
+ && rm -rf /var/lib/apt/lists/* /root/.npm
+
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /usr/local/bin/
 USER jenkins
 

@@ -69,6 +69,76 @@ kubectl -n empresa-demo get pods
   consultar [secretos por ambiente](../../secrets/README.md).
 - `global.imageTag` es obligatorio: usa el SHA del commit (etiqueta inmutable). El chart se niega a renderizar sin él.
 - Quitar el stack: `helm uninstall empresa-demo -n empresa-demo`. Los PVC y los Secret **se conservan** a propósito (para no perder datos); `kubectl delete ns empresa-demo` los borra.
+- Para una empresa nueva, usar la [plantilla por empresa](#stack-de-una-empresa-desde-la-plantilla): genera el namespace, los nombres, el host y los secretos a partir del identificador y el subdominio.
+
+## Stack de una empresa desde la plantilla
+
+Con dos datos, el identificador de la empresa y su subdominio, el chart genera el namespace, los nombres, el host y los secretos del stack. Sin `global.empresaId`, el chart funciona igual que antes con `global.tenantId`.
+
+```bash
+EMPRESA=acme SUBDOMINIO=acme AMBIENTE=testing
+NS="empresa-${EMPRESA}-${AMBIENTE}"
+helm upgrade --install "$NS" platform/deploy/helm/stack \
+  -n "$NS" --create-namespace \
+  -f "platform/deploy/helm/stack/values-${AMBIENTE}.yaml" \
+  --set-string global.empresaId="$EMPRESA" \
+  --set-string global.subdomain="$SUBDOMINIO" \
+  --set-string global.environment="$AMBIENTE" \
+  --set global.baseDomain=<dominio> \
+  --set global.imageTag="$(git rev-parse HEAD)"
+```
+
+### Entradas
+
+| Valor | Obligatorio | Formato |
+|---|---|---|
+| `global.empresaId` | sí | Minúsculas, números y guiones (`acme`), sin el prefijo `empresa-` |
+| `global.subdomain` | sí | Nombre DNS (`acme`). El host es `<subdomain>.<baseDomain>` |
+| `global.environment` | no | `dev`, `testing` o `production`. Agrega el sufijo al namespace |
+
+`global.baseDomain`, `global.imageTag` y `values-<ambiente>.yaml` son los mismos para todas las empresas de un ambiente.
+
+### Qué se genera
+
+| Qué | Valor |
+|---|---|
+| Identificador: `EMPRESA_ID`, `TENANT_ID` y la etiqueta `app.kubernetes.io/instance` | `empresa-<empresaId>` |
+| Namespace y release | `empresa-<empresaId>-<environment>`, o `empresa-<empresaId>` sin ambiente |
+| Host del Ingress y `ALLOWED_HOSTS` | `<subdomain>.<baseDomain>`. Si se define `ingress.host`, lo reemplaza |
+| Ingress y su certificado TLS | `empresa-<empresaId>` y `empresa-<empresaId>-tls` |
+| Secretos | Ver la tabla siguiente |
+
+El chart no crea el objeto Namespace, porque Helm guarda el release dentro de él: se crea con `--create-namespace`. Cada recurso lleva `metadata.namespace`, y el chart se niega a instalar si `-n` no es el namespace esperado; el error indica el `-n` correcto. El namespace no puede pasar de 53 caracteres, el límite de Helm para el nombre del release.
+
+### Secretos de la empresa
+
+Con `secrets.create: true` (dev y testing), el chart genera **todos** los Secret del stack. Son distintos en cada empresa, se conservan en cada `helm upgrade` (`lookup`) y sobreviven a `helm uninstall` (`helm.sh/resource-policy: keep`).
+
+| Secret | Claves |
+|---|---|
+| `<servicio>-secret` de access, events, incidents y requests | `SECRET_KEY` y `POSTGRES_PASSWORD` |
+| `problems-secret` y `knowledge-secret` | `SECRET_KEY`, `POSTGRES_PASSWORD` y `DATABASE_URL` con la misma contraseña. Es alfanumérica, así que no necesita codificación URI |
+| `access-jwt` | `JWT_PRIVATE_KEY`: llave RSA de 4096 bits (PEM PKCS#1) con la que Accesos firma los JWT de la empresa |
+| `service-account`, y `demo-admin` si `seed.enabled` | `PASSWORD` |
+
+- **Producción** (`secrets.create: false`): no se genera ninguno; los crea el aprovisionador ([secretos por ambiente](../../secrets/README.md)).
+- **Sin `global.empresaId`:** se conserva el comportamiento anterior. El chart no genera `access-jwt` ni los Secret de Problems y Knowledge.
+
+### Ubicar todo lo de una empresa
+
+Todos los recursos llevan `app.kubernetes.io/instance=empresa-<empresaId>` y `app.kubernetes.io/part-of=help-chair`. Los PVC de las bases de datos heredan las etiquetas del selector de su StatefulSet. El Secret TLS lo crea cert-manager en el mismo namespace.
+
+```bash
+kubectl get all,configmap,secret,pvc,ingress,networkpolicy -A -l app.kubernetes.io/instance=empresa-acme
+```
+
+### Comprobar dos empresas sin clúster
+
+`make helm-check` corre `helm/tests/test_tenants.py`, que renderiza dos empresas y comprueba:
+- que ningún recurso repite tipo, namespace y nombre, y que los hosts son distintos;
+- que todos los recursos llevan las etiquetas y el identificador de su empresa;
+- que los secretos y las llaves JWT son distintos, y que `DATABASE_URL` usa la contraseña de su Secret;
+- que las entradas inválidas fallan con un mensaje claro.
 
 ## Cómo agregar un servicio al stack
 
@@ -98,7 +168,7 @@ Para quitar un servicio de un solo ambiente sin borrar su archivo: `serviceOverr
 
 Cada servicio necesita `<servicio>-secret` con `SECRET_KEY` y `POSTGRES_PASSWORD`. Problems y Knowledge requieren además `DATABASE_URL` completa y siempre usan Secret externo; consultar su sección específica abajo.
 
-- **dev y testing:** `secrets.create: true` genera los Secret de servicios sin `externalRuntimeSecret`, los conserva en cada `helm upgrade` y omite Problems/Knowledge.
+- **dev y testing:** `secrets.create: true` genera los Secret de servicios sin `externalRuntimeSecret`, los conserva en cada `helm upgrade` y omite Problems/Knowledge. Con `global.empresaId` genera todos, incluida la llave JWT ([plantilla por empresa](#secretos-de-la-empresa)).
 - **producción y flujo externo uniforme:** `secrets.create: false` y
   `defaults.externalRuntimeSecret: true`; crear los Secret **antes** de instalar
   con el [comando documentado](../../secrets/README.md). Incluye DATABASE_URL por
@@ -112,7 +182,7 @@ Sin el Secret, los pods quedan en `CreateContainerConfigError` hasta que exista.
 | | `dev` | `testing` | `production` |
 |---|---|---|---|
 | Etiqueta de imagen | `dev` | `develop` (Jenkins pone el SHA) | obligatoria (`--set`) |
-| Secretos | chart; Problems/KB externos | chart; Problems/KB externos | los crea el aprovisionador |
+| Secretos | chart; Problems/KB externos, salvo con `empresaId` | chart; Problems/KB externos, salvo con `empresaId` | los crea el aprovisionador |
 | Mailpit | sí | sí | no (SMTP real) |
 | Ingress | no | sí (`traefik`) | sí, con TLS (cert-manager) |
 | Broker con volumen | no | no | sí |
@@ -142,7 +212,7 @@ Los `requests` son los que el planificador reserva: dividen la capacidad de la V
 make helm-check
 ```
 
-Ejecuta, para `dev`, `testing` y `production`: `helm lint`, `helm template` y, si está instalado, `kubeconform` contra el esquema de Kubernetes. Lo corre Jenkins con `platform/deploy/Jenkinsfile` cuando cambia algo de `platform/deploy/` (etapa **Helm**; ver `platform/deploy/README.md`). El agente necesita `helm` y `kubeconform`; en CI, `kubeconform` es obligatorio.
+Ejecuta, para `dev`, `testing` y `production`: `helm lint`, `helm template` y, si está instalado, `kubeconform` contra el esquema de Kubernetes. Después corre las pruebas de aislamiento y las de la [plantilla por empresa](#comprobar-dos-empresas-sin-clúster). Lo corre Jenkins con `platform/deploy/Jenkinsfile` cuando cambia algo de `platform/deploy/` (etapa **Helm**; ver `platform/deploy/README.md`). El agente necesita `helm` y `kubeconform`; en CI, `kubeconform` es obligatorio.
 
 ## CODEOWNERS
 
@@ -214,7 +284,9 @@ debe usar las mismas rutas de certificados y subject que la guía de broker.
 
 Problems y Knowledge declaran `externalRuntimeSecret: true`. Incluso cuando
 `secrets.create: true` en dev/testing, el chart omite generar sus Secret y
-conserva la generación anterior de los otros servicios. Antes de instalar,
+conserva la generación anterior de los otros servicios. La excepción es la
+[plantilla por empresa](#secretos-de-la-empresa): con `global.empresaId` y
+`secrets.create: true`, el chart genera los dos Secret con sus tres claves. Antes de instalar,
 Plataforma debe suministrar un Secret externo por servicio, con nombres según
 `secretName` (por defecto `problems-secret` y `knowledge-secret`) y tres claves:
 `SECRET_KEY`, `POSTGRES_PASSWORD` y `DATABASE_URL`. API, migraciones, seeds,

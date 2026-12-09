@@ -37,6 +37,26 @@ spec:
       ports:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
+    {{- if and .Values.backups.enabled .Values.backups.offsite.enabled }}
+    - {{- if .Values.backups.offsite.ipBlocks }}
+      to:
+        {{- range .Values.backups.offsite.ipBlocks }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      {{- end }}
+      ports:
+        - {protocol: TCP, port: {{ int .Values.backups.offsite.port }}}
+    {{- end }}
+    {{- if and .Values.backups.enabled .Values.backups.alerts.enabled (or .Values.backups.alerts.webhookUrl .Values.backups.alerts.secretName) }}
+    - {{- if .Values.backups.alerts.ipBlocks }}
+      to:
+        {{- range .Values.backups.alerts.ipBlocks }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      {{- end }}
+      ports:
+        - {protocol: TCP, port: {{ int .Values.backups.alerts.port }}}
+    {{- end }}
     {{- range .Values.networkPolicy.egressExceptions }}
     - to:
         {{- required "egressExceptions.to obligatorio" .to | toYaml | nindent 8 }}

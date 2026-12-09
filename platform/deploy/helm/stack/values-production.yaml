@@ -25,3 +25,10 @@ networkPolicy:
   # No se permite todo el namespace platform.
 quota:
   enabled: true
+backups:
+  enabled: true
+  schedule: "0 3 * * *"
+  retentionDays: 14
+  storage: 2Gi
+  alerts:
+    enabled: true

@@ -123,6 +123,17 @@ app.kubernetes.io/instance: {{ include "stack.tenantId" .root | quote }}
 {{- else if $root.Values.smtp.host -}}
 {{- $_ := set $cfg "EMAIL_HOST" $root.Values.smtp.host -}}
 {{- $_ := set $cfg "EMAIL_PORT" (toString (int $root.Values.smtp.port)) -}}
+{{- $_ := set $cfg "EMAIL_USE_TLS" (toString $root.Values.smtp.useTls) -}}
+{{- if $root.Values.smtp.from -}}
+{{- $_ := set $cfg "DEFAULT_FROM_EMAIL" $root.Values.smtp.from -}}
+{{- end -}}
+{{- end -}}
+{{- /* Dominio real del Service Desk: con él Accesos arma el enlace de activación de las invitaciones. */ -}}
+{{- if $root.Values.ingress.enabled -}}
+{{- $_ := set $cfg "FRONTEND_URL" (printf "%s://%s" (ternary "https" "http" $root.Values.ingress.tls.enabled) (include "stack.host" $root)) -}}
+{{- end -}}
+{{- if $root.Values.invitations.returnLink -}}
+{{- $_ := set $cfg "INVITACION_DEVOLVER_ENLACE" "true" -}}
 {{- end -}}
 {{- range $k, $v := (default dict $svc.env) -}}
 {{- if or (has $k (list "DATABASE_URL" "SECRET_KEY" "POSTGRES_PASSWORD" "JWT_PRIVATE_KEY" "EMAIL_HOST_USER" "EMAIL_HOST_PASSWORD" "SERVICE_ACCOUNT_PASSWORD")) (regexMatch "(?i)(password|secret|token|private_key)$" $k) -}}
@@ -187,6 +198,19 @@ app.kubernetes.io/instance: {{ include "stack.tenantId" .root | quote }}
     secretKeyRef:
       name: access-provisioner
       key: PASSWORD
+{{- end }}
+{{- if and (eq .name "access") .root.Values.smtp.credentialsSecret (not .root.Values.mailpit.enabled) }}
+{{- /* Usuario y contraseña del SMTP real: Secret del namespace de la empresa (ver docs/runbooks/correo-invitaciones.md). */}}
+- name: EMAIL_HOST_USER
+  valueFrom:
+    secretKeyRef:
+      name: {{ .root.Values.smtp.credentialsSecret | quote }}
+      key: EMAIL_HOST_USER
+- name: EMAIL_HOST_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ .root.Values.smtp.credentialsSecret | quote }}
+      key: EMAIL_HOST_PASSWORD
 {{- end }}
 {{- range (.svc.secretEnv | default list) }}
 {{- if and $.root.Values.adminActivation.enabled (eq .name "PROVISIONER_TOKEN") }}

@@ -395,3 +395,175 @@ def test_un_usuario_final_no_puede_desbloquear(client, end_user, agent):
     respuesta = client.post(f"{USUARIOS}/{agent.id}/desbloquear", **auth(client, end_user.correo))
 
     assert respuesta.status_code == 403
+
+
+# --- Invitación: correo caído y enlace siempre visible ------------------------
+
+
+@pytest.mark.django_db
+@override_settings(EMAIL_HOST="mailpit", FRONTEND_URL="https://acme.help-chair.test")
+def test_si_el_smtp_falla_la_invitacion_no_da_500_y_devuelve_el_enlace(
+    client, admin, agent_role, monkeypatch
+):
+    def smtp_caido(*args, **kwargs):
+        raise OSError("SMTP inalcanzable")
+
+    monkeypatch.setattr("core.users.send_mail", smtp_caido)
+
+    respuesta = invitar(client, auth(client, admin.correo))
+
+    assert respuesta.status_code == 201
+    cuerpo = respuesta.json()
+    assert cuerpo["correo_enviado"] is False
+    assert cuerpo["enlace_activacion"].startswith("https://acme.help-chair.test/activar?token=")
+
+
+@pytest.mark.django_db
+@override_settings(
+    EMAIL_HOST="mailpit",
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    INVITACION_DEVOLVER_ENLACE=True,
+)
+def test_con_devolver_enlace_el_correo_sale_y_el_enlace_tambien_se_devuelve(
+    client, admin, agent_role
+):
+    respuesta = invitar(client, auth(client, admin.correo))
+
+    cuerpo = respuesta.json()
+    assert cuerpo["correo_enviado"] is True
+    assert "/activar?token=" in cuerpo["enlace_activacion"]
+    assert len(mail.outbox) == 1
+
+
+@pytest.mark.django_db
+@override_settings(
+    EMAIL_HOST="mailpit",
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    FRONTEND_URL="https://acme.help-chair.test/",
+)
+def test_el_enlace_del_correo_usa_el_dominio_configurado(client, admin, agent_role):
+    invitar(client, auth(client, admin.correo))
+
+    assert "https://acme.help-chair.test/activar?token=" in mail.outbox[0].body
+
+
+# --- POST /usuarios/{id}/reenviar-invitacion ----------------------------------
+
+
+@pytest.mark.django_db
+@override_settings(
+    EMAIL_HOST="mailpit", EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"
+)
+def test_reenviar_invalida_el_enlace_anterior_y_manda_uno_nuevo(client, admin, agent_role):
+    cabeceras = auth(client, admin.correo)
+    invitado = invitar(client, cabeceras, correo="pendiente@empresa-demo.mx").json()
+    primero = mail.outbox[0].body.split("token=", 1)[1].split()[0]
+
+    respuesta = client.post(f"{USUARIOS}/{invitado['id']}/reenviar-invitacion", **cabeceras)
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["correo_enviado"] is True
+    assert len(mail.outbox) == 2
+    segundo = mail.outbox[1].body.split("token=", 1)[1].split()[0]
+    assert primero != segundo
+    viejo = client.post(
+        "/api/access/v1/activate",
+        {"token": primero, "password": "ClaveSeguraInvitado123"},
+        content_type="application/json",
+    )
+    assert viejo.status_code == 400
+    nuevo = client.post(
+        "/api/access/v1/activate",
+        {"token": segundo, "password": "ClaveSeguraInvitado123"},
+        content_type="application/json",
+    )
+    assert nuevo.status_code == 204
+
+
+@pytest.mark.django_db
+def test_no_se_reenvia_a_una_cuenta_ya_activa(client, admin, agent):
+    respuesta = client.post(
+        f"{USUARIOS}/{agent.id}/reenviar-invitacion", **auth(client, admin.correo)
+    )
+
+    assert respuesta.status_code == 409
+
+
+# --- DELETE /usuarios/{id} ----------------------------------------------------
+
+
+def eliminar(client, cabeceras, usuario):
+    return client.delete(f"{USUARIOS}/{usuario.id}", **cabeceras)
+
+
+@pytest.mark.django_db
+def test_elimina_una_invitacion_pendiente(client, admin, agent_role):
+    cabeceras = auth(client, admin.correo)
+    invitado = invitar(client, cabeceras, correo="borrar@empresa-demo.mx").json()
+
+    respuesta = client.delete(f"{USUARIOS}/{invitado['id']}", **cabeceras)
+
+    assert respuesta.status_code == 204
+    assert not Usuario.objects.filter(correo="borrar@empresa-demo.mx").exists()
+    assert client.get(f"{USUARIOS}/{invitado['id']}", **cabeceras).status_code == 404
+
+
+@pytest.mark.django_db
+def test_elimina_una_cuenta_suspendida(client, admin, agent):
+    agent.estado = EstadoUsuario.SUSPENDIDO
+    agent.save(update_fields=["estado"])
+
+    respuesta = eliminar(client, auth(client, admin.correo), agent)
+
+    assert respuesta.status_code == 204
+    assert not Usuario.objects.filter(pk=agent.pk).exists()
+
+
+@pytest.mark.django_db
+def test_no_elimina_una_cuenta_activa_hay_que_suspenderla_primero(client, admin, agent):
+    respuesta = eliminar(client, auth(client, admin.correo), agent)
+
+    assert respuesta.status_code == 409
+    assert Usuario.objects.filter(pk=agent.pk).exists()
+
+
+@pytest.mark.django_db
+def test_no_se_puede_eliminar_la_propia_cuenta(client, admin, monkeypatch):
+    # Aunque el estado de la cuenta fuera eliminable, nadie borra su propia sesión.
+    monkeypatch.setattr("core.users.ESTADOS_ELIMINABLES", tuple(EstadoUsuario.values))
+
+    respuesta = eliminar(client, auth(client, admin.correo), admin)
+
+    assert respuesta.status_code == 409
+    assert Usuario.objects.filter(pk=admin.pk).exists()
+
+
+@pytest.mark.django_db
+@override_settings(SERVICE_ACCOUNT_EMAIL="events-service@local.test")
+def test_no_se_elimina_la_cuenta_de_servicio(client, admin, agent_role):
+    servicio = Usuario.objects.create_user(
+        correo="events-service@local.test", nombre="Servicio Eventos", rol=agent_role
+    )
+
+    respuesta = eliminar(client, auth(client, admin.correo), servicio)
+
+    assert respuesta.status_code == 409
+    assert Usuario.objects.filter(pk=servicio.pk).exists()
+
+
+@pytest.mark.django_db
+def test_un_usuario_final_no_puede_eliminar(client, end_user, agent):
+    agent.estado = EstadoUsuario.SUSPENDIDO
+    agent.save(update_fields=["estado"])
+
+    respuesta = eliminar(client, auth(client, end_user.correo), agent)
+
+    assert respuesta.status_code == 403
+    assert Usuario.objects.filter(pk=agent.pk).exists()
+
+
+@pytest.mark.django_db
+def test_eliminar_un_id_inexistente_responde_404(client, admin):
+    respuesta = client.delete(f"{USUARIOS}/{uuid.uuid4()}", **auth(client, admin.correo))
+
+    assert respuesta.status_code == 404

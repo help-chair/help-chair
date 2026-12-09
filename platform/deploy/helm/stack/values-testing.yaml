@@ -6,6 +6,8 @@ secrets:
   create: true
 mailpit:
   enabled: true
+invitations:
+  returnLink: true                # el buzón es Mailpit: el administrador copia el enlace desde Accesos
 ingress:
   enabled: true
   className: traefik

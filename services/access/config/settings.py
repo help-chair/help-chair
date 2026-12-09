@@ -175,6 +175,8 @@ EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
 EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+# Sin tope, un SMTP inalcanzable deja colgada la petición de invitación.
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=10)
 EMAIL_BACKEND = (
     "django.core.mail.backends.smtp.EmailBackend"
     if EMAIL_HOST
@@ -182,6 +184,11 @@ EMAIL_BACKEND = (
 )
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default=f"noreply@{EMPRESA_ID}.help-chair.com")
 FRONTEND_URL = env("FRONTEND_URL", default="")
+# Con True, la invitación devuelve además el enlace de activación (un solo uso) para que el
+# administrador pueda copiarlo aunque el correo no llegue (p. ej. buzón de pruebas Mailpit).
+INVITACION_DEVOLVER_ENLACE = env.bool("INVITACION_DEVOLVER_ENLACE", default=False)
+# Cuenta técnica que usa Eventos para hablar con Accesos: no se puede eliminar desde la API.
+SERVICE_ACCOUNT_EMAIL = env("SERVICE_ACCOUNT_EMAIL", default="")
 
 # Secreto compartido con el aprovisionador para /internal/v1/bootstrap-admin.
 # Vacío a propósito: sin token configurado el endpoint rechaza todo, en vez de

@@ -194,6 +194,107 @@ describe('UsersPage', () => {
     expect(within(fila).getByText('Activa')).toBeInTheDocument()
   })
 
+  it('elimina una invitación pendiente tras confirmar y no ofrece eliminar cuentas activas', async () => {
+    const pendiente: Usuario = {
+      id: 'usr-5',
+      nombre: 'Marco Estrada',
+      correo: 'marco@acme.com',
+      rol: 'agente_n2',
+      estado: 'invitado',
+    }
+    const spy = mockAccesos([daniela, pendiente], (url, init) =>
+      url === '/api/access/v1/usuarios/usr-5' && init?.method === 'DELETE'
+        ? new Response(null, { status: 204 })
+        : null,
+    )
+    render(<UsersPage usuario={admin} />)
+    await screen.findByText('Marco Estrada')
+
+    // Una cuenta activa solo se suspende: no tiene «Eliminar».
+    expect(
+      screen.queryByRole('button', { name: /eliminar la cuenta de daniela ruiz/i }),
+    ).not.toBeInTheDocument()
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /eliminar la cuenta de marco estrada/i }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Eliminar cuenta' })
+    await user.click(within(dialogo).getByRole('button', { name: 'Eliminar cuenta' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /cuenta de marco estrada se eliminó/i,
+    )
+    expect(screen.queryByText('Marco Estrada')).not.toBeInTheDocument()
+    expect(spy.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true)
+  })
+
+  it('no elimina nada si se cancela la confirmación', async () => {
+    const suspendida: Usuario = { ...hugo, estado: 'suspendido' }
+    const spy = mockAccesos([suspendida])
+    render(<UsersPage usuario={admin} />)
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /eliminar la cuenta de hugo/i }))
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'Eliminar cuenta' })).getByRole('button', {
+        name: 'Cancelar',
+      }),
+    )
+
+    expect(screen.getByText('Hugo Navarro')).toBeInTheDocument()
+    expect(spy.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
+  })
+
+  it('reenvía una invitación y muestra el enlace cuando el correo no pudo salir', async () => {
+    const pendiente: Usuario = {
+      id: 'usr-5',
+      nombre: 'Marco Estrada',
+      correo: 'marco@acme.com',
+      rol: 'agente_n2',
+      estado: 'invitado',
+    }
+    mockAccesos([pendiente], (url, init) =>
+      url === '/api/access/v1/usuarios/usr-5/reenviar-invitacion' && init?.method === 'POST'
+        ? json({
+            ...pendiente,
+            correo_enviado: false,
+            enlace_activacion: 'https://acme.test/activar?token=abc',
+          })
+        : null,
+    )
+    render(<UsersPage usuario={admin} />)
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: /reenviar la invitación a marco estrada/i }),
+    )
+
+    expect(await screen.findByText(/el correo no pudo enviarse/i)).toBeInTheDocument()
+    expect(screen.getByText('https://acme.test/activar?token=abc')).toBeInTheDocument()
+  })
+
+  it('si el servicio rechaza la eliminación, lo avisa y conserva la cuenta', async () => {
+    const suspendida: Usuario = { ...hugo, estado: 'suspendido' }
+    mockAccesos([suspendida], (url, init) =>
+      url === '/api/access/v1/usuarios/usr-3' && init?.method === 'DELETE'
+        ? json(
+            { codigo: 'eliminacion_no_permitida', detalle: 'Esta cuenta no se puede eliminar.' },
+            409,
+          )
+        : null,
+    )
+    render(<UsersPage usuario={admin} />)
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /eliminar la cuenta de hugo/i }))
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'Eliminar cuenta' })).getByRole('button', {
+        name: 'Eliminar cuenta',
+      }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no se puede eliminar/i)
+    expect(screen.getByText('Hugo Navarro')).toBeInTheDocument()
+  })
+
   it('sin conexión con Accesos muestra el error, sin datos simulados', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
     render(<UsersPage usuario={admin} />)

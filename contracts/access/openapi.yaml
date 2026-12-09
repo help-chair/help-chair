@@ -405,6 +405,51 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
+    delete:
+      tags: [usuarios]
+      operationId: deleteUser
+      summary: Elimina una cuenta con invitación pendiente o suspendida
+      description: |
+        Solo se eliminan cuentas en estado `invitado` o `suspendido`. No se puede eliminar la
+        propia cuenta ni la cuenta de servicio. Para quitar el acceso a una cuenta activa se
+        suspende primero. Requiere `usuarios:administrar`.
+      responses:
+        '204': { description: Cuenta eliminada }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/PermisoDenegado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: La cuenta no se puede eliminar (activa/bloqueada, propia o de servicio)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/access/v1/usuarios/{id}/reenviar-invitacion:
+    post:
+      tags: [usuarios]
+      operationId: resendInvitation
+      summary: Reenvía la invitación a una cuenta que aún no se activa
+      description: |
+        Emite un enlace nuevo (el anterior deja de servir) y lo envía por correo. Si el correo no
+        sale, la respuesta incluye `enlace_activacion`. Requiere `usuarios:administrar`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Invitación reenviada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/PermisoDenegado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: La cuenta ya no está en estado `invitado`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/access/v1/usuarios/{id}/desbloquear:
     post:
       tags: [usuarios]
@@ -663,6 +708,16 @@ components:
         estado: { $ref: '#/components/schemas/EstadoUsuario' }
         ultimo_acceso: { type: string, format: date-time, nullable: true }
         creado_en: { type: string, format: date-time }
+        enlace_activacion:
+          type: string
+          format: uri
+          description: |
+            Solo en la respuesta de `inviteUser` y `resendInvitation`, una sola vez: cuando el correo
+            no pudo enviarse (sin SMTP o SMTP caído) o la empresa lo pide con
+            `INVITACION_DEVOLVER_ENLACE`. Es de un solo uso.
+        correo_enviado:
+          type: boolean
+          description: Solo en `inviteUser` y `resendInvitation`. `true` si el correo salió hacia el SMTP.
     UsuarioActual:
       allOf:
         - $ref: '#/components/schemas/Usuario'

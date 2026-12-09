@@ -129,6 +129,12 @@ mailpit:                          # buzón de pruebas: solo en dev y testing
 smtp:                             # solo si mailpit está desactivado
   host: ""
   port: 587
+  useTls: false                   # true para STARTTLS (puerto 587)
+  from: ""                        # remitente (DEFAULT_FROM_EMAIL); vacío: noreply@<empresa>
+  credentialsSecret: ""           # Secret del namespace con EMAIL_HOST_USER y EMAIL_HOST_PASSWORD
+
+invitations:
+  returnLink: false               # true: la invitación también devuelve el enlace de activación (copiable)
 
 ingress:
   enabled: false
